@@ -124,7 +124,7 @@ async function seed(a, b) {
 const space = (page) =>
   page.evaluate(() => {
     const el = document.querySelector('[aria-roledescription=space]');
-    return el ? { blocks: Number(el.dataset.blocks), outlines: Number(el.dataset.outlines), pins: Number(el.dataset.pins), links: Number(el.dataset.links) } : null;
+    return el ? Object.fromEntries(['sheets', 'blue', 'frames', 'held', 'pins'].map((k) => [k, Number(el.dataset[k])])) : null;
   });
 
 async function ready(page) {
@@ -163,7 +163,8 @@ async function signInPage(page, name) {
   await page.waitForURL(`${ORIGIN}/`);
 }
 
-const expected = (sp) => sp.items.filter((i) => ((i.kind === 'card' || i.kind === 'handoff') && !i.held) || (i.kind === 'rule' && i.body.status === 'active' && !i.held)).length;
+const expected = (sp) => sp.items.filter((i) => i.kind !== 'rule').length;
+const used = (sp) => new Set(sp.reads.filter((r) => sp.items.some((i) => i.id === r.item && i.kind !== 'rule')).map((r) => r.item)).size;
 
 async function run(b, w, h, dir) {
   const tag = `${w}x${h}`;
@@ -214,13 +215,15 @@ async function run(b, w, h, dir) {
     check(`${tag} the connected agent names show as written`, !!names, `${labelA}, ${labelB}`);
 
     let s = await space(page);
-    check(`${tag} blocks exist for the seeded items`, s.blocks === expected(sp) && s.blocks >= 7 && s.outlines >= 1, `${s.blocks} blocks for ${expected(sp)} stored, ${s.outlines} outlines`);
+    check(`${tag} sheets exist for the seeded items`, s.sheets === expected(sp) && s.sheets >= 8 && s.held >= 1, `${s.sheets} sheets for ${expected(sp)} stored, ${s.held} held`);
+    const stamp = ((await page.locator('[data-readout]').textContent().catch(() => '')) ?? '').trim();
+    check(`${tag} the space view keeps the time slider and the clock`, (await page.locator('[data-slot=slider]').count()) === 1 && /\d\d:\d\d$/.test(stamp), stamp);
 
-    const before = s.blocks;
+    const before = s.sheets;
     const t0 = Date.now();
     await a.call('checkpoint', { ...HARBOR, goal: GOALS.live, changed: ['src/mail/receipt.ts'] });
-    const rose = await waitFor(async () => ((await space(page)).blocks > before ? Date.now() - t0 : null), 2000, 50);
-    check(`${tag} a checkpoint raises a block over the socket within two seconds`, rose !== null && rose <= 2000, `${rose} ms`);
+    const rose = await waitFor(async () => ((await space(page)).sheets > before ? Date.now() - t0 : null), 2000, 50);
+    check(`${tag} a checkpoint adds a sheet over the socket within two seconds`, rose !== null && rose <= 2000, `${rose} ms`);
 
     step = 'panel';
     const shown = await openItem(page, GOALS.search);
@@ -236,16 +239,17 @@ async function run(b, w, h, dir) {
     check(`${tag} Pin survives a reload`, kept === 'true' && (await space(page)).pins >= 1);
     await closePanel(page);
 
-    const linksBefore = (await space(page)).links;
+    const blueBefore = (await space(page)).blue;
+    const usedBefore = used((await pageApi(jar, 'GET', '/space')).json);
     const read = await bb.call('recall', HARBOR);
     await page.reload();
     await ready(page);
     sp = (await pageApi(jar, 'GET', '/space')).json;
     const handoff = sp.items.find((i) => i.kind === 'handoff' && i.body.goal === GOALS.refund);
-    const linksAfter = (await space(page)).links;
+    const blueAfter = (await space(page)).blue;
     const readRow = sp.reads.find((r) => r.agent === labelB && sp.items.some((i) => i.id === r.item && i.kind === 'handoff' && i.project === handoff?.project));
     const readItem = sp.items.find((i) => i.id === readRow?.item);
-    check(`${tag} the handoff line follows the reads field`, !!readItem && read.text.includes(readItem.body.goal) && linksBefore === 0 && linksAfter >= 1, `lines ${linksBefore} to ${linksAfter}, Codex read the handoff ${readItem?.id.slice(0, 8)} at ${readRow?.at}`);
+    check(`${tag} the blue sheets follow the reads field`, !!readItem && read.text.includes(readItem.body.goal) && blueBefore === usedBefore && blueAfter === used(sp) && blueAfter > blueBefore, `blue sheets ${blueBefore} of ${usedBefore} to ${blueAfter} of ${used(sp)}, Codex read the handoff ${readItem?.id.slice(0, 8)} at ${readRow?.at}`);
 
     step = 'putback';
     await openItem(page, GOALS.taps);
@@ -264,7 +268,7 @@ async function run(b, w, h, dir) {
     s = await space(page);
     await openItem(page, GOALS.held);
     await page.locator('[data-panel]').getByRole('button', { name: 'Keep' }).click();
-    const released = await waitFor(async () => (await space(page)).outlines < s.outlines, 3000);
+    const released = await waitFor(async () => (await space(page)).held < s.held, 3000);
     await closePanel(page);
     sp = (await pageApi(jar, 'GET', '/space')).json;
     check(`${tag} Keep releases the held item`, released && sp.items.some((i) => i.body.goal === GOALS.held && !i.held));

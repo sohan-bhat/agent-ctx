@@ -140,7 +140,7 @@ function ask(port, pathname, headers = {}) {
 const space = (page) =>
   page.evaluate(() => {
     const el = document.querySelector('[aria-roledescription=space]');
-    return el ? { blocks: Number(el.dataset.blocks), outlines: Number(el.dataset.outlines) } : null;
+    return el ? { sheets: Number(el.dataset.sheets), frames: Number(el.dataset.frames) } : null;
   });
 
 async function ready(page) {
@@ -213,11 +213,13 @@ async function run(b, w, h) {
     check(`${tag} after the first load the token is in no address, store or cookie of the page`, kept.startsWith(`${origin}/ `) && !kept.includes(server.token), kept.split(' ')[0]);
 
     const all = rows(where, 'SELECT kind, held, json_extract(body, \'$.goal\') AS goal, json_extract(body, \'$.status\') AS status FROM items');
-    const solid = all.filter((i) => (i.kind === 'card' || i.kind === 'handoff') && !i.held).length;
+    const notes = all.filter((i) => i.kind !== 'rule').length;
     const listed = await page.locator('[data-list] button').allTextContents();
     const shown = Object.values(GOALS).filter((goal) => goal !== GOALS.live).every((goal) => listed.some((text) => text.includes(goal)));
     let s = await space(page);
-    check(`${tag} the cards and the handoff of the store are on the page`, shown && all.length >= 7 && s.blocks === solid && s.outlines === 2, `${s.blocks} blocks for ${solid} stored cards and handoffs, ${s.outlines} pending rules`);
+    check(`${tag} the cards and the handoff of the store are on the page`, shown && all.length >= 7 && s.sheets === notes && s.frames === 2, `${s.sheets} sheets for ${notes} stored notes, ${s.frames} frames for the pending rules`);
+    const stamp = ((await page.locator('[data-readout]').textContent().catch(() => '')) ?? '').trim();
+    check(`${tag} the memory page keeps the time slider and the clock`, (await page.locator('[data-slot=slider]').count()) === 1 && /\d\d:\d\d$/.test(stamp), stamp);
     const names = await page.locator('[data-agent]').evaluateAll((list) => list.map((e) => e.getAttribute('data-agent')));
     check(`${tag} the agents of the memory show by product name`, names.join() === 'Claude Code,Cursor', names.join());
 
@@ -247,10 +249,10 @@ async function run(b, w, h) {
     }
     await page.emulateMedia({ colorScheme: 'light' });
 
-    const before = s.blocks;
+    const before = s.sheets;
     const t0 = Date.now();
     await agent(where, 'cursor', [['checkpoint', { folder: HARBOR, goal: GOALS.live, changed: ['src/mail/receipt.ts'] }]]);
-    const rose = await waitFor(async () => ((await space(page)).blocks > before ? Date.now() - t0 : null), 6000, 100);
+    const rose = await waitFor(async () => ((await space(page)).sheets > before ? Date.now() - t0 : null), 6000, 100);
     check(`${tag} a card saved by an agent shows on the open page within six seconds`, rose !== null, `${rose} ms`);
 
     await menu(page, 'Rules');
@@ -412,7 +414,7 @@ async function fetched(b) {
     const s = await space(page);
     const lines = server.out().trim().split('\n');
     const whole = made.files.every((name) => existsSync(path.join(kept, ...name.split('/'))));
-    check('the page files fetched from a release address with a good hash draw the memory', lines.length === 2 && lines[0] === `The page files were fetched once and are kept in ${kept}.` && whole && s.blocks >= 5 && !errors.length, `${made.files.length} files in ${made.size} bytes, ${s.blocks} blocks${errors.length ? `, ${errors.join(' | ')}` : ''}`);
+    check('the page files fetched from a release address with a good hash draw the memory', lines.length === 2 && lines[0] === `The page files were fetched once and are kept in ${kept}.` && whole && s.sheets >= 5 && !errors.length, `${made.files.length} files in ${made.size} bytes, ${s.sheets} sheets${errors.length ? `, ${errors.join(' | ')}` : ''}`);
   } finally {
     if (ctx) await ctx.close();
     if (server && server.child.exitCode === null) server.child.kill('SIGTERM');

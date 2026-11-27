@@ -27,10 +27,10 @@ const sizes = (process.env.SIZES ?? '1440x900,390x664').split(',').map((s) => s.
 
 async function openPanel(page, touch) {
   const box = await page.locator('[aria-roledescription=space]').boundingBox();
-  const spots = await page.evaluate(() => window.__space?.spots() ?? []);
-  const order = spots.filter((s) => s.look === 'solid' && s.x > 60 && s.x < box.width - 60 && s.y > 120 && s.y < box.height - 30).sort((a, b) => b.area - a.area);
+  const spots = await page.evaluate(() => (window.__scene?.spots() ?? []).filter((s) => window.__scene.pick(s.x, s.y)?.id === s.id).reverse());
+  const order = spots.filter((s) => s.x > 60 && s.x < box.width - 60 && s.y > 120 && s.y < box.height - 30);
   for (const s of order.slice(0, 10)) {
-    await press(page, touch, box.x + s.x, box.y + s.y + 4);
+    await press(page, touch, box.x + s.x, box.y + s.y);
     const ok = await page.waitForSelector('[data-panel]', { timeout: 2000 }).catch(() => null);
     if (ok) return true;
   }
