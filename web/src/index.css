@@ -59,15 +59,7 @@
   --field: #f0f0f0;
   --ring: #1b7a3c;
   --live: #1b7a3c;
-  --table: #e2e2e2;
   --agent-1: #477fc5;
-  --agent-2: #f4802d;
-  --agent-3: #4cb396;
-  --agent-4: #e2ac5a;
-  --agent-5: #dd8cab;
-  --agent-6: #3b843c;
-  --agent-7: #695bc2;
-  --agent-8: #9c622f;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -93,15 +85,7 @@
     --field: #1c1c1c;
     --ring: #7ccf93;
     --live: #7ccf93;
-    --table: #1f1f1f;
     --agent-1: #5b86d2;
-    --agent-2: #e7741f;
-    --agent-3: #3ea385;
-    --agent-4: #c4944d;
-    --agent-5: #cd6286;
-    --agent-6: #4fa244;
-    --agent-7: #978ed8;
-    --agent-8: #ac713e;
   }
 }
 
