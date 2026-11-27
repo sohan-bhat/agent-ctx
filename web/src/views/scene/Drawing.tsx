@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
-import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { BoxGeometry, Color, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3, type InstancedMesh, type OrthographicCamera } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -9,8 +9,6 @@ import { at, cornersOf, type Box, type Frame, type Palette, type Plan, type V3 }
 export interface Pointing {
   hover: string | null;
   selected: string | null;
-  onHover: (id: string | null, x: number, y: number) => void;
-  onPress: (id: string) => void;
 }
 
 export interface Shown {
@@ -121,7 +119,6 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
   const camera = useThree((s) => s.camera) as OrthographicCamera;
   const bodies = useRef<Record<(typeof KINDS)[number], InstancedMesh | null>>({ gray: null, blue: null });
   const dots = useRef<InstancedMesh>(null);
-  const ids = useRef<Record<(typeof KINDS)[number], (string | null)[]>>({ gray: [], blue: [] });
   const clock = useRef(time);
   const dirty = useRef(true);
   const tones = useMemo(() => {
@@ -140,9 +137,17 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
   const shapes = useMemo(() => ({ box: new BoxGeometry(1, 1, 1), dot: new PlaneGeometry(1, 1) }), []);
   const wires = useMemo(() => {
     const make = (dash?: [number, number]) => new Wire(new LineMaterial({ linewidth: WIDTH, vertexColors: true, alphaToCoverage: true, ...(dash ? { dashed: true, dashSize: dash[0], gapSize: dash[1] } : {}) }));
-    return { solid: make(), lead: make([1.5, 3]), dash: make([2.5, 2.5]) };
+    const still = make();
+    still.object.renderOrder = -1;
+    return { still, solid: make(), lead: make([1.5, 3]), dash: make([2.5, 2.5]) };
   }, []);
+  const moving = useMemo(() => [wires.solid, wires.lead, wires.dash], [wires]);
   useLayoutEffect(() => () => Object.values(wires).forEach((w) => w.dispose()), [wires]);
+  useLayoutEffect(() => {
+    wires.still.begin();
+    for (const s of plan.still) wires.still.path(s.points, tones[s.tone]);
+    wires.still.end();
+  }, [plan, tones, wires]);
   useLayoutEffect(() => {
     dirty.current = true;
     invalidate();
@@ -155,17 +160,14 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
     const d = dots.current;
     if (!gray || !blue || !d) return;
     const meshes = { gray, blue };
-    for (const w of Object.values(wires)) w.begin();
-    for (const s of plan.still) wires.solid.path(s.points, tones[s.tone]);
+    const used = { gray: 0, blue: 0 };
+    for (const w of moving) w.begin();
     for (const s of f.places) wires.dash.path(s.points, tones[s.tone]);
     const lit = (box: Box) => box.id !== null && (box.id === pointing.hover || box.id === pointing.selected);
     const order = [...f.boxes].sort((x, y) => RANK[x.tone] + (lit(x) ? 8 : 0) - RANK[y.tone] - (lit(y) ? 8 : 0));
-    ids.current = { gray: [], blue: [] };
     for (const box of order) {
       const kind = box.role === 'lift' || box.role === 'sent' ? 'blue' : 'gray';
-      const list = ids.current[kind];
-      put(meshes[kind], list.length, box);
-      list.push(box.id);
+      put(meshes[kind], used[kind]++, box);
       const c = cornersOf(box);
       const hue = lit(box) && box.tone !== 'blue' ? tones.full : tones[box.tone];
       for (let e = 0; e < EDGES.length; e += 2) {
@@ -181,14 +183,14 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
       d.setMatrixAt(i, M.compose(P, FLAT, S));
       d.setColorAt(i, dot.blue ? tones.blue : tones.line);
     });
-    for (const kind of KINDS) meshes[kind].count = ids.current[kind].length;
+    for (const kind of KINDS) meshes[kind].count = used[kind];
     d.count = f.dots.length;
     for (const mesh of [gray, blue, d]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.boundingSphere = null;
     }
     if (d.instanceColor) d.instanceColor.needsUpdate = true;
-    for (const w of Object.values(wires)) w.end();
+    for (const w of moving) w.end();
     onLive(f.live);
   };
 
@@ -207,23 +209,6 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
     if (clock.current !== time) state.invalidate();
   }, -1);
 
-  const over = (list: (typeof KINDS)[number]) => ({
-    onPointerMove: (e: ThreeEvent<PointerEvent>) => {
-      const id = e.instanceId === undefined ? null : ids.current[list][e.instanceId];
-      e.stopPropagation();
-      pointing.onHover(id ?? null, e.nativeEvent.offsetX, e.nativeEvent.offsetY);
-    },
-    onPointerOut: (e: ThreeEvent<PointerEvent>) => {
-      if (e.intersections.length === 0) pointing.onHover(null, 0, 0);
-    },
-    onClick: (e: ThreeEvent<MouseEvent>) => {
-      const id = e.instanceId === undefined ? null : ids.current[list][e.instanceId];
-      if (!id || e.delta > 6) return;
-      e.stopPropagation();
-      pointing.onPress(id);
-    },
-  });
-
   return (
     <>
       {KINDS.map((kind) => (
@@ -234,10 +219,10 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
           }}
           args={[shapes.box, faces[kind], plan.limit]}
           frustumCulled={false}
-          {...over(kind)}
         />
       ))}
-      <instancedMesh key={`d${plan.cells}`} ref={dots} args={[shapes.dot, faces.dot, Math.max(1, plan.cells)]} frustumCulled={false} raycast={() => null} />
+      <instancedMesh key={`d${plan.cells}`} ref={dots} args={[shapes.dot, faces.dot, Math.max(1, plan.cells)]} frustumCulled={false} />
+      <primitive object={wires.still.object} />
       <primitive object={wires.solid.object} />
       <primitive object={wires.lead.object} />
       <primitive object={wires.dash.object} />

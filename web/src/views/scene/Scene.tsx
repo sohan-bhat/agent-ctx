@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
-import type { Item, Read } from '@/lib/api';
+import type { Item, Read, RuleBody } from '@/lib/api';
 import { headline, useReduced } from '@/lib/utils';
 import { at, plan, usePalette } from './layout';
-import { World, type WorldApi } from './World';
+import { World, type Probe, type WorldApi } from './World';
 
 export interface SceneProps {
   projects: { key: string; name: string }[];
@@ -24,13 +24,16 @@ export interface SceneProps {
   onReady: () => void;
 }
 
-export default function Scene({ projects, agents, items, reads, time, span, focusKey, selected, panel, inline, label, onSelect, onHold, onReady }: SceneProps) {
+type Busy = 'press' | 'turn' | 'hover';
+
+export default function Scene({ projects, agents, items, reads, time, span, focusKey, selected, panel, inline, label, onSelect, onPlate, onHold, onReady }: SceneProps) {
   const palette = usePalette();
   const reduced = useReduced();
   const overlay = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const api = useRef<WorldApi>(null);
+  const probe = useRef<Probe | null>(null);
   const [aspect, setAspect] = useState(() => Math.round((innerWidth / Math.max(1, innerHeight * 0.7)) * 20) / 20);
   useEffect(() => {
     const el = wrap.current;
@@ -49,6 +52,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   }, [projects, agents, items, reads, aspect, span, focusKey]);
   const view = useMemo(() => at(base, time, span), [base, time, span]);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const order = useMemo(() => new Map([...items].sort((a, b) => a.created - b.created).map((i, n) => [i.id, n])), [items]);
   const seen = useMemo(() => new Set(view.boxes.map((b) => b.id)), [view]);
   const [hover, setHover] = useState<string | null>(null);
   const [live, setLive] = useState<string | null>(null);
@@ -56,6 +60,17 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   const [anchor, setAnchor] = useState<[number, number] | null>(null);
   const [ready, setReady] = useState(false);
   const glide = useRef(0);
+  const busy = useRef({ press: false, turn: false, hover: false });
+  const down = useRef<[number, number] | null>(null);
+
+  const tell = (part: Busy, on: boolean) => {
+    busy.current[part] = on;
+    onHold(busy.current.press || busy.current.turn || busy.current.hover);
+  };
+
+  useEffect(() => {
+    tell('hover', hover !== null);
+  }, [hover]);
 
   const moveCard = (x: number, y: number) => {
     const el = card.current;
@@ -88,20 +103,6 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     if (hover && !seen.has(hover)) setHover(null);
   }, [hover, seen]);
 
-  const pointing = {
-    hover,
-    selected,
-    onHover: (id: string | null, x: number, y: number) => {
-      if (selected) return;
-      setHover(id);
-      if (id) requestAnimationFrame(() => moveCard(x, y));
-    },
-    onPress: (id: string) => {
-      setHover(null);
-      openAt(id);
-    },
-  };
-
   const close = () => {
     glide.current++;
     setAnchor(null);
@@ -109,27 +110,37 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     api.current?.back();
   };
 
+  const point = (e: { clientX: number; clientY: number }): [number, number] => {
+    const r = wrap.current!.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!(e.target instanceof HTMLCanvasElement) || e.pointerType === 'touch' || e.buttons || selected) return;
+    const [x, y] = point(e);
+    const id = api.current?.pick(x, y).id ?? null;
+    setHover(id);
+    if (id) requestAnimationFrame(() => moveCard(x, y));
+  };
+
+  const onPress = (e: { target: EventTarget; clientX: number; clientY: number }) => {
+    if (!(e.target instanceof HTMLCanvasElement)) return;
+    const from = down.current;
+    if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 6) return;
+    const hit = api.current?.pick(...point(e));
+    if (hit?.id) {
+      setHover(null);
+      openAt(hit.id);
+    } else if (hit && hit.stack !== null) onPlate(hit.stack);
+    else if (selected) close();
+  };
+
   const step = (dir: string) => {
-    const list = api.current?.spots() ?? [];
+    const list = (api.current?.spots() ?? []).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
     if (!list.length) return;
-    const cur = list.find((p) => p.id === cursor);
-    let best = cur ? null : list[0];
-    let score = Infinity;
-    for (const p of cur ? list : []) {
-      if (p.id === cur!.id) continue;
-      const dx = p.x - cur!.x;
-      const dy = p.y - cur!.y;
-      const along = dir === 'ArrowRight' ? dx : dir === 'ArrowLeft' ? -dx : dir === 'ArrowDown' ? dy : -dy;
-      const across = dir === 'ArrowRight' || dir === 'ArrowLeft' ? Math.abs(dy) : Math.abs(dx);
-      if (along <= 2) continue;
-      const s = along + across * 2;
-      if (s < score) {
-        score = s;
-        best = p;
-      }
-    }
-    if (!best) return;
-    const { id, x, y } = best;
+    const by = dir === 'ArrowRight' || dir === 'ArrowDown' ? 1 : -1;
+    const now = list.findIndex((p) => p.id === cursor);
+    const { id, x, y } = list[now < 0 ? (by > 0 ? 0 : list.length - 1) : Math.min(list.length - 1, Math.max(0, now + by))];
     setCursor(id);
     setHover(id);
     requestAnimationFrame(() => moveCard(x, y));
@@ -161,6 +172,31 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     }
   };
 
+  useEffect(() => {
+    if (import.meta.env.MODE !== 'mock') return;
+    const w = window as unknown as { __scene?: unknown };
+    w.__scene = {
+      data: () => ({
+        time,
+        span,
+        focus: focusKey,
+        agents,
+        projects: projects.map((p) => p.key),
+        reads,
+        items: items.map((i) => ({ id: i.id, kind: i.kind, project: i.project, agent: i.origin.agent, created: i.created, held: i.held, pinned: i.pinned, status: i.kind === 'rule' ? (i.body as RuleBody).status : null, headline: headline(i) })),
+      }),
+      drawn: () => probe.current?.drawn() ?? null,
+      extent: () => probe.current?.extent() ?? null,
+      info: () => probe.current?.info() ?? null,
+      spots: () => api.current?.spots() ?? [],
+      pick: (x: number, y: number) => api.current?.pick(x, y) ?? null,
+      told: () => hover ?? live,
+    };
+    return () => {
+      delete w.__scene;
+    };
+  });
+
   const told = byId.get(hover ?? live ?? '');
 
   return (
@@ -171,41 +207,44 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
       role="group"
       aria-roledescription="space"
       aria-label={label}
+      data-streams={base.streams}
+      data-lanes={base.lanes}
       data-sheets={view.sheets}
-      data-rides={view.rides}
-      data-pulls={view.pulls}
+      data-blue={view.blue}
+      data-slabs={view.slabs}
+      data-frames={view.frames}
+      data-held={view.held}
+      data-pins={view.pins}
       data-ready={ready ? '1' : '0'}
       onKeyDown={onKey}
-      onPointerDown={() => onHold(true)}
-      onPointerUp={() => onHold(false)}
-      onPointerCancel={() => onHold(false)}
+      onPointerDown={(e) => {
+        down.current = [e.clientX, e.clientY];
+        tell('press', true);
+      }}
+      onPointerUp={() => tell('press', false)}
+      onPointerCancel={() => tell('press', false)}
+      onPointerMove={onMove}
       onPointerLeave={() => {
         setHover(null);
-        onHold(false);
+        tell('press', false);
       }}
-      onWheel={() => onHold(true)}
+      onClick={onPress}
+      onBlur={(e) => {
+        if (e.target === e.currentTarget) setHover(null);
+      }}
+      onWheel={() => tell('press', true)}
     >
-      <Canvas
-        orthographic
-        frameloop="demand"
-        flat
-        dpr={[1, 2]}
-        gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }}
-        camera={{ position: [20, 20, 20], zoom: 40, near: 0.1, far: 300 }}
-        aria-hidden
-        onPointerMissed={() => {
-          if (selected) close();
-        }}
-      >
+      <Canvas orthographic frameloop="demand" flat dpr={[1, 2]} gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }} camera={{ position: [20, 20, 20], zoom: 40, near: 0.1, far: 300 }} aria-hidden>
         <World
           plan={base}
           time={time}
           span={span}
           palette={palette}
           portal={overlay}
-          pointing={pointing}
+          pointing={{ hover, selected }}
           reduced={reduced}
           api={api}
+          probe={probe}
           focusKey={focusKey}
           onLive={(id, x, y) => {
             setLive(id);
@@ -219,7 +258,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
               onSelect(null);
             }
           }}
-          onHold={onHold}
+          onHold={(holding) => tell('turn', holding)}
           onReady={() => {
             setReady(true);
             onReady();
@@ -231,6 +270,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
         ref={card}
         className="pointer-events-none absolute left-0 top-0 z-30 w-max max-w-64 rounded-sm bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10"
         style={{ visibility: told && !selected ? 'visible' : 'hidden' }}
+        data-told={told && !selected ? told.id : undefined}
         aria-hidden
       >
         {told && <p className="line-clamp-1 text-[0.8125rem] font-semibold leading-snug">{headline(told)}</p>}

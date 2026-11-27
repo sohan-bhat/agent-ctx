@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, CameraControlsImpl, Html } from '@react-three/drei';
 import { Vector3, type OrthographicCamera } from 'three';
 import { Drawing, type Pointing, type Shown } from './Drawing';
-import { at, cornersOf, fit, frameTo, homePad, type Box, type Palette, type Plan, type V3 } from './layout';
+import { at, cornersOf, fit, frameTo, homePad, pick, type Box, type Hit, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
 
 export interface WorldApi {
   home: (smooth: boolean) => void;
@@ -11,8 +11,15 @@ export interface WorldApi {
   back: () => boolean;
   project: (id: string) => [number, number] | null;
   spots: () => { id: string; x: number; y: number }[];
+  pick: (x: number, y: number) => Hit;
   turn: (azimuth: number, polar: number) => void;
   zoom: (factor: number) => void;
+}
+
+export interface Probe {
+  drawn: () => { time: number; zoom: number; bodies: { id: string | null; role: Role; tone: Tone; dashed: boolean; x: number; y: number }[] };
+  extent: () => { x0: number; y0: number; x1: number; y1: number; w: number; h: number };
+  info: () => { calls: number; frames: number; geometries: number };
 }
 
 export interface WorldProps {
@@ -24,6 +31,7 @@ export interface WorldProps {
   pointing: Pointing;
   reduced: boolean;
   api: Ref<WorldApi>;
+  probe: Ref<Probe | null>;
   focusKey: string | null;
   onMove: () => void;
   onHold: (holding: boolean) => void;
@@ -34,8 +42,9 @@ export interface WorldProps {
 const ORDER = ['sheet', 'ride', 'sent', 'lift', 'bar', 'plate'];
 const SHIFT = { start: 'translate(0, -50%)', end: 'translate(-100%, -50%)', over: 'translate(-50%, -150%)', under: 'translate(-50%, 50%)' };
 const topOf = (b: Box): V3 => [b.at[0], b.at[1] + b.size[1], b.at[2]];
+const rank = (b: Box) => ORDER.indexOf(b.role) * 2 + (b.role === 'bar' && !b.key.endsWith('c') ? 1 : 0);
 
-export function World({ plan, time, span, palette, portal, pointing, reduced, api, focusKey, onMove, onHold, onReady, onLive }: WorldProps) {
+export function World({ plan, time, span, palette, portal, pointing, reduced, api, probe, focusKey, onMove, onHold, onReady, onLive }: WorldProps) {
   const controls = useRef<CameraControlsImpl | null>(null);
   const camera = useThree((s) => s.camera) as OrthographicCamera;
   const size = useThree((s) => s.size);
@@ -52,7 +61,13 @@ export function World({ plan, time, span, palette, portal, pointing, reduced, ap
     const p = new Vector3(...v).project(camera);
     return [((p.x + 1) / 2) * size.width, ((1 - p.y) / 2) * size.height];
   };
-  const find = (id: string) => [...shown.current.frame.boxes].sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role)).find((b) => b.id === id);
+  const ranked = () => [...shown.current.frame.boxes].sort((a, b) => rank(a) - rank(b));
+  const find = (id: string) => ranked().find((b) => b.id === id);
+  const spotOf = (b: Box): V3 => {
+    if (b.role !== 'sheet') return topOf(b);
+    const eye = camera.getWorldDirection(new Vector3());
+    return [b.at[0] - (Math.sign(eye.x) * b.size[0]) / 2, b.at[1] + b.size[1] / 2, b.at[2] - (Math.sign(eye.z) * b.size[2]) / 2];
+  };
   const placeHome = (smooth: boolean) => {
     const c = controls.current;
     if (!c) return;
@@ -82,10 +97,10 @@ export function World({ plan, time, span, palette, portal, pointing, reduced, ap
     if (warm.current > 3) onReady();
     else invalidate();
   });
-  const playing = useRef({ time, at: 0 });
+  const playing = useRef({ time, at: 0, forward: true });
   useEffect(() => {
     if (playing.current.time === time) return;
-    playing.current = { time, at: performance.now() };
+    playing.current = { time, at: performance.now(), forward: time > playing.current.time };
     const t = setTimeout(() => onLive(null, 0, 0), 700);
     return () => clearTimeout(t);
   }, [time]);
@@ -119,18 +134,24 @@ export function World({ plan, time, span, palette, portal, pointing, reduced, ap
       },
       project: (id) => {
         const b = find(id);
-        return b ? screen(topOf(b)) : null;
+        return b ? screen(spotOf(b)) : null;
       },
       spots: () => {
         const seen = new Set<string>();
         const out: { id: string; x: number; y: number }[] = [];
-        for (const b of [...shown.current.frame.boxes].sort((a, c) => ORDER.indexOf(a.role) - ORDER.indexOf(c.role))) {
+        for (const b of ranked()) {
           if (!b.id || seen.has(b.id)) continue;
           seen.add(b.id);
-          const [x, y] = screen(topOf(b));
+          const [x, y] = screen(spotOf(b));
           out.push({ id: b.id, x, y });
         }
         return out;
+      },
+      pick: (x, y) => {
+        camera.updateMatrixWorld();
+        const from = new Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, -1).unproject(camera);
+        const along = camera.getWorldDirection(new Vector3());
+        return pick(plan, shown.current.frame, shown.current.time, from.toArray(), along.toArray(), camera.zoom);
       },
       turn: (azimuth, polar) => {
         const c = controls.current;
@@ -147,6 +168,28 @@ export function World({ plan, time, span, palette, portal, pointing, reduced, ap
     }),
     [camera, size, plan, reduced],
   );
+  useImperativeHandle<Probe | null, Probe | null>(
+    probe,
+    () =>
+      import.meta.env.MODE !== 'mock'
+        ? null
+        : {
+            drawn: () => ({
+              time: shown.current.time,
+              zoom: camera.zoom,
+              bodies: shown.current.frame.boxes.map((b) => {
+                const [x, y] = screen(topOf(b));
+                return { id: b.id, role: b.role, tone: b.tone, dashed: b.dashed, x, y };
+              }),
+            }),
+            extent: () => {
+              const at = plan.corners.map((v) => screen(v.toArray()));
+              return { x0: Math.min(...at.map((p) => p[0])), y0: Math.min(...at.map((p) => p[1])), x1: Math.max(...at.map((p) => p[0])), y1: Math.max(...at.map((p) => p[1])), w: size.width, h: size.height };
+            },
+            info: () => ({ calls: gl.info.render.calls, frames: gl.info.render.frame, geometries: gl.info.memory.geometries }),
+          },
+    [camera, size, plan, gl],
+  );
   const portalRef = portal as RefObject<HTMLDivElement>;
   return (
     <>
@@ -159,7 +202,7 @@ export function World({ plan, time, span, palette, portal, pointing, reduced, ap
         reduced={reduced}
         shown={shown}
         onLive={(live) => {
-          if (!live || reduced || performance.now() - playing.current.at > 600) return onLive(null, 0, 0);
+          if (!live || reduced || !playing.current.forward || performance.now() - playing.current.at > 600) return onLive(null, 0, 0);
           const [x, y] = screen(live.at);
           onLive(live.id, x, y);
         }}
