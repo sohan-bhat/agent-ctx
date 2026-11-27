@@ -89,4 +89,12 @@ export const DEMO_ITEMS: Item[] = ROWS.map(([m, agent, project, kind, body, extr
   };
 });
 
-export const DEMO_READS: Read[] = DEMO_ITEMS.filter((i) => i.kind === 'handoff').map((i) => ({ item: i.id, agent: 'Codex', at: i.created + 7 * MIN }));
+const USES: [note: number, agent: string, minute: number][] = [
+  [1, 'Cursor', 52],
+  [3, 'Codex', 172],
+  [10, 'Cursor', 247],
+  [19, 'Codex', 312],
+  [0, 'Codex', 552],
+];
+
+export const DEMO_READS: Read[] = USES.map(([note, agent, m]) => ({ item: DEMO_ITEMS[note].id, agent, at: start + m * MIN }));
