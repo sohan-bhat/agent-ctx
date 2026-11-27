@@ -742,7 +742,7 @@ async function story(b, url, w, h) {
     const rows = [];
     const early = [];
     let from = 0;
-    for (const minute of [0, 220, 300, 465, 600]) {
+    for (const minute of [0, 45, 135, 240, 465, 545, 600]) {
       await seek(page, minute);
       const d = await probe(page, 'data');
       if (!minute) from = d.time;
@@ -760,8 +760,8 @@ async function story(b, url, w, h) {
       rows.push({ minute, ok: same && d.time === from + minute * MIN, text: `${clock(START + minute)} ${Object.keys(want).map((k) => `${k} ${got[k]} of ${want[k]}`).join(', ')}` });
     }
     const end = await space(page);
-    check(`${tag} the streams, sheets, blue sheets, lanes and frames are the ones of the data at five times of the day`, rows.length === 5 && rows.every((r) => r.ok) && end.sheets > 20 && end.blue > 3 && end.frames === 2, rows.filter((r) => !r.ok).map((r) => r.text).join(' | ') || rows.at(-1).text);
-    check(`${tag} no sheet, no blue slab and no frame is drawn ahead of the present time`, rows.length === 5 && !early.length, [...new Set(early)].slice(0, 4).join(' | '));
+    check(`${tag} the streams, sheets, blue sheets, lanes and frames are the ones of the data at seven times of the day`, rows.length === 7 && rows.every((r) => r.ok) && end.sheets > 20 && end.blue > 3 && end.frames === 2, rows.filter((r) => !r.ok).map((r) => r.text).join(' | ') || rows.at(-1).text);
+    check(`${tag} no sheet, no blue slab and no frame is drawn ahead of the present time`, rows.length === 7 && !early.length, [...new Set(early)].slice(0, 4).join(' | '));
     check(`${tag} the day in the scene has no console error`, !errors.length, errors.join(' | '));
   } finally {
     await ctx.close();
