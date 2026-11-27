@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import type { Item, Read, RuleBody } from '@/lib/api';
@@ -62,6 +62,8 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   const glide = useRef(0);
   const busy = useRef({ press: false, turn: false, hover: false });
   const down = useRef<[number, number] | null>(null);
+  const spot = useRef<[number, number] | null>(null);
+  const told = byId.get(hover ?? live ?? '');
 
   const tell = (part: Busy, on: boolean) => {
     busy.current[part] = on;
@@ -72,13 +74,21 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     tell('hover', hover !== null);
   }, [hover]);
 
-  const moveCard = (x: number, y: number) => {
+  const placeCard = () => {
     const el = card.current;
     const box = wrap.current;
-    if (!el || !box) return;
-    const left = Math.min(Math.max(8, x + 14), box.clientWidth - el.offsetWidth - 8);
-    el.style.transform = `translate(${left}px, ${Math.max(8, y - el.offsetHeight - 14)}px)`;
+    const at = spot.current;
+    if (!el || !box || !at) return;
+    const left = Math.min(Math.max(8, at[0] + 14), box.clientWidth - el.offsetWidth - 8);
+    el.style.transform = `translate(${left}px, ${Math.max(8, at[1] - el.offsetHeight - 14)}px)`;
   };
+
+  const moveCard = (x: number, y: number) => {
+    spot.current = [x, y];
+    placeCard();
+  };
+
+  useLayoutEffect(placeCard, [told?.id]);
 
   const openAt = (id: string) => {
     if (!api.current || !seen.has(id)) return;
@@ -196,8 +206,6 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     };
   });
 
-  const told = byId.get(hover ?? live ?? '');
-
   return (
     <div
       ref={wrap}
@@ -265,14 +273,16 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
         />
       </Canvas>
       <div ref={overlay} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden />
-      <div
-        ref={card}
-        className="pointer-events-none absolute left-0 top-0 z-30 w-max max-w-64 rounded-sm bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10"
-        style={{ visibility: told && !selected ? 'visible' : 'hidden' }}
-        data-told={told && !selected ? told.id : undefined}
-        aria-hidden
-      >
-        {told && <p className="line-clamp-1 text-[0.8125rem] font-semibold leading-snug">{headline(told)}</p>}
+      <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden" aria-hidden>
+        <div
+          ref={card}
+          className="absolute left-0 top-0 w-max max-w-64 rounded-sm bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+          style={{ visibility: told && !selected ? 'visible' : 'hidden' }}
+          data-card
+          data-told={told && !selected ? told.id : undefined}
+        >
+          {told && <p className="line-clamp-1 text-[0.8125rem] font-semibold leading-snug">{headline(told)}</p>}
+        </div>
       </div>
       {inline && (
         <Popover

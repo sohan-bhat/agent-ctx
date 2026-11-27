@@ -878,6 +878,41 @@ async function scale(b, url) {
   }
 }
 
+async function cards(b, url, w, h) {
+  const tag = `${w}x${h}`;
+  const { ctx, page, errors } = await context(b, { w, h });
+  try {
+    await page.goto(url);
+    await ready(page);
+    await page.evaluate(() => {
+      const seen = (window.__wide = { most: 0, cards: new Set(), out: 0 });
+      const look = () => {
+        const root = document.documentElement;
+        const card = document.querySelector('[data-card]');
+        const box = document.querySelector('[aria-roledescription=space]').getBoundingClientRect();
+        seen.most = Math.max(seen.most, root.scrollWidth - root.clientWidth, Math.round(innerWidth - root.clientWidth));
+        if (card) seen.out = Math.max(seen.out, Math.round(card.getBoundingClientRect().right - box.right));
+        const id = card?.getAttribute('data-told');
+        if (id) seen.cards.add(id);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.locator('[data-slot=slider-thumb]').focus();
+    await page.keyboard.press('Home');
+    for (let n = 0; n < 60; n++) {
+      await page.keyboard.press('Shift+ArrowRight');
+      await page.waitForTimeout(n % 3 ? 40 : 260);
+    }
+    await page.waitForTimeout(900);
+    const wide = await page.evaluate(() => ({ most: window.__wide.most, out: window.__wide.out, cards: window.__wide.cards.size }));
+    check(`${tag} no headline makes the page wider than the screen while the day moves`, wide.cards >= 5 && wide.most <= 0 && wide.out <= 0, `${wide.cards} headlines, the page ${wide.most} px too wide at most, the card ${wide.out} px past the scene at most`);
+    check(`${tag} the headlines of the day have no console error`, !errors.length, errors.join(' | '));
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function part(name, f) {
   if (parts.length && !parts.some((p) => name.includes(p))) return;
   try {
@@ -898,6 +933,8 @@ try {
     await part('1440x900 story of the day', () => story(b, srv.url, 1440, 900));
     await part('1440x900 hit areas', () => areas(b, srv.url, 1440, 900));
     await part('390x664 hit areas', () => areas(b, srv.url, 390, 664));
+    await part('1440x900 headlines', () => cards(b, srv.url, 1440, 900));
+    await part('390x664 headlines', () => cards(b, srv.url, 390, 664));
     await part('scale walk', () => scale(b, srv.url));
     await part('keyboard walk', () => keyboard(b, srv.url));
     await part('1440x900 theme switch', () => theme(b, srv.url, 1440, 900));
