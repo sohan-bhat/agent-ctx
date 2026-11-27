@@ -334,6 +334,127 @@ export function plan({ projects, agents, items, reads, aspect, span }: PlanInput
   };
 }
 
+function frameOf(key: string, id: string | null, x: number, z: number, deep: number, high: number, tone: Tone, solid: boolean): Box[] {
+  const t = HAIR;
+  const bar = (name: string, at: V3, size: V3): Box => ({ key: `${key}${name}`, id, role: 'bar', at, size, yaw: 0, tone, dashed: !solid });
+  return [
+    bar('a', [x, 0, z - deep], [t, high, t]),
+    bar('b', [x, 0, z + deep], [t, high, t]),
+    bar('c', [x, high - t, z], [t, t, deep * 2 + t]),
+    bar('d', [x, 0, z], [t, t, deep * 2 + t]),
+  ];
+}
+
+export function at(p: Plan, time: number, span: number): Frame {
+  const land = span * LAND;
+  const window = span * WINDOW;
+  const rise = span * RISE;
+  const carry = span * CARRY;
+  const hold = span * HOLD;
+  const boxes: Box[] = [p.plate];
+  const strokes: Stroke[] = [];
+  const leaders: Stroke[] = [];
+  const dots: Dot[] = [];
+  const tops = p.stacks.map(() => -1);
+  const level = p.stacks.map(() => PLATE);
+  let live: Frame['live'] = null;
+  let since = -Infinity;
+  let rides = 0;
+  let settled = 0;
+  const say = (from: number, until: number, id: string, where: V3) => {
+    if (time < from || time >= until || from < since) return;
+    since = from;
+    live = { id, at: where };
+  };
+
+  for (const s of p.sheets) {
+    const blue = time >= s.blueFrom;
+    const full: V3 = [SHEET[0], s.h, SHEET[2]];
+    if (time >= s.due) {
+      tops[s.stack] = boxes.length;
+      level[s.stack] = s.at[1] + s.h;
+      settled++;
+      boxes.push({ key: s.item.id, id: s.item.id, role: 'sheet', at: s.at, size: full, yaw: 0, tone: blue ? 'blue' : 'mid', dashed: false });
+      say(s.due - land, s.due + hold, s.item.id, [s.at[0], s.at[1] + s.h, s.at[2]]);
+      continue;
+    }
+    const track = p.tracks[s.track];
+    if (time >= s.due - land) {
+      const u = (time - (s.due - land)) / land;
+      const fly = ease(unit(u / 0.5));
+      const lay = ease(unit((u - 0.5) / 0.5));
+      const dock = pointAt(track, 1).at;
+      const where = blend([dock[0], s.pile * SLAB[1], dock[2]], [s.at[0], s.at[1] + DROP, s.at[2]], fly);
+      where[1] += Math.sin(Math.PI * fly) * 0.5 - DROP * lay;
+      const size = blend(SLAB, full, lay);
+      rides++;
+      boxes.push({ key: s.item.id, id: s.item.id, role: 'ride', at: where, size, yaw: 0, tone: 'line', dashed: false });
+      say(s.due - land, s.due + hold, s.item.id, [where[0], where[1] + size[1], where[2]]);
+    } else if (time > s.due - land - window) {
+      const k = (time - (s.due - land - window)) / window;
+      const grow = out(unit(k / 0.07));
+      const spot = pointAt(track, k);
+      rides++;
+      boxes.push({ key: s.item.id, id: s.item.id, role: 'ride', at: [spot.at[0], s.pile * SLAB[1] * grow, spot.at[2]], size: [SLAB[0] * grow, SLAB[1] * grow, SLAB[2] * grow], yaw: spot.yaw, tone: 'line', dashed: false });
+    }
+  }
+  for (const i of tops) if (i >= 0 && boxes[i].tone === 'mid') boxes[i] = { ...boxes[i], tone: 'line' };
+  const [w, d] = [SHEET[0] / 2, SHEET[2] / 2];
+  const places: Stroke[] = p.stacks.filter((_, j) => tops[j] < 0).map((s) => ({ tone: 'mid', points: [[s.x - w, PLATE, s.z - d], [s.x + w, PLATE, s.z - d], [s.x + w, PLATE, s.z + d], [s.x - w, PLATE, s.z + d], [s.x - w, PLATE, s.z - d]] }));
+
+  let pulled = 0;
+  for (const pull of p.pulls) {
+    if (time < pull.from) continue;
+    pulled++;
+    const e = ease(unit((time - pull.from) / rise));
+    const where: V3 = [pull.lift[0], mix(pull.base[1], pull.lift[1], e), pull.lift[2]];
+    boxes.push({ key: `${pull.key}^`, id: pull.sheet.item.id, role: 'lift', at: where, size: SLAB, yaw: 0, tone: 'blue', dashed: false });
+    leaders.push({ tone: 'blue', points: [pull.base, where] });
+    let spot = where;
+    if (time > pull.from + rise) {
+      const f = ease(unit((time - pull.from - rise) / carry));
+      const on = pointAt(pull.path, f);
+      spot = on.at;
+      strokes.push({ tone: 'blue', points: cut(pull.path, f) });
+      boxes.push({ key: `${pull.key}>`, id: pull.sheet.item.id, role: 'sent', at: on.at, size: SLAB, yaw: on.yaw, tone: 'blue', dashed: false });
+    }
+    say(pull.from, pull.from + rise + carry + hold, pull.sheet.item.id, [spot[0], spot[1] + SLAB[1], spot[2]]);
+  }
+
+  const open = p.gates.filter((g) => time >= g.from - land);
+  if (!open.length) boxes.push(...frameOf('gate', null, p.gateX, p.gateZ, p.deep, GATE.high, 'mid', false));
+  for (const g of open) {
+    const e = out(unit((time - (g.from - land)) / land));
+    boxes.push(...frameOf(`gate${g.item!.id}`, g.item!.id, g.x, p.gateZ, p.deep, Math.max(0.02, GATE.high * e), g.pending ? 'line' : 'ink', !g.pending));
+  }
+
+  const px = (SHEET[0] - GRID.edge * 2) / GRID.cols;
+  const pz = (SHEET[2] - GRID.edge * 2) / GRID.rows;
+  for (const s of p.sheets) {
+    if (time < s.due) continue;
+    const age = time - s.due;
+    const side = Math.min(px, pz) * (0.3 + 0.5 * Math.exp(-age / (span * 0.3))) * out(unit(age / (span * 0.012)));
+    const stack = p.stacks[s.stack];
+    for (let n = s.first; n < s.first + s.dots; n++)
+      dots.push({ at: [stack.x - SHEET[0] / 2 + GRID.edge + ((n % GRID.cols) + 0.5) * px, level[s.stack] + 0.004, stack.z - SHEET[2] / 2 + GRID.edge + (Math.floor(n / GRID.cols) + 0.5) * pz], side, blue: time >= s.blueFrom });
+  }
+
+  return { boxes, strokes, leaders, places, dots, live, sheets: settled, rides, pulls: pulled };
+}
+
+export function cornersOf(b: Box): V3[] {
+  const c = Math.cos(b.yaw);
+  const s = Math.sin(b.yaw);
+  const out: V3[] = [];
+  for (const y of [0, b.size[1]])
+    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const x = (dx * b.size[0]) / 2;
+      const z = (dz * b.size[2]) / 2;
+      out.push([b.at[0] + x * c + z * s, b.at[1] + y, b.at[2] - x * s + z * c]);
+    }
+  return out;
+}
+
 export interface Pad {
   left: number;
   right: number;
