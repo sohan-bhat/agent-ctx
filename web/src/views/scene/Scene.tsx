@@ -190,7 +190,6 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
       info: () => probe.current?.info() ?? null,
       spots: () => api.current?.spots() ?? [],
       pick: (x: number, y: number) => api.current?.pick(x, y) ?? null,
-      told: () => hover ?? live,
     };
     return () => {
       delete w.__scene;

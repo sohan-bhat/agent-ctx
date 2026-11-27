@@ -17,7 +17,7 @@ export interface WorldApi {
 }
 
 export interface Probe {
-  drawn: () => { time: number; zoom: number; bodies: { id: string | null; role: Role; tone: Tone; dashed: boolean; x: number; y: number }[] };
+  drawn: () => { time: number; zoom: number; bodies: { id: string | null; role: Role; tone: Tone; x: number; y: number }[] };
   extent: () => { x0: number; y0: number; x1: number; y1: number; w: number; h: number };
   info: () => { calls: number; frames: number; geometries: number };
 }
@@ -179,7 +179,7 @@ export function World({ plan, time, span, palette, portal, pointing, reduced, ap
               zoom: camera.zoom,
               bodies: shown.current.frame.boxes.map((b) => {
                 const [x, y] = screen(topOf(b));
-                return { id: b.id, role: b.role, tone: b.tone, dashed: b.dashed, x, y };
+                return { id: b.id, role: b.role, tone: b.tone, x, y };
               }),
             }),
             extent: () => {
