@@ -34,30 +34,6 @@ class Fallback extends Component<{ fallback: ReactNode; children: ReactNode }, {
   }
 }
 
-function Placeholder() {
-  const n = 8;
-  const top = [50, 18];
-  const right = [92, 41.4];
-  const left = [8, 41.4];
-  const at = (u: number, v: number) => [top[0] + u * (right[0] - top[0]) + v * (left[0] - top[0]), top[1] + u * (right[1] - top[1]) + v * (left[1] - top[1])];
-  const lines = [];
-  for (let k = 1; k < n; k++) {
-    const a = at(k / n, 0);
-    const b = at(k / n, 1);
-    const c = at(0, k / n);
-    const d = at(1, k / n);
-    lines.push(<line key={`u${k}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />, <line key={`v${k}`} x1={c[0]} y1={c[1]} x2={d[0]} y2={d[1]} />);
-  }
-  const bottom = at(1, 1);
-  return (
-    <svg viewBox="0 0 100 66" preserveAspectRatio="xMidYMid meet" className="absolute inset-0 m-auto size-full max-h-full max-w-full p-6" aria-hidden>
-      <polygon points={`${left[0]},${left[1]} ${bottom[0]},${bottom[1]} ${right[0]},${right[1]} ${right[0]},${right[1] + 1.4} ${bottom[0]},${bottom[1] + 1.4} ${left[0]},${left[1] + 1.4}`} fill="var(--table)" style={{ filter: 'brightness(0.92)' }} />
-      <polygon points={`${top[0]},${top[1]} ${right[0]},${right[1]} ${bottom[0]},${bottom[1]} ${left[0]},${left[1]}`} fill="var(--table)" />
-      <g stroke="var(--foreground)" strokeOpacity="0.12" strokeWidth="0.12">{lines}</g>
-    </svg>
-  );
-}
-
 export interface SpaceProps {
   projects: Project[];
   agents: string[];
@@ -83,7 +59,6 @@ export interface SpaceProps {
 export function Space({ projects, agents, items, reads, queue, start, end, time, clockOnly = false, actions, notice, aside, label, onTime, onHold, onPanel, prefer = null, segments = true, wait = false }: SpaceProps) {
   const narrow = useNarrow();
   const webgl = useMemo(hasWebGL, []);
-  const [ready, setReady] = useState(false);
   const [focus, setFocus] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setMode] = useState<'scene' | 'list'>('scene');
@@ -146,7 +121,6 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
         </ToggleGroup>
       )}
       <div id="space" tabIndex={-1} className="relative min-h-0 flex-1 outline-none" data-space>
-        {webgl && !broken && !ready && <Placeholder />}
         {webgl && !broken ? (
           <>
             <Fallback fallback={<FailedScene onFail={() => setBroken(true)} />}>
@@ -167,7 +141,7 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
                     onSelect={select}
                     onPlate={(key) => setFocus(key)}
                     onHold={(h) => onHold?.(h)}
-                    onReady={() => setReady(true)}
+                    onReady={() => {}}
                   />
                 )}
               </Suspense>

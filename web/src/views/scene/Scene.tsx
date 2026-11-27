@@ -3,9 +3,8 @@ import { Canvas } from '@react-three/fiber';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import type { Item, Read } from '@/lib/api';
 import { headline, useReduced } from '@/lib/utils';
-import { at, layout as plan, usePalette, type Layout, type Placed } from './layout';
+import { at, plan, usePalette } from './layout';
 import { World, type WorldApi } from './World';
-import { itemId } from './Blocks';
 
 export interface SceneProps {
   projects: { key: string; name: string }[];
@@ -25,7 +24,7 @@ export interface SceneProps {
   onReady: () => void;
 }
 
-export default function Scene({ projects, agents, items, reads, time, span, focusKey, selected, panel, inline, label, onSelect, onPlate, onHold, onReady }: SceneProps) {
+export default function Scene({ projects, agents, items, reads, time, span, focusKey, selected, panel, inline, label, onSelect, onHold, onReady }: SceneProps) {
   const palette = usePalette();
   const reduced = useReduced();
   const overlay = useRef<HTMLDivElement>(null);
@@ -43,15 +42,16 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
-  const base = useMemo(() => plan({ projects, agents, items, reads, aspect }), [projects, agents, items, reads, aspect]);
-  const shown = useMemo(() => {
-    const plate = focusKey ? base.plates.find((p) => p.key === focusKey) : undefined;
-    if (!plate) return { plates: base.plates, base: base.base, links: base.links, corners: base.corners };
-    return { plates: [plate], base: base.base.filter((b) => b.plate === plate.key), links: base.links.filter((l) => base.base.some((b) => b.plate === plate.key && l.id.startsWith(`${b.id}>`))), corners: plate.corners };
-  }, [base, focusKey]);
-  const view: Layout = useMemo(() => ({ plates: shown.plates, links: shown.links, box: base.box, corners: shown.corners, top: base.top, placed: at(shown.base, time, span, base.top) }), [shown, base, time, span]);
-  const byId = useMemo(() => new Map(view.placed.filter((p) => !p.id.endsWith('^')).map((p) => [p.id, p])), [view]);
+  const base = useMemo(() => {
+    const one = focusKey && projects.some((p) => p.key === focusKey) ? focusKey : null;
+    const mine = one ? items.filter((i) => i.project === one || (i.kind === 'rule' && !i.project)) : items;
+    return plan({ projects: one ? projects.filter((p) => p.key === one) : projects, agents, items: mine, reads: one ? reads.filter((r) => mine.some((i) => i.id === r.item)) : reads, aspect, span });
+  }, [projects, agents, items, reads, aspect, span, focusKey]);
+  const view = useMemo(() => at(base, time, span), [base, time, span]);
+  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const seen = useMemo(() => new Set(view.boxes.map((b) => b.id)), [view]);
   const [hover, setHover] = useState<string | null>(null);
+  const [live, setLive] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<[number, number] | null>(null);
   const [ready, setReady] = useState(false);
@@ -66,14 +66,13 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   };
 
   const openAt = (id: string) => {
-    const p = byId.get(id);
-    if (!p || !api.current || !p.shown) return;
+    if (!api.current || !seen.has(id)) return;
     setAnchor(null);
     const token = ++glide.current;
     onSelect(id);
-    void api.current.focus(p).then(() => {
+    void api.current.focus(id).then(() => {
       if (token !== glide.current || !api.current) return;
-      setAnchor(api.current.project(p));
+      setAnchor(api.current.project(id));
     });
   };
 
@@ -82,13 +81,12 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
       setAnchor(null);
       return;
     }
-    const p = byId.get(selected);
-    if (!p || !p.shown) onSelect(null);
-  }, [selected, byId, onSelect]);
+    if (!seen.has(selected)) onSelect(null);
+  }, [selected, seen, onSelect]);
 
   useEffect(() => {
-    if (hover && !byId.get(hover)?.shown) setHover(null);
-  }, [hover, byId]);
+    if (hover && !seen.has(hover)) setHover(null);
+  }, [hover, seen]);
 
   const pointing = {
     hover,
@@ -100,7 +98,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     },
     onPress: (id: string) => {
       setHover(null);
-      openAt(itemId(id));
+      openAt(id);
     },
   };
 
@@ -111,28 +109,16 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     api.current?.back();
   };
 
-  const shownList = () => view.placed.filter((p) => p.shown && !p.id.endsWith('^'));
-
   const step = (dir: string) => {
-    const list = shownList();
-    if (!api.current || !list.length) return;
-    const cur = cursor ? byId.get(cursor) : undefined;
-    if (!cur || !cur.shown) {
-      const first = [...list].sort((a, b) => b.w * b.d - a.w * a.d)[0];
-      setCursor(first.id);
-      const [x, y] = api.current.project(first);
-      setHover(first.id);
-      requestAnimationFrame(() => moveCard(x, y));
-      return;
-    }
-    const [cx, cy] = api.current.project(cur);
-    let best: Placed | null = null;
+    const list = api.current?.spots() ?? [];
+    if (!list.length) return;
+    const cur = list.find((p) => p.id === cursor);
+    let best = cur ? null : list[0];
     let score = Infinity;
-    for (const p of list) {
-      if (p.id === cur.id) continue;
-      const [x, y] = api.current.project(p);
-      const dx = x - cx;
-      const dy = y - cy;
+    for (const p of cur ? list : []) {
+      if (p.id === cur!.id) continue;
+      const dx = p.x - cur!.x;
+      const dy = p.y - cur!.y;
       const along = dir === 'ArrowRight' ? dx : dir === 'ArrowLeft' ? -dx : dir === 'ArrowDown' ? dy : -dy;
       const across = dir === 'ArrowRight' || dir === 'ArrowLeft' ? Math.abs(dy) : Math.abs(dx);
       if (along <= 2) continue;
@@ -143,9 +129,9 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
       }
     }
     if (!best) return;
-    setCursor(best.id);
-    setHover(best.id);
-    const [x, y] = api.current.project(best);
+    const { id, x, y } = best;
+    setCursor(id);
+    setHover(id);
     requestAnimationFrame(() => moveCard(x, y));
   };
 
@@ -175,26 +161,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     }
   };
 
-  useEffect(() => {
-    if (import.meta.env.MODE !== 'mock') return;
-    const w = window as unknown as { __space?: { spots: () => { id: string; look: string; x: number; y: number; area: number }[]; extent: () => unknown } };
-    w.__space = {
-      spots: () =>
-        shownList().map((p) => {
-          const [x, y] = api.current?.project(p) ?? [0, 0];
-          return { id: p.id, look: p.look, x, y, area: p.w * p.d };
-        }),
-      extent: () => api.current?.extent() ?? null,
-    };
-    return () => {
-      delete w.__space;
-    };
-  });
-
-  const hovered = hover ? byId.get(hover) : undefined;
-  const blocks = view.placed.filter((p) => p.shown && (p.look === 'solid' || p.look === 'post')).length;
-  const flat = view.placed.filter((p) => p.shown && p.look === 'flat').length;
-  const outlines = view.placed.filter((p) => p.shown && p.look === 'outline').length;
+  const told = byId.get(hover ?? live ?? '');
 
   return (
     <div
@@ -204,11 +171,9 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
       role="group"
       aria-roledescription="space"
       aria-label={label}
-      data-blocks={blocks}
-      data-flat={flat}
-      data-outlines={outlines}
-      data-pins={view.placed.filter((p) => p.shown && p.item.pinned && p.look !== 'cap').length}
-      data-links={view.links.filter((l) => l.at <= time).length}
+      data-sheets={view.sheets}
+      data-rides={view.rides}
+      data-pulls={view.pulls}
       data-ready={ready ? '1' : '0'}
       onKeyDown={onKey}
       onPointerDown={() => onHold(true)}
@@ -223,10 +188,8 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
       <Canvas
         orthographic
         frameloop="demand"
-        shadows="percentage"
         flat
         dpr={[1, 2]}
-        performance={{ min: 0.5, debounce: 250 }}
         gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }}
         camera={{ position: [20, 20, 20], zoom: 40, near: 0.1, far: 300 }}
         aria-hidden
@@ -235,17 +198,18 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
         }}
       >
         <World
-          layout={view}
+          plan={base}
           time={time}
+          span={span}
           palette={palette}
           portal={overlay}
           pointing={pointing}
           reduced={reduced}
           api={api}
           focusKey={focusKey}
-          onPlate={(key) => {
-            if (selected) close();
-            onPlate(key);
+          onLive={(id, x, y) => {
+            setLive(id);
+            if (id && !hover) moveCard(x, y);
           }}
           onMove={() => {
             glide.current++;
@@ -266,15 +230,10 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
       <div
         ref={card}
         className="pointer-events-none absolute left-0 top-0 z-30 w-max max-w-64 rounded-sm bg-popover px-2.5 py-1.5 text-popover-foreground shadow-md ring-1 ring-foreground/10"
-        style={{ visibility: hovered && !selected ? 'visible' : 'hidden' }}
+        style={{ visibility: told && !selected ? 'visible' : 'hidden' }}
         aria-hidden
       >
-        {hovered && (
-          <>
-            <p className="line-clamp-2 text-[0.8125rem] font-semibold leading-snug">{headline(hovered.item)}</p>
-            <p className="num mt-0.5 text-[0.6875rem]">{hovered.item.origin.agent === 'page' ? 'you' : hovered.item.origin.agent}</p>
-          </>
-        )}
+        {told && <p className="line-clamp-1 text-[0.8125rem] font-semibold leading-snug">{headline(told)}</p>}
       </div>
       {inline && (
         <Popover
