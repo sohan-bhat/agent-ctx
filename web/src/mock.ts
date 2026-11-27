@@ -201,6 +201,16 @@ function seed(now: number): World {
   return { agents, items, queue: [dropped[1].id], reads };
 }
 
+function crowd(now: number, size: number): World {
+  serial = 0;
+  const r = rng(size);
+  const labels = [...AGENT_SEED.map((a) => a.label), 'Antigravity', 'Grok Build'];
+  const agents: Agent[] = labels.map((label) => ({ id: label, label, first: now - 20 * DAY, last: now }));
+  const items = Array.from({ length: size }, (_, n) => make('card', PROJECTS[0].key, cardBody(CARDS.harbor[n % CARDS.harbor.length], false, r), labels[n % labels.length], now - 20 * DAY + ((n + 0.5) / size) * (20 * DAY - HOUR), 'tool'));
+  const reads: Read[] = items.filter((_, n) => n % 9 === 4).map((item, n) => ({ item: item.id, agent: labels[(labels.indexOf(item.origin.agent) + 1 + (n % 3)) % labels.length], at: item.created + 20 * 60_000 }));
+  return { agents, items, queue: [], reads };
+}
+
 let liveTurn = 0;
 
 function liveCard(now: number, agents: Agent[]): Item {
@@ -247,7 +257,7 @@ let world: World | null = null;
 const listeners = new Set<(m: Live) => void>();
 
 function state(): World {
-  if (!world) world = flag('empty') === '1' ? { agents: [], items: [], queue: [], reads: [] } : seed(Date.now());
+  if (!world) world = flag('empty') === '1' ? { agents: [], items: [], queue: [], reads: [] } : Number(flag('many')) > 0 ? crowd(Date.now(), Number(flag('many'))) : seed(Date.now());
   return world;
 }
 
