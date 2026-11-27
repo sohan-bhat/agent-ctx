@@ -48,7 +48,7 @@ export interface SpaceProps {
   notice?: ReactNode;
   aside?: ReactNode;
   label: string;
-  onTime: (t: number) => void;
+  onTime?: (t: number) => void;
   onHold?: (holding: boolean) => void;
   onPanel?: (open: boolean) => void;
   prefer?: string | null;
@@ -139,7 +139,10 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
                     inline={!narrow}
                     label={label}
                     onSelect={select}
-                    onPlate={(key) => setFocus(key)}
+                    onPlate={(key) => {
+                      chose.current = true;
+                      setFocus((now) => (now === key ? null : key));
+                    }}
                     onHold={(h) => onHold?.(h)}
                     onReady={() => {}}
                   />
@@ -156,23 +159,25 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
         </div>
         {aside}
       </div>
-      <div className="flex items-center gap-4 pt-1">
-        <Slider
-          className="h-11 flex-1"
-          min={start}
-          max={Math.max(end, start + 1)}
-          step={Math.max(1, Math.round(span / 600))}
-          value={[Math.min(Math.max(time, start), end)]}
-          onValueChange={([v]) => onTime(v)}
-          onPointerDown={() => onHold?.(true)}
-          onPointerUp={() => onHold?.(false)}
-          thumbLabel="Time"
-          valueText={readout}
-        />
-        <span className="num min-w-[16ch] shrink-0 whitespace-nowrap text-right text-xs" data-readout>
-          {readout}
-        </span>
-      </div>
+      {onTime && (
+        <div className="flex items-center gap-4 pt-1">
+          <Slider
+            className="h-11 flex-1"
+            min={start}
+            max={Math.max(end, start + 1)}
+            step={Math.max(1, Math.round(span / 600))}
+            value={[Math.min(Math.max(time, start), end)]}
+            onValueChange={([v]) => onTime(v)}
+            onPointerDown={() => onHold?.(true)}
+            onPointerUp={() => onHold?.(false)}
+            thumbLabel="Time"
+            valueText={readout}
+          />
+          <span className="num min-w-[16ch] shrink-0 whitespace-nowrap text-right text-xs" data-readout>
+            {readout}
+          </span>
+        </div>
+      )}
       <Sheet
         open={sheet}
         onOpenChange={(o) => {

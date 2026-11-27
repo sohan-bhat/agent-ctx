@@ -687,59 +687,80 @@ function Action() {
 
 function Demo() {
   const reduced = useReduced();
+  const hidden = useSyncExternalStore(watchHidden, isHidden);
   const frame = useRef<HTMLDivElement>(null);
-  const [time, setTime] = useState(reduced ? DEMO_END : DEMO_START);
-  const [seen, setSeen] = useState(false);
-  const [stopped, setStopped] = useState(reduced);
+  const [near, setNear] = useState(false);
+  const [time, setTime] = useState(DEMO_START);
+  const [phase, setPhase] = useState("play");
   const wait = !useSyncExternalStore(watchDrawn, isRested);
-  const idle = useRef({ held: false, open: false });
+  const loop = useRef({ held: false, open: false, at: 0 });
+  const awake = near && !hidden && !reduced && !wait;
   useEffect(() => {
     const el = frame.current;
-    if (!el || seen) return;
+    if (!el) return;
     const io = new IntersectionObserver(
-      ([entry]) => setSeen(entry.intersectionRatio >= 0.4),
-      { threshold: 0.4 },
+      ([entry]) =>
+        setNear((was) =>
+          entry.intersectionRatio >= 0.4
+            ? true
+            : entry.intersectionRatio < 0.15
+              ? false
+              : was,
+        ),
+      { threshold: [0.15, 0.4] },
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [seen]);
+  }, []);
   useEffect(() => {
-    if (!seen || stopped || wait) return;
+    if (!awake) return;
+    const day = DEMO_END - DEMO_START;
+    const play = day / RATE;
+    const rest = play + 5000;
+    const whole = rest + 2000;
     let id = 0;
     let last = performance.now();
     let due = 0;
     const step = (now: number) => {
       due +=
-        idle.current.held || idle.current.open ? 0 : Math.min(100, now - last);
+        loop.current.held || loop.current.open ? 0 : Math.min(100, now - last);
       last = now;
       if (due >= 33) {
-        const by = due * RATE;
+        const at = (loop.current.at + due) % whole;
+        const back = (at - rest) / (whole - rest);
+        const glide = back < 0.5 ? 2 * back * back : 1 - 2 * (1 - back) ** 2;
         due = 0;
-        setTime((t) => Math.min(DEMO_END, t + by));
+        loop.current.at = at;
+        setPhase(at < play ? "play" : at < rest ? "rest" : "back");
+        setTime(
+          at < play
+            ? DEMO_START + at * RATE
+            : DEMO_END - (at < rest ? 0 : day * glide),
+        );
       }
       id = requestAnimationFrame(step);
     };
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
-  }, [seen, stopped, wait]);
-  useEffect(() => {
-    if (time >= DEMO_END) setStopped(true);
-  }, [time]);
+  }, [awake]);
   const onHold = useCallback((held: boolean) => {
-    idle.current.held = held;
+    loop.current.held = held;
   }, []);
   const onPanel = useCallback((open: boolean) => {
-    idle.current.open = open;
+    loop.current.open = open;
   }, []);
   const scroll = (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
   };
+  const shown = reduced ? DEMO_END : time;
   return (
     <div
       ref={frame}
       className="site-demo"
       data-site="demo"
       data-wait={wait || undefined}
+      data-phase={reduced ? "still" : phase}
+      data-minute={Math.round((shown - DEMO_START) / 60_000)}
       onWheelCapture={scroll}
     >
       <Space
@@ -751,14 +772,9 @@ function Demo() {
         queue={NONE}
         start={DEMO_START}
         end={DEMO_END}
-        time={time}
-        clockOnly
+        time={shown}
         segments={false}
         label="Demo of the shared space, one day of work by three agents"
-        onTime={(t) => {
-          setStopped(true);
-          setTime(t);
-        }}
         onHold={onHold}
         onPanel={onPanel}
       />

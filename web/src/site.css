@@ -329,13 +329,9 @@
 
 .site-demo {
   max-width: 80rem;
-  height: min(40rem, 78svh, 118vw);
-  min-height: 22rem;
+  height: calc(min(40rem, 78svh, 118vw) - 3rem);
+  min-height: 19rem;
   margin-top: clamp(1.5rem, 4svh, 2.5rem);
-}
-
-.site-demo [data-readout] {
-  min-width: 5ch;
 }
 
 .site-demo [aria-roledescription='space'],
