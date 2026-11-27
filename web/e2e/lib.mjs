@@ -63,8 +63,29 @@ export async function ready(page) {
 export const space = (page) =>
   page.evaluate(() => {
     const el = document.querySelector('[aria-roledescription=space]');
-    return el ? { blocks: Number(el.dataset.blocks), flat: Number(el.dataset.flat), outlines: Number(el.dataset.outlines), pins: Number(el.dataset.pins) } : null;
+    return el ? Object.fromEntries(['streams', 'lanes', 'sheets', 'blue', 'slabs', 'frames', 'held', 'pins'].map((k) => [k, Number(el.dataset[k])])) : null;
   });
+
+export const probe = (page, name, ...args) => page.evaluate(([n, a]) => window.__scene?.[n]?.(...a) ?? null, [name, args]);
+
+export const told = (page) => page.evaluate(() => document.querySelector('[data-told]')?.getAttribute('data-told') ?? null);
+
+export const countDraws = (ctx) =>
+  ctx.addInitScript(() => {
+    const gl = (window.__gl = { draws: 0 });
+    for (const kind of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
+      for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
+        const draw = kind?.prototype[name];
+        if (typeof draw !== 'function') continue;
+        kind.prototype[name] = function (...a) {
+          gl.draws++;
+          return draw.apply(this, a);
+        };
+      }
+    }
+  });
+
+export const draws = (page) => page.evaluate(() => window.__gl?.draws ?? -1);
 
 export async function touchDrag(page, cdp, x0, y0, x1, y1, steps = 12) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] });

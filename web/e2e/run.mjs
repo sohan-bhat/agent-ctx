@@ -1,12 +1,34 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import { browser, context, drag, engine, labels, overflow, pinch, press, ready, server, space, waitFor } from './lib.mjs';
+import { browser, context, countDraws, drag, draws, engine, labels, overflow, pinch, press, probe, ready, server, space, told, waitFor } from './lib.mjs';
 
 const sizesOf = (d) => (process.env.SIZES ?? d).split(',').map((s) => s.split('x').map(Number));
 const sizes = sizesOf('1440x900,390x664,360x640');
+const parts = (process.env.PARTS ?? '').split(',').filter(Boolean);
+const MIN = 60_000;
+const START = 8 * 60;
+const END = 18 * 60;
 const results = [];
+const minutes = (text) => {
+  const m = /(\d\d):(\d\d)/.exec(text ?? '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+};
+const readout = async (page) => minutes(await page.locator('[data-readout]').textContent());
+const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const panelOf = (page) => page.evaluate(() => document.querySelector('[data-panel]')?.getAttribute('data-panel') ?? null);
+const settled = (page) =>
+  waitFor(
+    () =>
+      page.evaluate(() => {
+        const d = window.__scene?.drawn();
+        return !!d && d.time === window.__scene.data().time;
+      }),
+    6000,
+    50,
+  );
+
 async function fill(page) {
   await page.waitForTimeout(900);
-  const e = await page.evaluate(() => window.__space?.extent() ?? null);
+  const e = await probe(page, 'extent');
   if (!e) return { ok: false, text: 'no extent' };
   const fw = (e.x1 - e.x0) / e.w;
   const fh = (e.y1 - e.y0) / e.h;
@@ -29,12 +51,12 @@ async function signedOut(b, url, w, h) {
     await ready(page);
     const s = await waitFor(async () => {
       const v = await space(page);
-      return v && v.blocks > 0 ? v : null;
+      return v && v.sheets > 0 ? v : null;
     }, 10000);
-    check(`${tag} signed out scene shows blocks`, s && s.blocks > 0, `blocks ${s?.blocks}`);
+    check(`${tag} signed out scene shows sheets`, s && s.sheets > 0, `sheets ${s?.sheets}`);
     check(`${tag} signed out shows the word demo`, await page.getByText('demo', { exact: true }).isVisible());
     const f = await fill(page);
-    check(`${tag} demo plates fill the canvas`, f.ok, f.text);
+    check(`${tag} the demo scene fills the canvas`, f.ok, f.text);
     const box = await page.locator('[aria-roledescription=space]').boundingBox();
     const before = await labels(page);
     await drag(page, touch, cdp, box.x + box.width * 0.82, box.y + box.height * 0.9, box.x + box.width * 0.42, box.y + box.height * 0.9);
@@ -60,6 +82,21 @@ async function signedOut(b, url, w, h) {
       const small = down.width / calm.width;
       check(`${tag} while the sign in button is held down the button has no vertical move and a scale between 0.95 and 0.99`, small >= 0.95 && small <= 0.99 && Math.abs(down.mid - calm.mid) < 0.5, `scale ${small.toFixed(3)}, moved ${(down.mid - calm.mid).toFixed(2)} px`);
     }
+    const thumb = page.locator('[data-slot=slider-thumb]');
+    const tb = await thumb.boundingBox();
+    const track = await page.locator('[data-slot=slider]').boundingBox();
+    await drag(page, touch, cdp, tb.x + tb.width / 2, tb.y + tb.height / 2, track.x + track.width * 0.35, tb.y + tb.height / 2);
+    await page.waitForTimeout(300);
+    const dragged = await readout(page);
+    await page.waitForTimeout(700);
+    const rested = await readout(page);
+    check(`${tag} the slider moves by pointer`, Math.abs(dragged - (START + 0.35 * (END - START))) <= 40 && rested === dragged, `${clock(dragged)} then ${clock(rested)}`);
+    await thumb.focus();
+    await page.keyboard.press('End');
+    const last = await readout(page);
+    await page.keyboard.press('ArrowLeft');
+    const back = await readout(page);
+    check(`${tag} the slider moves by keyboard`, last === END && back === END - 1, `End gives ${clock(last)}, ArrowLeft gives ${clock(back)}`);
     const o = await overflow(page);
     check(`${tag} signed out has nothing wider than the screen`, o.scroll <= 0 && !o.wide.length, JSON.stringify(o));
     check(`${tag} signed out has no console error`, !errors.length, errors.join(' | '));
@@ -68,16 +105,41 @@ async function signedOut(b, url, w, h) {
   }
 }
 
-async function openPanel(page, touch) {
+const sure = (page) =>
+  page.evaluate(() => {
+    const role = new Map();
+    for (const x of window.__scene.drawn().bodies) if (x.id && !role.has(x.id)) role.set(x.id, x.role);
+    const sheet = (s) => (role.get(s.id) === 'sheet' ? 0 : 1);
+    return window.__scene
+      .spots()
+      .filter((s) => window.__scene.pick(s.x, s.y)?.id === s.id)
+      .reverse()
+      .sort((a, z) => sheet(a) - sheet(z));
+  });
+
+async function openPanel(page, touch, edge = 30) {
   const box = await page.locator('[aria-roledescription=space]').boundingBox();
-  const spots = await page.evaluate(() => window.__space?.spots() ?? []);
-  const order = spots.filter((s) => s.look === 'solid' && s.x > 30 && s.x < box.width - 30 && s.y > 30 && s.y < box.height - 30).sort((a, b) => b.area - a.area);
+  const order = (await sure(page)).filter((s) => s.x > edge && s.x < box.width - edge && s.y > edge && s.y < box.height - edge);
   for (const s of order.slice(0, 10)) {
-    await press(page, touch, box.x + s.x, box.y + s.y + 4);
-    const id = await waitFor(() => page.evaluate(() => document.querySelector('[data-panel]')?.getAttribute('data-panel') ?? null), 2000);
+    await press(page, touch, box.x + s.x, box.y + s.y);
+    const id = await waitFor(() => panelOf(page), 2000);
     if (id) return id;
   }
   return null;
+}
+
+async function plateSpot(page) {
+  const box = await page.locator('[aria-roledescription=space]').boundingBox();
+  const at = await page.evaluate(() => {
+    const e = window.__scene.extent();
+    for (let y = Math.round(e.y1); y > e.y0; y -= 4)
+      for (let x = Math.round(e.x0); x < e.x1; x += 4) {
+        const hit = window.__scene.pick(x, y);
+        if (hit && !hit.id && hit.stack !== null && [-6, 6].every((d) => window.__scene.pick(x + d, y + d)?.stack === hit.stack && !window.__scene.pick(x + d, y + d)?.id)) return { x, y, stack: hit.stack };
+      }
+    return null;
+  });
+  return at ? { ...at, x: box.x + at.x, y: box.y + at.y } : null;
 }
 
 async function signedIn(b, url, w, h) {
@@ -102,8 +164,20 @@ async function signedIn(b, url, w, h) {
     await projects.getByRole('radio', { name: 'All', exact: true }).click();
     await page.waitForTimeout(700);
 
+    const picked = () => page.evaluate(() => [...document.querySelectorAll('[aria-label=Projects] [role=radio][aria-checked=true]')].map((e) => e.textContent).join());
+    const plate = await plateSpot(page);
+    if (plate) await press(page, touch, plate.x, plate.y);
+    const chosen = await waitFor(async () => ((await picked()) !== 'All' ? await picked() : null), 3000);
+    await page.waitForTimeout(900);
+    const one1 = await shownPlates(page);
+    const again = await plateSpot(page);
+    if (again) await press(page, touch, again.x, again.y);
+    const all1 = await waitFor(async () => (await picked()) === 'All', 3000);
+    check(`${tag} a press on a stack away from any sheet shows that project alone and a second press shows all`, !!plate && !!chosen && plate.stack.endsWith(chosen) && one1 === 1 && !!again && all1, `${plate?.stack} gives ${chosen} with ${one1} plate name, then ${await picked()}`);
+    await page.waitForTimeout(900);
+
     const id = await openPanel(page, touch);
-    check(`${tag} a press on a block opens the panel`, !!id, `item ${id}`);
+    check(`${tag} a press on a sheet opens the panel`, !!id, `item ${id}`);
     if (id) {
       const pin = page.locator(`[data-panel="${id}"] [role=switch]`);
       const was = await pin.getAttribute('aria-checked');
@@ -126,21 +200,23 @@ async function signedIn(b, url, w, h) {
       check(`${tag} pinch zooms the scene`, moved > 8, `label moved ${moved.toFixed(1)} px`);
     } else if (touch) console.log(`NOTE ${tag} two finger touch is sent through the Chrome DevTools protocol, so the pinch check is done in Chrome only`);
 
-    const b0 = (await space(page)).blocks;
+    const b0 = (await space(page)).sheets;
     const grew = await waitFor(async () => {
-      const v = (await space(page)).blocks;
+      const v = (await space(page)).sheets;
       return v > b0 ? v : null;
     }, 9000);
-    check(`${tag} a live item raises the block count`, !!grew, `${b0} to ${grew}`);
+    check(`${tag} a live item raises the sheet count`, !!grew, `${b0} to ${grew}`);
 
     const thumb = page.locator('[data-slot=slider-thumb]');
+    const stamp = ((await page.locator('[data-readout]').textContent().catch(() => '')) ?? '').trim();
+    check(`${tag} the space view keeps the time slider and the clock`, (await page.locator('[data-slot=slider]').count()) === 1 && (await thumb.count()) === 1 && /\d\d:\d\d$/.test(stamp), stamp);
     const tb = await thumb.boundingBox();
     const track = await page.locator('[data-slot=slider]').boundingBox();
-    const before = (await space(page)).blocks;
+    const before = (await space(page)).sheets;
     await drag(page, touch, cdp, tb.x + tb.width / 2, tb.y + tb.height / 2, track.x + track.width * 0.35, tb.y + tb.height / 2);
     await page.waitForTimeout(900);
-    const sunk = (await space(page)).blocks;
-    check(`${tag} the scrubber sinks blocks`, sunk < before, `${before} to ${sunk}`);
+    const sunk = (await space(page)).sheets;
+    check(`${tag} the scrubber takes sheets off the stacks`, sunk < before, `${before} to ${sunk}`);
     await thumb.focus();
     await page.keyboard.press('End');
     await page.waitForTimeout(500);
@@ -225,15 +301,7 @@ async function tabTo(page, test, key = 'Tab', max = 40) {
   return test(await focused(page));
 }
 
-async function openByPress(page, touch) {
-  const box = await page.locator('[aria-roledescription=space]').boundingBox();
-  const spots = await page.evaluate(() => window.__space?.spots() ?? []);
-  for (const s of spots.filter((x) => x.look === 'solid' && x.x > 40 && x.x < box.width - 40 && x.y > 60 && x.y < box.height - 30).sort((a, b) => b.area - a.area).slice(0, 10)) {
-    await press(page, touch, box.x + s.x, box.y + s.y + 4);
-    if (await page.waitForSelector('[data-panel]', { timeout: 2000 }).catch(() => null)) return true;
-  }
-  return false;
-}
+const openByPress = async (page, touch) => !!(await openPanel(page, touch, 40));
 
 async function keyboard(b, url) {
   const { ctx, page, errors } = await context(b, { w: 1440, h: 900, signedIn: true, flags: { quiet: '1' } });
@@ -254,11 +322,72 @@ async function keyboard(b, url) {
     check('Escape closes Add agent and focus returns to the Add agent button', listed && f1?.text === 'Add agent', JSON.stringify(f1));
 
     const scene = await tabTo(page, (f) => f?.space, tab);
+    const data = await probe(page, 'data');
+    const shown = new Set((await probe(page, 'drawn')).bodies.map((x) => x.id));
+    const order = data.items.filter((i) => shown.has(i.id)).map((i, n) => ({ ...i, n })).sort((a, z) => a.created - z.created || a.n - z.n).map((i) => i.id);
+    const walked = [];
+    for (const key of ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowUp']) {
+      await page.keyboard.press(key);
+      walked.push(await waitFor(async () => ((await told(page)) !== walked.at(-1) ? await told(page) : null), 1500, 30));
+    }
+    const said = ((await page.locator('[data-told]').textContent()) ?? '').trim();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    await page.keyboard.press('ArrowLeft');
+    const newest = await waitFor(() => told(page), 1500, 30);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    const want = [0, 1, 2, 3, 4, 5, 4, 3].map((n) => order[n]);
+    check('the arrow keys walk through the notes in time order', order.length > 20 && walked.join() === want.join() && newest === order.at(-1) && said === data.items.find((i) => i.id === want.at(-1))?.headline, `${walked.map((id) => order.indexOf(id)).join(' ')} then the newest is ${order.indexOf(newest)} of ${order.length}, card says ${said}`);
+
+    const zoom = async () => (await probe(page, 'drawn')).zoom;
+    const spots = async () => (await labels(page)).flatMap((l) => [l.x, l.y]);
+    const apart = (a, z) => (a.length && a.length === z.length ? Math.max(...a.map((v, n) => Math.abs(v - z[n]))) : Infinity);
+    const rest = { zoom: await zoom(), spots: await spots() };
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.waitForTimeout(900);
+    const turned = apart(await spots(), rest.spots) > 8;
+    await page.keyboard.press('+');
+    await page.waitForTimeout(900);
+    const near = await zoom();
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(1200);
+    const home = { zoom: await zoom(), spots: await spots() };
+    const points = await page.evaluate(() => window.__scene.spots().map((s) => ({ ...s, got: window.__scene.pick(s.x, s.y)?.id ?? null })));
+    const off = points.filter((s) => s.got !== s.id);
+    const box = await page.locator('[aria-roledescription=space]').boundingBox();
+    const middle = (s) => Math.hypot(s.x - box.width / 2, s.y - box.height / 2);
+    let known = null;
+    for (let n = 0; n < 20 && !(known && middle(known) > 200); n++) {
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(60);
+      const aim = await told(page);
+      known = points.find((s) => s.id === aim);
+    }
+    await page.keyboard.press('Enter');
+    await waitFor(() => page.locator('[data-panel]').count(), 4000);
+    await page.waitForTimeout(900);
+    const close = await zoom();
+    const moved = apart(await spots(), rest.spots);
+    const card = await page.locator('[data-slot=popover-content]').boundingBox();
+    const spot = (await probe(page, 'spots')).find((s) => s.id === known?.id);
+    const held = !!card && !!spot && Math.abs(card.x + card.width / 2 - (box.x + spot.x)) < 40 && card.y + card.height <= box.y + spot.y + 4;
+    const centred = !!spot && middle(spot) < 200 && moved > 8 && close >= rest.zoom - 0.05;
+    await page.keyboard.press('Escape');
+    await waitFor(() => page.evaluate(() => !document.querySelector('[data-panel]')), 3000);
+    await page.waitForTimeout(900);
+    const back = { zoom: await zoom(), spots: await spots() };
+    check(
+      'home, focus, back, project, spots, pick, turn and zoom of the scene all work',
+      turned && near > rest.zoom * 1.15 && Math.abs(home.zoom - rest.zoom) < 0.05 && apart(home.spots, rest.spots) < 2 && points.length > 20 && off.length <= points.length * 0.1 && !!known && centred && held && Math.abs(back.zoom - rest.zoom) < 0.05 && apart(back.spots, rest.spots) < 2,
+      `turn ${turned}, zoom ${rest.zoom.toFixed(1)} to ${near.toFixed(1)}, home ${home.zoom.toFixed(1)}, ${points.length - off.length} of ${points.length} spots reach the same note, focus brings the note ${known ? Math.round(middle(known)) : '?'} px from the middle to ${spot ? Math.round(middle(spot)) : '?'} px, card over the note ${held}, back ${back.zoom.toFixed(1)}`,
+    );
+
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');
     const opened = await waitFor(() => page.locator('[data-panel]').count(), 4000);
     const inPanel = (await focused(page))?.role === 'switch';
-    check('keys open a block panel from the scene', scene && !!opened && inPanel);
+    check('keys open a sheet panel from the scene', scene && !!opened && inPanel);
     const before = await page.locator('[data-panel] [role=switch]').getAttribute('aria-checked');
     await page.keyboard.press('Space');
     const after = await waitFor(async () => {
@@ -294,8 +423,13 @@ async function keyboard(b, url) {
   }
 }
 
-async function sample(page, x, y) {
-  const shot = await page.screenshot({ clip: { x: x - 2, y: y - 2, width: 4, height: 4 } });
+async function ink(page) {
+  const e = await probe(page, 'extent');
+  const box = await page.locator('[aria-roledescription=space]').boundingBox();
+  const clip = { x: box.x + Math.max(0, e.x0), y: box.y + Math.max(0, e.y0), width: Math.min(e.w, e.x1) - Math.max(0, e.x0), height: Math.min(e.h, e.y1) - Math.max(0, e.y0) };
+  const hide = await page.addStyleTag({ content: '[data-label], [data-told], [data-slot=popover-content], [data-slot=sheet-overlay], [data-slot=sheet-content] { visibility: hidden !important; }' });
+  const shot = await page.screenshot({ clip });
+  await hide.evaluate((el) => el.remove());
   return page.evaluate(async (b64) => {
     const img = new Image();
     img.src = `data:image/png;base64,${b64}`;
@@ -306,9 +440,19 @@ async function sample(page, x, y) {
     const g = c.getContext('2d');
     g.drawImage(img, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height).data;
+    const light = (i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    const seen = new Map();
+    for (let i = 0; i < d.length; i += 4) seen.set(Math.round(light(i)), (seen.get(Math.round(light(i))) ?? 0) + 1);
+    const ground = [...seen].sort((a, z) => z[1] - a[1])[0][0];
     let sum = 0;
-    for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-    return sum / (d.length / 4);
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const off = light(i) - ground;
+      if (Math.abs(off) < 30) continue;
+      sum += off;
+      n++;
+    }
+    return n > 200 ? sum / n : 0;
   }, shot.toString('base64'));
 }
 
@@ -319,26 +463,22 @@ async function theme(b, url, w, h) {
     await page.goto(url);
     await ready(page);
     await page.waitForTimeout(800);
-    const box = await page.locator('[aria-roledescription=space]').boundingBox();
-    const e = await page.evaluate(() => window.__space.extent());
-    const px = box.x + (e.x0 + e.x1) / 2;
-    const py = box.y + e.y1 - 5;
     const opened = await openByPress(page, touch);
     await page.waitForTimeout(700);
-    const blocks0 = (await space(page)).blocks;
-    const light = await sample(page, px, py);
+    const sheets0 = (await space(page)).sheets;
+    const light = await ink(page);
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.waitForTimeout(900);
-    const dark = await sample(page, px, py);
+    const dark = await ink(page);
     const stillOpen = await page.locator('[data-panel]').count();
-    const blocks1 = (await space(page)).blocks;
+    const sheets1 = (await space(page)).sheets;
     await page.emulateMedia({ colorScheme: 'light' });
     await page.waitForTimeout(900);
-    const back = await sample(page, px, py);
+    const back = await ink(page);
     const open2 = await page.locator('[data-panel]').count();
-    const blocks2 = (await space(page)).blocks;
-    check(`${tag} the scene redraws in the new palette`, opened && light - dark > 60 && back - dark > 60, `plate luminance ${light.toFixed(0)} to ${dark.toFixed(0)} to ${back.toFixed(0)}`);
-    check(`${tag} the panel stays open and blocks stay through the switch`, stillOpen && open2 && blocks0 === blocks1 && blocks1 === blocks2, `blocks ${blocks0} ${blocks1} ${blocks2}`);
+    const sheets2 = (await space(page)).sheets;
+    check(`${tag} the scene redraws in the new palette`, opened && light < -25 && dark > 25 && back < -25, `the lines stand ${light.toFixed(0)} then ${dark.toFixed(0)} then ${back.toFixed(0)} from the ground in luminance`);
+    check(`${tag} the panel stays open and sheets stay through the switch`, stillOpen && open2 && sheets0 > 0 && sheets0 === sheets1 && sheets1 === sheets2, `sheets ${sheets0} ${sheets1} ${sheets2}`);
     check(`${tag} the switch has no console error`, !errors.length, errors.join(' | '));
   } finally {
     await ctx.close();
@@ -352,10 +492,10 @@ async function reduced(b, url) {
       await page.goto(url);
       await ready(page);
       const t0 = await page.locator('[data-readout]').textContent();
-      const n0 = (await space(page)).blocks;
+      const n0 = (await space(page)).sheets;
       await page.waitForTimeout(2000);
       const t1 = await page.locator('[data-readout]').textContent();
-      check('reduced motion leaves the demo still at the end of the day', t0 === t1 && n0 > 20, `${t0} then ${t1}, ${n0} blocks`);
+      check('reduced motion leaves the demo still at the end of the day', t0 === t1 && n0 > 20, `${t0} then ${t1}, ${n0} sheets`);
       check('reduced motion demo has no console error', !errors.length, errors.join(' | '));
     } finally {
       await ctx.close();
@@ -366,15 +506,12 @@ async function reduced(b, url) {
     await page.goto(url);
     await ready(page);
     await page.waitForTimeout(500);
-    const known = new Set(Object.keys(await page.evaluate(() => window.__heights())));
-    const fresh = await waitFor(async () => {
-      const hs = await page.evaluate(() => window.__heights());
-      const id = Object.keys(hs).find((k) => !known.has(k));
-      return id ? { id, h: hs[id] } : null;
-    }, 6000, 16);
+    const body = async (id) => (await probe(page, 'drawn')).bodies.filter((x) => (id ? x.id === id : x.id));
+    const known = new Set((await body()).map((x) => x.id));
+    const fresh = await waitFor(async () => (await body()).find((x) => !known.has(x.id)) ?? null, 6000, 16);
     await page.waitForTimeout(500);
-    const later = fresh ? await page.evaluate((id) => window.__heights()[id], fresh.id) : null;
-    check('reduced motion shows a live item at once', fresh && later && fresh.h > 0 && Math.abs(later - fresh.h) < 1e-3, fresh ? `height ${fresh.h.toFixed(3)} at first sight, ${later?.toFixed(3)} after 500 ms` : 'no live item');
+    const later = fresh ? (await body(fresh.id))[0] : null;
+    check('reduced motion shows a live item at once', fresh && later && fresh.role === 'sheet' && later.role === 'sheet' && Math.hypot(later.x - fresh.x, later.y - fresh.y) < 3, fresh ? `a ${fresh.role} at first sight, a ${later?.role} ${Math.hypot(later.x - fresh.x, later.y - fresh.y).toFixed(1)} px away after 500 ms` : 'no live item');
   } finally {
     await ctx.close();
   }
@@ -541,14 +678,14 @@ const visibleWords = (page) =>
       if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.bottom <= 0 || r.top >= innerHeight || hidden(el)) continue;
-      const agent = !!el.closest('[data-label=district]') || (!!el.closest('[data-agent]') && !el.classList.contains('num'));
+      const agent = !!el.closest('[data-label=agent]') || (!!el.closest('[data-agent]') && !el.classList.contains('num'));
       for (const w of text.split(/\s+/).filter(Boolean)) words.push({ w, agent });
     }
     return words;
   });
 
 const screens = [
-  { name: 'signed out', signedIn: false, limit: 25, skipAgents: false },
+  { name: 'signed out', signedIn: false, limit: 27, skipAgents: false },
   { name: 'signed in', signedIn: true, limit: 40, skipAgents: true },
 ];
 
@@ -575,7 +712,174 @@ async function wordCount(b, url) {
     }
 }
 
+async function seek(page, minute) {
+  await page.locator('[data-slot=slider-thumb]').focus();
+  await page.keyboard.press('Home');
+  for (let n = 0; n < Math.floor(minute / 10); n++) await page.keyboard.press('Shift+ArrowRight');
+  for (let n = 0; n < minute % 10; n++) await page.keyboard.press('ArrowRight');
+  await settled(page);
+  await page.waitForTimeout(200);
+}
+
+function given(d, t) {
+  const notes = d.items.filter((i) => i.kind !== 'rule');
+  const born = new Map(notes.map((i) => [i.id, i.created]));
+  return {
+    streams: new Set(notes.map((i) => i.agent)).size,
+    lanes: new Set([...d.agents, ...notes.map((i) => i.agent), ...d.reads.map((r) => r.agent)]).size,
+    sheets: notes.filter((i) => i.created <= t).length,
+    blue: new Set(d.reads.filter((r) => born.has(r.item) && Math.max(r.at, born.get(r.item)) <= t).map((r) => r.item)).size,
+    frames: d.items.filter((i) => i.kind === 'rule' && (i.status === 'active' || i.status === 'pending') && i.created <= t).length,
+  };
+}
+
+async function story(b, url, w, h) {
+  const tag = `${w}x${h}`;
+  const { ctx, page, errors } = await context(b, { w, h });
+  try {
+    await page.goto(url);
+    await ready(page);
+    const rows = [];
+    const early = [];
+    let from = 0;
+    for (const minute of [0, 220, 300, 465, 600]) {
+      await seek(page, minute);
+      const d = await probe(page, 'data');
+      if (!minute) from = d.time;
+      const want = given(d, d.time);
+      const got = await space(page);
+      const seen = (await probe(page, 'drawn')).bodies.filter((x) => x.id);
+      const sheets = seen.filter((x) => x.role === 'sheet');
+      const by = new Map(d.items.map((i) => [i.id, i]));
+      const read = (id) => d.reads.some((r) => r.item === id && r.at <= d.time);
+      for (const x of seen) {
+        if ((x.role === 'sheet' || x.role === 'bar') && by.get(x.id).created > d.time) early.push(`${clock(START + minute)} ${x.role} ${by.get(x.id).headline}`);
+        if ((x.role === 'lift' || x.role === 'sent' || (x.role === 'sheet' && x.tone === 'blue')) && !read(x.id)) early.push(`${clock(START + minute)} blue ${x.role} ${by.get(x.id).headline}`);
+      }
+      const same = Object.keys(want).every((k) => got[k] === want[k]) && sheets.length === want.sheets && sheets.filter((x) => x.tone === 'blue').length === want.blue && new Set(seen.filter((x) => x.role === 'bar').map((x) => x.id)).size === want.frames;
+      rows.push({ minute, ok: same && d.time === from + minute * MIN, text: `${clock(START + minute)} ${Object.keys(want).map((k) => `${k} ${got[k]} of ${want[k]}`).join(', ')}` });
+    }
+    const end = await space(page);
+    check(`${tag} the streams, sheets, blue sheets, lanes and frames are the ones of the data at five times of the day`, rows.length === 5 && rows.every((r) => r.ok) && end.sheets > 20 && end.blue > 3 && end.frames === 2, rows.filter((r) => !r.ok).map((r) => r.text).join(' | ') || rows.at(-1).text);
+    check(`${tag} no sheet, no blue slab and no frame is drawn ahead of the present time`, rows.length === 5 && !early.length, [...new Set(early)].slice(0, 4).join(' | '));
+    check(`${tag} the day in the scene has no console error`, !errors.length, errors.join(' | '));
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function areas(b, url, w, h) {
+  const tag = `${w}x${h}`;
+  const { ctx, page, errors, touch } = await context(b, { w, h });
+  try {
+    await page.goto(url);
+    await ready(page);
+    const small = [];
+    const missed = [];
+    let count = 0;
+    let free = 0;
+    let tried = 0;
+    for (const minute of [220, 600]) {
+      await seek(page, minute);
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.waitForTimeout(400);
+      const got = await page.evaluate(() => {
+        const s = window.__scene;
+        const root = document.querySelector('[aria-roledescription=space]');
+        const boxes = new Map();
+        const each = (f) => {
+          for (let y = 0; y < root.clientHeight; y++)
+            for (let x = 0; x < root.clientWidth; x++) {
+              const id = s.pick(x + 0.5, y + 0.5)?.id;
+              if (id) f(id, x, y);
+            }
+        };
+        each((id, x, y) => {
+          const r = boxes.get(id) ?? { x0: x, x1: x, y0: y, y1: y, n: 0, sx: 0, sy: 0, far: Infinity };
+          boxes.set(id, { ...r, x0: Math.min(r.x0, x), x1: Math.max(r.x1, x), y0: Math.min(r.y0, y), y1: Math.max(r.y1, y), n: r.n + 1, sx: r.sx + x, sy: r.sy + y });
+        });
+        each((id, x, y) => {
+          const r = boxes.get(id);
+          const far = Math.hypot(x - r.sx / r.n, y - r.sy / r.n);
+          if (far < r.far && [-1.5, 1.5].every((dx) => [-1.5, 1.5].every((dy) => s.pick(x + 0.5 + dx, y + 0.5 + dy)?.id === id))) Object.assign(r, { far, px: x + 0.5, py: y + 0.5 });
+        });
+        const seen = new Map();
+        for (const x of s.drawn().bodies) if (x.id && !seen.has(x.id)) seen.set(x.id, x);
+        return [...seen].map(([id, x]) => ({ id, role: x.role, alone: [...seen.values()].every((o) => o.id === id || Math.hypot(o.x - x.x, o.y - x.y) > 24), ...(boxes.get(id) ?? { n: 0 }) }));
+      });
+      count += got.length;
+      free += got.filter((r) => r.alone).length;
+      for (const r of got) {
+        const [wide, high] = [r.x1 - r.x0 + 1, r.y1 - r.y0 + 1];
+        if (!r.n) small.push(`${clock(START + minute)} ${r.role} out of reach`);
+        else if (r.alone ? Math.min(wide, high) < 24 : Math.max(wide, high) < 24) small.push(`${clock(START + minute)} ${r.role} ${r.alone ? 'alone' : 'in a pile'} ${wide} by ${high}`);
+      }
+      const box = await page.locator('[aria-roledescription=space]').boundingBox();
+      const picks = ['ride', 'sheet', 'sent', 'bar'].map((role) => got.filter((r) => r.role === role && r.px !== undefined).sort((a, z) => a.n - z.n)[0]).filter(Boolean);
+      for (const r of picks) {
+        tried++;
+        if (touch) {
+          await page.touchscreen.tap(box.x + r.px, box.y + r.py);
+          const id = await waitFor(() => panelOf(page), 2500);
+          if (id !== r.id) missed.push(`${r.role} tap gave ${id}`);
+          await page.locator('[data-slot=sheet-close]').tap().catch(() => {});
+        } else {
+          await page.mouse.move(box.x + r.px, box.y + r.py);
+          const over = await waitFor(async () => ((await told(page)) === r.id ? r.id : null), 1500, 30);
+          await page.mouse.click(box.x + r.px, box.y + r.py);
+          const id = await waitFor(() => panelOf(page), 2500);
+          if (over !== r.id || id !== r.id) missed.push(`${r.role} hover gave ${over} and press gave ${id}`);
+          await page.keyboard.press('Escape');
+        }
+        await waitFor(async () => !(await panelOf(page)), 3000);
+        await page.mouse.move(2, 2);
+        await page.locator('[aria-roledescription=space]').focus();
+        await page.keyboard.press('Home');
+        await page.waitForTimeout(900);
+      }
+    }
+    check(`${tag} every note and every rule frame is in reach of a pointer at home view, at least 24 by 24 px for a body that stands alone and 24 px along a strip in a stack or a pile`, count > 40 && free >= 3 && !small.length, `${count} bodies, ${free} alone${small.length ? `, ${small.slice(0, 4).join(' | ')}` : ''}`);
+    check(`${tag} a real pointer on the smallest hit area of each kind reaches the same note`, tried >= 4 && !missed.length, `${tried} tries${missed.length ? `, ${missed.slice(0, 3).join(' | ')}` : ''}`);
+    check(`${tag} the hit areas have no console error`, !errors.length, errors.join(' | '));
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function scale(b, url) {
+  const { ctx, page, errors, touch } = await context(b, { w: 1440, h: 900, signedIn: true, flags: { quiet: '1', many: '500' } });
+  await countDraws(ctx);
+  try {
+    await page.goto(url);
+    await ready(page);
+    await page.waitForTimeout(1200);
+    const s = await space(page);
+    const mark = async () => ({ ...(await probe(page, 'info')), draws: await draws(page) });
+    const thumb = page.locator('[data-slot=slider-thumb]');
+    const marks = [await mark()];
+    for (const share of [0.4, 0.7]) {
+      const tb = await thumb.boundingBox();
+      const track = await page.locator('[data-slot=slider]').boundingBox();
+      await drag(page, touch, null, tb.x + tb.width / 2, tb.y + tb.height / 2, track.x + track.width * share, tb.y + tb.height / 2);
+      await page.waitForTimeout(900);
+      marks.push(await mark());
+    }
+    await thumb.focus();
+    await page.keyboard.press('End');
+    await page.waitForTimeout(900);
+    marks.push(await mark());
+    const per = (marks.at(-1).draws - marks[0].draws) / Math.max(1, marks.at(-1).frames - marks[0].frames);
+    const o = await overflow(page);
+    check('with 500 notes of 5 agents in one project the scene needs at most 40 draw calls', s.sheets === 500 && s.streams === 5 && s.lanes === 5 && marks.every((m) => m.calls > 0 && m.calls <= 40) && marks.at(-1).frames > marks[0].frames + 10 && per > 0 && per <= 40, `${s.sheets} sheets, ${s.streams} streams, ${marks.map((m) => m.calls).join(' ')} calls by the renderer, ${per.toFixed(1)} draws a frame at the graphics card`);
+    check('no geometry is built while the time moves', marks.every((m) => m.geometries === marks[0].geometries && m.geometries > 0), `${marks.map((m) => m.geometries).join(' ')} geometries`);
+    check('the scene with 500 notes has no console error and no horizontal scroll', !errors.length && o.scroll <= 0 && !o.wide.length, errors.join(' | ') || JSON.stringify(o));
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function part(name, f) {
+  if (parts.length && !parts.some((p) => name.includes(p))) return;
   try {
     await f();
   } catch (e) {
@@ -591,6 +895,10 @@ try {
       await part(`${w}x${h} signed out`, () => signedOut(b, srv.url, w, h));
       await part(`${w}x${h} signed in`, () => signedIn(b, srv.url, w, h));
     }
+    await part('1440x900 story of the day', () => story(b, srv.url, 1440, 900));
+    await part('1440x900 hit areas', () => areas(b, srv.url, 1440, 900));
+    await part('390x664 hit areas', () => areas(b, srv.url, 390, 664));
+    await part('scale walk', () => scale(b, srv.url));
     await part('keyboard walk', () => keyboard(b, srv.url));
     await part('1440x900 theme switch', () => theme(b, srv.url, 1440, 900));
     await part('390x664 theme switch', () => theme(b, srv.url, 390, 664));
