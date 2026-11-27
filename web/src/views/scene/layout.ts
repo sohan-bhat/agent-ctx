@@ -1,101 +1,197 @@
 import { useEffect, useState } from 'react';
-import { hierarchy, treemap, treemapDice, treemapSquarify, type HierarchyRectangularNode } from 'd3-hierarchy';
-import { Box3, Matrix4, MeshDepthMaterial, MeshStandardMaterial, Quaternion, Vector3, type OrthographicCamera, type WebGLProgramParametersWithUniforms } from 'three';
+import { Matrix4, Quaternion, Vector3, type OrthographicCamera } from 'three';
 import type { CameraControlsImpl } from '@react-three/drei';
 import { itemBytes } from '@core/model.ts';
 import type { Item, Read, RuleBody } from '@/lib/api';
 
-export const H_MIN = 0.08;
-export const H_MAX = 1.6;
-const POST = 1.19;
-export const POST_W = 0.09;
-export const CAP = 0.07;
-export const FLAT = 0.012;
-export const PLATE = 0.18;
-export const EDGE = 0.045;
-export const HOME = { theta: Math.PI / 4, phi: 1.1 };
-const AREA = 1 / 1000;
-const FILL = 0.72;
-const MIN_SIDE = 3.2;
-const GAP = 0.04;
-const STREET = 0.24;
-export const RIM = 0.4;
+export type V3 = [number, number, number];
+export type Tone = 'soft' | 'mid' | 'line' | 'ink' | 'blue';
+export type Role = 'plate' | 'ride' | 'sheet' | 'lift' | 'sent' | 'bar';
 
-export type Look = 'solid' | 'cap' | 'post' | 'flat' | 'outline';
-
-export interface District {
-  plate: string;
-  agent: string;
-  slot: number;
-  x0: number;
-  z0: number;
-  x1: number;
-  z1: number;
+export interface Box {
+  key: string;
+  id: string | null;
+  role: Role;
+  at: V3;
+  size: V3;
+  yaw: number;
+  tone: Tone;
+  dashed: boolean;
 }
 
-export interface Plate {
+export interface Stroke {
+  points: V3[];
+  tone: Tone;
+}
+
+export interface Dot {
+  at: V3;
+  side: number;
+  blue: boolean;
+}
+
+export interface Label {
+  id: string;
+  kind: 'agent' | 'plate' | 'rule';
+  text: string;
+  at: V3;
+  align: 'start' | 'end' | 'over' | 'under';
+}
+
+export interface Frame {
+  boxes: Box[];
+  strokes: Stroke[];
+  leaders: Stroke[];
+  places: Stroke[];
+  dots: Dot[];
+  live: { id: string; at: V3 } | null;
+  sheets: number;
+  rides: number;
+  pulls: number;
+}
+
+interface Path {
+  points: V3[];
+  lengths: number[];
+  total: number;
+}
+
+interface Sheet {
+  item: Item;
+  stack: number;
+  track: number;
+  at: V3;
+  h: number;
+  due: number;
+  pile: number;
+  blueFrom: number;
+  first: number;
+  dots: number;
+}
+
+interface Stack {
   key: string;
   name: string;
-  cx: number;
-  cz: number;
-  side: number;
-  districts: District[];
+  x: number;
+  z: number;
+}
+
+interface Pull {
+  key: string;
+  sheet: Sheet;
+  from: number;
+  base: V3;
+  lift: V3;
+  path: Path;
+}
+
+interface Gate {
+  item: Item | null;
+  x: number;
+  from: number;
+  pending: boolean;
+}
+
+export interface Plan {
+  stacks: Stack[];
+  sheets: Sheet[];
+  tracks: Path[];
+  pulls: Pull[];
+  gates: Gate[];
+  plate: Box;
+  still: Stroke[];
+  labels: Label[];
   corners: Vector3[];
+  home: { theta: number; phi: number };
+  gateX: number;
+  gateZ: number;
+  deep: number;
+  limit: number;
+  cells: number;
 }
 
-export interface Placed {
-  id: string;
-  item: Item;
-  look: Look;
-  slot: number;
-  plate: string;
-  cx: number;
-  cz: number;
-  w: number;
-  d: number;
-  y0: number;
-  h: number;
-  shown: boolean;
-}
-
-export interface Link {
-  id: string;
-  slot: number;
-  at: number;
-  a: [number, number];
-  b: [number, number];
-}
-
-export interface Layout {
-  plates: Plate[];
-  placed: Placed[];
-  links: Link[];
-  box: Box3;
-  corners: Vector3[];
-  top: number;
-}
-
-export interface LayoutInput {
+export interface PlanInput {
   projects: { key: string; name: string }[];
   agents: string[];
   items: Item[];
   reads: Read[];
   aspect: number;
+  span: number;
 }
 
-export function heightAt(age: number, span: number, top = H_MAX): number {
-  if (age <= 0) return H_MIN;
-  const share = Math.sqrt(age / Math.max(span, 60 * 60_000));
-  return H_MIN + Math.min(1, share) * (top - H_MIN);
+const SHEET: V3 = [4.6, 0.16, 3.4];
+const THIN = 0.08;
+const SLAB: V3 = [0.62, 0.08, 0.38];
+const PLATE = 0.12;
+const RIM = 0.6;
+const AISLE = 3.2;
+const DOCK = 0.62;
+const WIRE = 0.26;
+const LANE = 1.6;
+const RAIL = 0.1;
+const HAIR = 0.012;
+const GATE = { away: 3, high: 2.1, step: 1, wide: 1 };
+const HOVER = 0.8;
+const DROP = 0.5;
+const GRID = { cols: 24, rows: 16, edge: 0.26 };
+const SPOTS: [number, number][] = [
+  [-0.3, -0.24],
+  [0.16, 0.2],
+  [0.34, -0.26],
+  [-0.08, 0.02],
+  [-0.36, 0.26],
+  [0.36, 0.08],
+];
+const WINDOW = 0.28;
+const LAND = 0.022;
+const RISE = 0.02;
+const CARRY = 0.045;
+const HOLD = 0.03;
+
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const out = (t: number) => 1 - (1 - t) ** 3;
+const unit = (t: number) => Math.min(1, Math.max(0, t));
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+const blend = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
+
+function bend(a: V3, b: V3, steps = 44): V3[] {
+  const k = (b[0] - a[0]) * 0.5;
+  const p1: V3 = [a[0] + k, a[1], a[2]];
+  const p2: V3 = [b[0] - k, b[1], b[2]];
+  const points: V3[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    const w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+    points.push([0, 1, 2].map((n) => w[0] * a[n] + w[1] * p1[n] + w[2] * p2[n] + w[3] * b[n]) as V3);
+  }
+  return points;
 }
 
-export function slotOf(agents: string[], label: string): number {
-  const i = agents.indexOf(label);
-  return i < 0 ? -1 : i;
+function pathOf(points: V3[]): Path {
+  const lengths = [0];
+  for (let i = 1; i < points.length; i++) lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1], points[i][2] - points[i - 1][2]));
+  return { points, lengths, total: lengths[lengths.length - 1] };
 }
 
-function inDistrict(i: Item): boolean {
-  return i.kind !== 'rule';
+function seek(path: Path, share: number): { i: number; k: number } {
+  const want = unit(share) * path.total;
+  let i = 1;
+  while (i < path.points.length - 1 && path.lengths[i] < want) i++;
+  const piece = path.lengths[i] - path.lengths[i - 1];
+  return { i, k: piece > 0 ? (want - path.lengths[i - 1]) / piece : 0 };
+}
+
+function pointAt(path: Path, share: number): { at: V3; yaw: number } {
+  const { i, k } = seek(path, share);
+  const a = path.points[i - 1];
+  const b = path.points[i];
+  return { at: blend(a, b, k), yaw: Math.atan2(a[2] - b[2], b[0] - a[0]) };
+}
+
+function cut(path: Path, share: number): V3[] {
+  const { i, k } = seek(path, share);
+  return [...path.points.slice(0, i), blend(path.points[i - 1], path.points[i], k)];
 }
 
 function ruleShown(i: Item): boolean {
@@ -103,191 +199,139 @@ function ruleShown(i: Item): boolean {
   return i.kind === 'rule' && (s === 'active' || s === 'pending');
 }
 
-interface Leaf {
-  id: string;
-  area: number;
-  created: number;
-  children?: Leaf[];
-}
-
-function tile(items: Item[], agents: string[]): { leaves: Map<string, { x0: number; z0: number; x1: number; z1: number }>; districts: Omit<District, 'plate'>[]; side: number } {
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const list = groups.get(item.origin.agent);
-    if (list) list.push(item);
-    else groups.set(item.origin.agent, [item]);
-  }
-  const order = [...groups.keys()].sort((a, b) => slotOf(agents, a) - slotOf(agents, b) || (a < b ? -1 : 1));
-  const total = items.reduce((s, item) => s + itemBytes(item) * AREA, 0);
-  const side = Math.max(MIN_SIDE, Math.sqrt(total / FILL) + RIM * 2);
-  const inner = side - RIM * 2;
-  const root = hierarchy<Leaf>(
-    {
-      id: '',
-      area: 0,
-      created: 0,
-      children: order.map((agent) => ({
-        id: `@${agent}`,
-        area: 0,
-        created: Math.min(...groups.get(agent)!.map((i) => i.created)),
-        children: groups.get(agent)!.map((i) => ({ id: i.id, area: itemBytes(i) * AREA, created: i.created })),
-      })),
-    },
-    (d) => d.children,
-  )
-    .sum((d) => (d.children ? 0 : d.area))
-    .sort((a, b) => (a.depth === 1 ? 0 : a.data.created - b.data.created));
-  const tiler = (n: HierarchyRectangularNode<Leaf>, x0: number, y0: number, x1: number, y1: number) => (n.depth === 0 ? treemapDice(n, x0, y0, x1, y1) : treemapSquarify.ratio(1.3)(n, x0, y0, x1, y1));
-  const laid = treemap<Leaf>().tile(tiler).size([inner, inner]).paddingInner((n) => (n.depth === 0 ? STREET : 0)).round(false)(root);
-  const leaves = new Map<string, { x0: number; z0: number; x1: number; z1: number }>();
-  const districts: Omit<District, 'plate'>[] = [];
-  const o = -side / 2 + RIM;
-  for (const n of laid.descendants()) {
-    if (n.depth === 1) {
-      const agent = n.data.id.slice(1);
-      districts.push({ agent, slot: slotOf(agents, agent), x0: o + n.x0, z0: o + n.y0, x1: o + n.x1, z1: o + n.y1 });
-    }
-    if (n.depth === 2) leaves.set(n.data.id, { x0: o + n.x0, z0: o + n.y0, x1: o + n.x1, z1: o + n.y1 });
-  }
-  return { leaves, districts, side };
-}
-
-const GAP_SIDE = 0.9;
-const GAP_ROW = 3.8;
-
-function arrange(sides: number[], cols: number): [number, number][] {
-  const half = (s: number) => s / Math.SQRT2;
-  const rows: { right: number[]; span: number }[] = [];
-  for (let r = 0; r * cols < sides.length; r++) {
-    const row = sides.slice(r * cols, r * cols + cols);
-    const right: number[] = [];
-    let at = 0;
-    row.forEach((s, c) => {
-      if (c > 0) at += half(row[c - 1]) + half(s) + GAP_SIDE;
-      right.push(at);
-    });
-    rows.push({ right, span: at + half(row[0]) + half(row[row.length - 1]) });
-  }
-  const widest = Math.max(...rows.map((r) => r.span));
-  const out: [number, number][] = [];
-  let down = 0;
-  rows.forEach((row, r) => {
-    const deep = Math.max(...sides.slice(r * cols, r * cols + cols));
-    if (r > 0) down += half(Math.max(...sides.slice((r - 1) * cols, r * cols))) + half(deep) + GAP_ROW;
-    const shift = (widest - row.span) / 2;
-    for (const at of row.right) out.push([(at + shift + down) * Math.SQRT1_2, (down - at - shift) * Math.SQRT1_2]);
-  });
-  return out;
-}
-
-function cornersOf(cx: number, cz: number, side: number, posts: [number, number][], top: number): Vector3[] {
-  const out: Vector3[] = [];
-  for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (const y of [-PLATE, 0, top]) out.push(new Vector3(cx + (dx * side) / 2, y, cz + (dz * side) / 2));
-  for (const [x, z] of posts) out.push(new Vector3(cx + x, top * POST, cz + z));
-  return out;
-}
-
-function extent(points: Vector3[]): [number, number] {
-  const inv = viewQuat(HOME.theta, HOME.phi).invert();
-  let x0 = Infinity;
-  let x1 = -Infinity;
-  let y0 = Infinity;
-  let y1 = -Infinity;
-  const v = new Vector3();
-  for (const p of points) {
-    v.copy(p).applyQuaternion(inv);
-    x0 = Math.min(x0, v.x);
-    x1 = Math.max(x1, v.x);
-    y0 = Math.min(y0, v.y);
-    y1 = Math.max(y1, v.y);
-  }
-  return [Math.max(1e-3, x1 - x0), Math.max(1e-3, y1 - y0)];
-}
-
-function balance(corners: Vector3[], aspect: number): number {
-  const [bw, bh] = extent(corners);
-  const [pw, ph] = extent(corners.filter((c) => c.y <= 0));
-  const zoom = Math.min((aspect * 0.94) / bw, 0.9 / bh);
-  return Math.min((pw * zoom) / aspect, ph * zoom);
-}
-
-export function layout({ projects, agents, items, reads, aspect }: LayoutInput): Omit<Layout, 'placed'> & { base: Omit<Placed, 'h' | 'shown' | 'y0'>[] } {
+export function plan({ projects, agents, items, reads, aspect, span }: PlanInput): Plan {
+  const narrow = aspect < 1;
+  const reach = narrow ? 4.2 : 5.6;
+  const run = narrow ? 4.6 : 5.4;
+  const fan = narrow ? 2.6 : 4;
+  const notes = items.filter((i) => i.kind !== 'rule').sort((a, b) => a.created - b.created);
   const keys = projects.map((p) => p.key);
-  for (const item of items) if (!keys.includes(item.project) && (item.project || item.kind !== 'rule')) keys.push(item.project);
+  for (const n of notes) if (!keys.includes(n.project)) keys.push(n.project);
   if (!keys.length) keys.push('');
-  const byProject = new Map<string, Item[]>(keys.map((k) => [k, []]));
-  for (const item of items) byProject.get(item.kind === 'rule' && !item.project ? keys[0] : item.project)!.push(item);
-  const tiles = keys.map((k) => tile(byProject.get(k)!.filter(inDistrict), agents));
-  const rulesOf = keys.map((k) => byProject.get(k)!.filter(ruleShown).sort((a, b) => a.created - b.created));
-  const posts = tiles.map((t, i) => {
-    const step = Math.min(0.3, (t.side - RIM) / Math.max(1, rulesOf[i].length));
-    return rulesOf[i].map((_, j): [number, number] => [-t.side / 2 + RIM / 2 + j * step, -t.side / 2 + RIM / 2]);
-  });
-  const sides = tiles.map((t) => t.side);
-  const top = Math.min(H_MAX, Math.max(0.9, 0.26 * Math.max(...sides)));
-  let best = { s: -Infinity, centres: arrange(sides, 1) };
-  for (let cols = 1; cols <= Math.min(keys.length, 6); cols++) {
-    const centres = arrange(sides, cols);
-    const s = balance(
-      centres.flatMap(([cx, cz], i) => cornersOf(cx, cz, sides[i], posts[i], top)),
-      aspect,
-    );
-    if (s > best.s + 1e-4) best = { s, centres };
-  }
-  const plates: Plate[] = [];
-  const base: Omit<Placed, 'h' | 'shown' | 'y0'>[] = [];
-  const links: Link[] = [];
-  const box = new Box3();
-  keys.forEach((key, pi) => {
-    const t = tiles[pi];
-    const [cx, cz] = best.centres[pi];
-    const name = projects.find((p) => p.key === key)?.name ?? key.split('/').pop() ?? key;
-    const districts = t.districts.map((d) => ({ ...d, plate: key, x0: d.x0 + cx, x1: d.x1 + cx, z0: d.z0 + cz, z1: d.z1 + cz }));
-    plates.push({ key, name, cx, cz, side: t.side, districts, corners: cornersOf(cx, cz, t.side, posts[pi], top) });
-    box.expandByPoint(new Vector3(cx - t.side / 2, -PLATE, cz - t.side / 2));
-    box.expandByPoint(new Vector3(cx + t.side / 2, top, cz + t.side / 2));
-    const list = byProject.get(key)!;
-    for (const item of list) {
-      const slot = slotOf(agents, item.origin.agent);
-      if (item.kind === 'rule') continue;
-      const r = t.leaves.get(item.id);
-      if (!r) continue;
-      const w = Math.max(0.06, r.x1 - r.x0 - GAP * 2);
-      const d = Math.max(0.06, r.z1 - r.z0 - GAP * 2);
-      const c = { cx: cx + (r.x0 + r.x1) / 2, cz: cz + (r.z0 + r.z1) / 2 };
-      const look: Look = item.held ? 'outline' : item.kind === 'dropped' ? 'flat' : 'solid';
-      base.push({ id: item.id, item, look, slot, plate: key, ...c, w, d });
-      if (item.kind === 'handoff' && !item.held) base.push({ id: `${item.id}^`, item, look: 'cap', slot, plate: key, ...c, w, d });
-    }
-    rulesOf[pi].forEach((item, i) => {
-      const look: Look = (item.body as RuleBody).status === 'pending' || item.held ? 'outline' : 'post';
-      base.push({ id: item.id, item, look, slot: -1, plate: key, cx: cx + posts[pi][i][0], cz: cz + posts[pi][i][1], w: POST_W, d: POST_W });
-    });
-  });
-  for (const r of reads) {
-    const from = base.find((b) => b.id === r.item && b.item.kind === 'handoff' && b.look === 'solid');
-    const plate = from && plates.find((p) => p.key === from.plate);
-    const dist = plate?.districts.find((d) => d.agent === r.agent);
-    if (!from || !dist) continue;
-    const tx = Math.min(Math.max(from.cx, dist.x0 + 0.2), dist.x1 - 0.2);
-    const tz = Math.min(Math.max(from.cz, dist.z0 + 0.2), dist.z1 - 0.2);
-    links.push({ id: `${r.item}>${r.agent}>${r.at}`, slot: slotOf(agents, r.agent), at: Math.max(r.at, from.item.created), a: [from.cx, from.cz], b: [tx, tz] });
-  }
-  if (box.isEmpty()) box.set(new Vector3(-MIN_SIDE / 2, -PLATE, -MIN_SIDE / 2), new Vector3(MIN_SIDE / 2, H_MAX, MIN_SIDE / 2));
-  return { plates, base, links, box, corners: plates.flatMap((p) => p.corners), top };
-}
+  const names = [...agents];
+  for (const n of notes) if (!names.includes(n.origin.agent)) names.push(n.origin.agent);
+  for (const r of reads) if (!names.includes(r.agent)) names.push(r.agent);
+  const pitch = SHEET[2] + (narrow ? 1.5 : AISLE);
+  const stacks: Stack[] = keys.map((key, j) => ({ key, name: projects.find((p) => p.key === key)?.name ?? key.split('/').pop() ?? key, x: 0, z: (j - (keys.length - 1) / 2) * pitch }));
+  const half = { x: SHEET[0] / 2 + RIM, z: ((keys.length - 1) / 2) * pitch + SHEET[2] / 2 + RIM };
+  const left = -half.x - reach;
+  const gateX = half.x + GATE.away;
+  const rules = items.filter(ruleShown).sort((a, b) => a.created - b.created);
+  const gates: Gate[] = rules.map((item, k) => ({ item, x: gateX + k * GATE.step, from: item.created, pending: (item.body as RuleBody).status === 'pending' || item.held }));
+  const right = gateX + Math.max(0, gates.length - 1) * GATE.step + run;
+  const lean = narrow ? 0 : Math.min(3, Math.max(0, half.z - ((names.length - 1) / 2) * LANE - 0.5));
+  const startZ = (a: number) => (a - (names.length - 1) / 2) * fan - (narrow ? 0 : 4.2);
+  const laneZ = (a: number) => (a - (names.length - 1) / 2) * LANE + lean;
 
-export function at(base: Omit<Placed, 'h' | 'shown' | 'y0'>[], time: number, span: number, top = H_MAX): Placed[] {
-  return base.map((b) => {
-    const shown = b.item.created <= time;
-    const age = Math.max(0, time - b.item.created);
-    const body = heightAt(age, span, top);
-    if (b.look === 'post') return { ...b, y0: 0, h: top * POST, shown };
-    if (b.look === 'flat') return { ...b, y0: 0, h: FLAT, shown };
-    if (b.look === 'cap') return { ...b, y0: body, h: CAP, shown };
-    if (b.look === 'outline' && b.item.kind === 'rule') return { ...b, y0: 0, h: top * POST, shown };
-    return { ...b, y0: 0, h: body, shown };
+  const writers = stacks.map(() => new Map<number, number>());
+  for (const n of notes) {
+    const w = writers[keys.indexOf(n.project)];
+    const a = names.indexOf(n.origin.agent);
+    w.set(a, (w.get(a) ?? 0) + 1);
+  }
+  const dockZ = (s: number, a: number) => {
+    const order = [...writers[s].keys()].sort((x, y) => x - y);
+    return stacks[s].z + (order.indexOf(a) - (order.length - 1) / 2) * DOCK;
+  };
+  const tracks: Path[] = [];
+  const trackOf = new Map<string, number>();
+  const still: Stroke[] = [];
+  const labels: Label[] = [];
+  const corners: Vector3[] = [];
+  names.forEach((name, a) => {
+    const mine = stacks.map((_, s) => s).filter((s) => writers[s].has(a)).sort((x, y) => dockZ(x, a) - dockZ(y, a));
+    if (mine.length) {
+      const lines = mine.map(() => 1);
+      const most = mine.reduce((best, s, i) => (writers[s].get(a)! > writers[mine[best]].get(a)! ? i : best), 0);
+      for (let extra = 3 - mine.length; extra > 0; extra--) lines[most]++;
+      const total = lines.reduce((x, y) => x + y, 0);
+      let l = 0;
+      mine.forEach((s, i) => {
+        const mid = l + (lines[i] - 1) / 2;
+        for (let n = 0; n < lines[i]; n++, l++) still.push({ tone: 'soft', points: bend([left, 0, startZ(a) + (l - (total - 1) / 2) * WIRE], [-half.x, 0, dockZ(s, a) + (l - mid) * WIRE]) });
+        trackOf.set(`${a}:${s}`, tracks.length);
+        tracks.push(pathOf(bend([left, 0, startZ(a) + (mid - (total - 1) / 2) * WIRE], [-half.x, 0, dockZ(s, a)])));
+      });
+      labels.push({ id: `in:${name}`, kind: 'agent', text: name === 'page' ? 'you' : name, at: [left - 0.3, 0, startZ(a)], align: narrow ? 'under' : 'end' });
+      corners.push(new Vector3(left, 0, startZ(a) - WIRE), new Vector3(left, 0, startZ(a) + WIRE));
+    }
+    for (const side of [-RAIL, RAIL]) still.push({ tone: 'mid', points: [[half.x, 0, laneZ(a) + side], [right, 0, laneZ(a) + side]] });
+    labels.push({ id: `out:${name}`, kind: 'agent', text: name === 'page' ? 'you' : name, at: [right + 0.3, 0, laneZ(a)], align: narrow ? 'over' : 'start' });
+    corners.push(new Vector3(right, 0, laneZ(a)));
   });
+
+  const space = span * WINDOW * ((SLAB[0] + 0.2) / reach);
+  const last = new Map<string, { due: number; pile: number }>();
+  const high = stacks.map(() => PLATE);
+  const sheets: Sheet[] = [];
+  for (const item of notes) {
+    const stack = keys.indexOf(item.project);
+    const before = last.get(item.origin.agent);
+    const pile = before && item.created - before.due < space ? before.pile + 1 : 0;
+    last.set(item.origin.agent, { due: item.created, pile });
+    const h = item.kind === 'dropped' ? THIN : SHEET[1];
+    sheets.push({ item, stack, track: trackOf.get(`${names.indexOf(item.origin.agent)}:${stack}`)!, at: [stacks[stack].x, high[stack], stacks[stack].z], h, due: item.created, pile, blueFrom: Infinity, first: 0, dots: 0 });
+    high[stack] += h;
+  }
+  const cells = GRID.cols * GRID.rows;
+  const bytes = stacks.map((_, j) => sheets.filter((s) => s.stack === j).reduce((sum, s) => sum + itemBytes(s.item), 0));
+  const per = Math.max(1, ...bytes) / cells;
+  const filled = stacks.map(() => 0);
+  for (const s of sheets) {
+    s.first = filled[s.stack];
+    s.dots = Math.max(0, Math.min(cells - s.first, Math.max(1, Math.round(itemBytes(s.item) / per))));
+    filled[s.stack] += s.dots;
+  }
+
+  const gateEnd = gateX + Math.max(0, gates.length - 1) * GATE.step;
+  const bySheet = new Map(sheets.map((s) => [s.item.id, s]));
+  const lifted = stacks.map(() => 0);
+  const sent = names.map(() => 0);
+  const pulls: Pull[] = [];
+  for (const r of [...reads].sort((a, b) => a.at - b.at)) {
+    const sheet = bySheet.get(r.item);
+    const a = names.indexOf(r.agent);
+    if (!sheet || a < 0) continue;
+    const from = Math.max(r.at - span * RISE, sheet.due);
+    const [ox, oz] = SPOTS[lifted[sheet.stack] % SPOTS.length];
+    const base: V3 = [sheet.at[0] + ox * SHEET[0], sheet.at[1] + sheet.h, sheet.at[2] + oz * SHEET[2]];
+    const lift: V3 = [base[0], high[sheet.stack] + HOVER + (lifted[sheet.stack] % 3) * 0.36, base[2]];
+    lifted[sheet.stack]++;
+    const slot = Math.max(gateEnd + 1.9, right - 0.8 - sent[a] * 1.1);
+    sent[a]++;
+    const points = [lift, ...bend([half.x - 0.4, lift[1], lift[2]], [gateEnd + 1.3, 0, laneZ(a)], 40), [slot, 0, laneZ(a)] as V3];
+    sheet.blueFrom = Math.min(sheet.blueFrom, from);
+    pulls.push({ key: `${r.item}>${r.agent}>${r.at}`, sheet, from, base, lift, path: pathOf(points) });
+  }
+
+  stacks.forEach((s, j) => {
+    const front = j === stacks.length - 1;
+    if (narrow) labels.push({ id: `p:${s.key}`, kind: 'plate', text: s.name, at: [-half.x - 0.85, 0, s.z + 1.15], align: 'start' });
+    else labels.push({ id: `p:${s.key}`, kind: 'plate', text: s.name, at: [s.x - SHEET[0] / 2 + 0.1, front ? 0 : PLATE, s.z + SHEET[2] / 2 + (front ? RIM + 0.5 : 0.55)], align: 'start' });
+  });
+  const deep = ((names.length - 1) / 2) * LANE + GATE.wide;
+  labels.push({ id: 'rule', kind: 'rule', text: 'rule', at: [gateX + 0.15, 0, lean + deep + 0.5], align: 'start' });
+  for (const x of [-half.x, half.x]) for (const z of [-half.z, half.z]) corners.push(new Vector3(x, 0, z));
+  for (const s of stacks) for (const dx of [-1, 1]) for (const dz of [-1, 1]) corners.push(new Vector3(s.x + (dx * SHEET[0]) / 2, Math.max(...high) + HOVER + 0.9, s.z + (dz * SHEET[2]) / 2));
+  for (const z of [-deep, deep]) corners.push(new Vector3(gateX, GATE.high, lean + z));
+
+  return {
+    stacks,
+    sheets,
+    tracks,
+    pulls,
+    gates,
+    plate: { key: 'plate', id: null, role: 'plate', at: [0, 0, 0], size: [half.x * 2, PLATE, half.z * 2], yaw: 0, tone: 'line', dashed: false },
+    still,
+    labels,
+    corners,
+    home: { theta: narrow ? -1.2 : -0.42, phi: 0.8 },
+    gateX,
+    gateZ: lean,
+    deep,
+    limit: 1 + sheets.length + pulls.length * 2 + (gates.length + 1) * 4,
+    cells: cells * stacks.length,
+  };
 }
 
 export interface Pad {
@@ -302,16 +346,7 @@ function viewQuat(theta: number, phi: number): Quaternion {
   return new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(eye, new Vector3(), new Vector3(0, 1, 0)));
 }
 
-export type Shape = Box3 | Vector3[];
-
-function pointsOf(shape: Shape): Vector3[] {
-  if (Array.isArray(shape)) return shape;
-  const out: Vector3[] = [];
-  for (const x of [shape.min.x, shape.max.x]) for (const y of [shape.min.y, shape.max.y]) for (const z of [shape.min.z, shape.max.z]) out.push(new Vector3(x, y, z));
-  return out;
-}
-
-export function fit(camera: OrthographicCamera, shape: Shape, theta: number, phi: number, pad: Pad): { target: Vector3; zoom: number } {
+export function fit(camera: OrthographicCamera, points: Vector3[], theta: number, phi: number, pad: Pad): { target: Vector3; zoom: number } {
   const q = viewQuat(theta, phi);
   const inv = q.clone().invert();
   let x0 = Infinity;
@@ -319,14 +354,13 @@ export function fit(camera: OrthographicCamera, shape: Shape, theta: number, phi
   let y0 = Infinity;
   let y1 = -Infinity;
   let z = 0;
-  const pts = pointsOf(shape);
-  for (const p of pts) {
+  for (const p of points) {
     const v = p.clone().applyQuaternion(inv);
     x0 = Math.min(x0, v.x);
     x1 = Math.max(x1, v.x);
     y0 = Math.min(y0, v.y);
     y1 = Math.max(y1, v.y);
-    z += v.z / pts.length;
+    z += v.z / points.length;
   }
   const mx = Math.max(1e-3, (x1 - x0) / 2);
   const my = Math.max(1e-3, (y1 - y0) / 2);
@@ -339,35 +373,23 @@ export function fit(camera: OrthographicCamera, shape: Shape, theta: number, phi
   return { target: center.add(right).add(up), zoom };
 }
 
-export function frameTo(controls: CameraControlsImpl, camera: OrthographicCamera, shape: Shape, theta: number, phi: number, pad: Pad, smooth: boolean) {
-  const { target, zoom } = fit(camera, shape, theta, phi, pad);
+export function frameTo(controls: CameraControlsImpl, camera: OrthographicCamera, points: Vector3[], theta: number, phi: number, pad: Pad, smooth: boolean) {
+  const { target, zoom } = fit(camera, points, theta, phi, pad);
   void controls.rotateTo(theta, phi, smooth);
   void controls.moveTo(target.x, target.y, target.z, smooth);
   void controls.zoomTo(zoom, smooth);
 }
 
-export function boxOf(list: Placed[]): Box3 {
-  const box = new Box3();
-  for (const p of list) {
-    box.expandByPoint(new Vector3(p.cx - p.w / 2, 0, p.cz - p.d / 2));
-    box.expandByPoint(new Vector3(p.cx + p.w / 2, p.y0 + p.h, p.cz + p.d / 2));
-  }
-  return box;
-}
-
 export function homePad(width: number): Pad {
   const narrow = width < 520;
-  return { left: narrow ? 12 : 20, right: narrow ? 12 : 20, top: narrow ? 14 : 16, bottom: narrow ? 34 : 38 };
+  return narrow ? { left: 42, right: 38, top: 24, bottom: 26 } : { left: 96, right: 92, top: 14, bottom: 18 };
 }
 
 export interface Palette {
   dark: boolean;
   background: string;
   foreground: string;
-  muted: string;
-  ring: string;
-  table: string;
-  agents: string[];
+  blue: string;
 }
 
 const DARK = '(prefers-color-scheme: dark)';
@@ -375,19 +397,7 @@ const DARK = '(prefers-color-scheme: dark)';
 function readPalette(): Palette {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
-  return {
-    dark: window.matchMedia?.(DARK).matches ?? false,
-    background: v('--background'),
-    foreground: v('--foreground'),
-    muted: v('--muted-foreground'),
-    ring: v('--ring'),
-    table: v('--table'),
-    agents: Array.from({ length: 8 }, (_, i) => v(`--agent-${i + 1}`)),
-  };
-}
-
-export function agentColor(p: Palette, slot: number): string {
-  return slot < 0 || slot >= p.agents.length ? p.muted : p.agents[slot];
+  return { dark: window.matchMedia?.(DARK).matches ?? false, background: v('--background'), foreground: v('--foreground'), blue: v('--agent-1') };
 }
 
 export function usePalette(): Palette {
@@ -399,49 +409,4 @@ export function usePalette(): Palette {
     return () => m.removeEventListener('change', on);
   }, []);
   return p;
-}
-
-const helpers = `
-varying float vRim;
-#ifdef USE_INSTANCING
-uniform float uEdge;
-vec3 ctxScale() {
-  return max(vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)), vec3(1e-5));
-}
-vec3 ctxRound(vec3 p, vec3 n) {
-  vec3 s = ctxScale();
-  float r = min(uEdge, 0.5 * min(min(s.x, s.y), s.z));
-  return (sign(p) * (0.5 * s - r) + n * r) / s;
-}
-#endif
-`;
-
-function patch(shader: WebGLProgramParametersWithUniforms, u: { edge: { value: number }; rim: { value: number } }, surface: boolean) {
-  shader.uniforms.uEdge = u.edge;
-  shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', `#include <common>\n${helpers}`)
-    .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRim = 0.0;\n#ifdef USE_INSTANCING\ntransformed = ctxRound(position, normal);\nvRim = clamp(4.0 * normal.y * (1.0 - normal.y), 0.0, 1.0) * step(0.0, position.y);\n#endif`);
-  if (!surface) return;
-  shader.uniforms.uRim = u.rim;
-  shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n#ifdef USE_INSTANCING\nobjectNormal *= ctxScale();\n#endif`);
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\nvarying float vRim;\nuniform float uRim;`)
-    .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), vRim * uRim);`);
-}
-
-export interface BlockMaterials {
-  surface: MeshStandardMaterial;
-  depth: MeshDepthMaterial;
-  rim: { value: number };
-}
-
-export function blockMaterials(edge: number, rim = 0.3): BlockMaterials {
-  const u = { edge: { value: edge }, rim: { value: rim } };
-  const surface = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 });
-  surface.onBeforeCompile = (s) => patch(s, u, true);
-  surface.customProgramCacheKey = () => 'ctx-rounded';
-  const depth = new MeshDepthMaterial();
-  depth.onBeforeCompile = (s) => patch(s, u, false);
-  depth.customProgramCacheKey = () => 'ctx-rounded-depth';
-  return { surface, depth, rim: u.rim };
 }
