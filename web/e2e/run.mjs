@@ -886,16 +886,20 @@ async function cards(b, url, w, h) {
     await ready(page);
     await page.evaluate(() => {
       const seen = (window.__wide = { most: 0, cards: new Set(), out: 0 });
+      const root = document.documentElement;
+      const card = document.querySelector('[data-card]');
+      const edge = () => {
+        const out = card.getBoundingClientRect().right - document.querySelector('[aria-roledescription=space]').getBoundingClientRect().right;
+        if (card.hasAttribute('data-told')) seen.out = Math.max(seen.out, Math.round(out));
+      };
       const look = () => {
-        const root = document.documentElement;
-        const card = document.querySelector('[data-card]');
-        const box = document.querySelector('[aria-roledescription=space]').getBoundingClientRect();
         seen.most = Math.max(seen.most, root.scrollWidth - root.clientWidth, Math.round(innerWidth - root.clientWidth));
-        if (card) seen.out = Math.max(seen.out, Math.round(card.getBoundingClientRect().right - box.right));
-        const id = card?.getAttribute('data-told');
+        edge();
+        const id = card.getAttribute('data-told');
         if (id) seen.cards.add(id);
         requestAnimationFrame(look);
       };
+      new MutationObserver(edge).observe(card, { attributes: true, childList: true, subtree: true, characterData: true });
       look();
     });
     await page.locator('[data-slot=slider-thumb]').focus();
@@ -906,7 +910,8 @@ async function cards(b, url, w, h) {
     }
     await page.waitForTimeout(900);
     const wide = await page.evaluate(() => ({ most: window.__wide.most, out: window.__wide.out, cards: window.__wide.cards.size }));
-    check(`${tag} no headline makes the page wider than the screen while the day moves`, wide.cards >= 5 && wide.most <= 0 && wide.out <= 0, `${wide.cards} headlines, the page ${wide.most} px too wide at most, the card ${wide.out} px past the scene at most`);
+    check(`${tag} no headline makes the page wider than the screen while the day moves`, wide.cards >= 5 && wide.most <= 0, `${wide.cards} headlines, the page ${wide.most} px too wide at most`);
+    check(`${tag} no headline is cut at the edge of the scene`, wide.cards >= 5 && wide.out <= 0, `${wide.cards} headlines, ${wide.out} px past the scene at most`);
     check(`${tag} the headlines of the day have no console error`, !errors.length, errors.join(' | '));
   } finally {
     await ctx.close();
