@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { AxeBuilder } from '@axe-core/playwright';
-import { browser, context, drag, engine, labels, overflow, press, ready, touchDrag, waitFor, web } from './lib.mjs';
+import { browser, context, countDraws, drag, draws, engine, labels, overflow, press, ready, space, told as noted, touchDrag, waitFor, web } from './lib.mjs';
 
 const BASE = '/agent-ctx/';
 const REPO = /REPO = '([^']+)'/.exec(fs.readFileSync(path.join(web, 'src', 'agents.ts'), 'utf8'))[1];
@@ -202,47 +202,59 @@ async function whole(page, file, h) {
 
 async function paint(page, dpr = 1) {
   const box = await page.locator('[aria-roledescription=space]').boundingBox();
+  const tone = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--agent-1').trim());
+  const hide = await page.addStyleTag({ content: '[data-label], [data-told] { visibility: hidden !important; }' });
   const { w, h, n, px } = decode(await page.screenshot({ clip: box }));
-  const cell = 12 * dpr;
-  const cols = Math.floor(w / cell);
-  const rows = Math.floor(h / cell);
-  const grid = new Uint16Array(cols * rows);
-  const hues = new Map();
-  let coloured = 0;
+  await hide.evaluate((el) => el.remove());
+  const hueOf = (r, g, b) => {
+    const max = Math.max(r, g, b);
+    const spread = max - Math.min(r, g, b);
+    return spread ? (max === r ? ((g - b) / spread + 6) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4) * 60 : 0;
+  };
+  const accent = hueOf(...[1, 3, 5].map((i) => parseInt(tone.slice(i, i + 2), 16)));
+  const mask = new Uint8Array(w * h);
+  const seen = new Map();
   let light = 0;
-  for (let y = 0; y < rows * cell; y++)
-    for (let x = 0; x < cols * cell; x++) {
-      const i = (y * w + x) * n;
-      const r = px[i];
-      const g = px[i + 1];
-      const b = px[i + 2];
-      light += 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const max = Math.max(r, g, b);
-      const spread = max - Math.min(r, g, b);
-      if (spread < 60) continue;
-      coloured++;
-      grid[Math.floor(y / cell) * cols + Math.floor(x / cell)]++;
-      const hue = max === r ? ((g - b) / spread + 6) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
-      const band = Math.round(hue * 2) % 12;
-      hues.set(band, (hues.get(band) ?? 0) + 1);
+  let blue = 0;
+  let odd = 0;
+  for (let i = 0; i < w * h; i++) {
+    const [r, g, b] = [px[i * n], px[i * n + 1], px[i * n + 2]];
+    const lum = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    light += lum;
+    seen.set(lum, (seen.get(lum) ?? 0) + 1);
+    if (Math.max(r, g, b) - Math.min(r, g, b) <= 20) continue;
+    const off = Math.abs(hueOf(r, g, b) - accent);
+    if (Math.min(off, 360 - off) > 24) odd++;
+    else if (Math.max(r, g, b) - Math.min(r, g, b) > 24) {
+      blue++;
+      mask[i] = 1;
     }
+  }
+  const ground = [...seen].sort((a, z) => z[1] - a[1])[0][0];
+  let inked = 0;
+  for (const [lum, count] of seen) if (Math.abs(lum - ground) > 20) inked += count;
+  const sums = new Uint32Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) sums[(y + 1) * (w + 1) + x + 1] = mask[y * w + x] + sums[y * (w + 1) + x + 1] + sums[(y + 1) * (w + 1) + x] - sums[y * (w + 1) + x];
+  const side = 7 * dpr;
+  const found = [];
+  for (let y = 0; y + side <= h; y += dpr)
+    for (let x = 0; x + side <= w; x += dpr) {
+      const weight = sums[(y + side) * (w + 1) + x + side] - sums[y * (w + 1) + x + side] - sums[(y + side) * (w + 1) + x] + sums[y * (w + 1) + x];
+      if (weight >= side * side * 0.6) found.push({ x: box.x + (x + side / 2) / dpr, y: box.y + (y + side / 2) / dpr, weight });
+    }
+  found.sort((a, z) => z.weight - a.weight);
   const spots = [];
-  for (let cy = 2; cy < rows - 2; cy++)
-    for (let cx = 2; cx < cols - 2; cx++) {
-      if (grid[cy * cols + cx] < cell * cell * 0.9) continue;
-      let weight = 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) weight += grid[(cy + dy) * cols + cx + dx];
-      spots.push({ x: box.x + ((cx + 0.5) * cell) / dpr, y: box.y + ((cy + 0.5) * cell) / dpr, weight });
-    }
-  spots.sort((a, b) => b.weight - a.weight);
-  return { box, coloured, share: coloured / (w * h), light: light / (rows * cols * cell * cell), hues: [...hues.values()].filter((v) => v > 150 * dpr * dpr).length, spots };
+  for (const f of found) if (spots.every((s) => Math.hypot(s.x - f.x, s.y - f.y) > 12)) spots.push(f);
+  return { box, blue, odd, inked, share: inked / (w * h), light: light / (w * h), spots };
 }
 
-const minutes = (text) => {
-  const m = /(\d\d):(\d\d)/.exec(text ?? '');
-  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+const readout = async (page) => START + Number(await page.locator('[data-site=demo]').getAttribute('data-minute'));
+const phase = (page) => page.locator('[data-site=demo]').getAttribute('data-phase');
+const freeze = async (page, on) => {
+  await page.emulateMedia({ reducedMotion: on ? 'reduce' : 'no-preference' });
+  if (on) await waitFor(async () => (await readout(page)) === END && (await phase(page)) === 'still', 3000, 50);
+  await page.waitForTimeout(on ? 900 : 0);
 };
-const readout = async (page) => minutes(await page.locator('[data-readout]').textContent());
 const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const box = (page, sel) => page.locator(sel).first().boundingBox().catch(() => null);
 const inside = (r, w, h) => !!r && r.width > 0 && r.height > 0 && r.x >= -0.5 && r.y >= -0.5 && r.x + r.width <= w + 0.5 && r.y + r.height <= h + 0.5;
@@ -738,41 +750,30 @@ async function walk(b, site, w, h, scheme) {
     const column = await box(page, '[data-site=column]');
     check(`${tag} the top of the demo frame is inside the first screen`, !!frame && frame.y > 0 && frame.y < h - 40, `frame ${span(frame)}`);
     check(`${tag} the text column is ${w >= 720 ? 'between 600 and 700 px wide' : 'as wide as the screen allows'}`, !!column && (w >= 720 ? column.width >= 600 && column.width <= 700 : Math.abs(column.width - (w - (w >= 640 ? 64 : 32))) <= 1), `${Math.round(column?.width ?? 0)} px`);
-    check(`${tag} the demo frame is ${wide ? 'wider than the text column and at most 1100 px' : 'no wider than the screen'}`, !!frame && !!column && (wide ? frame.width >= column.width + 200 && frame.width <= 1100.5 : frame.width <= w), `${Math.round(frame?.width ?? 0)} px`);
+    check(`${tag} the demo frame is ${wide ? 'wider than the text column and at most 1280 px' : 'no wider than the screen'}`, !!frame && !!column && (wide ? frame.width >= column.width + 200 && frame.width <= 1280.5 : frame.width <= w), `${Math.round(frame?.width ?? 0)} px`);
     await page.waitForTimeout(700);
     const rest = await top(page);
 
     let scene = await centre(page);
-    const slider = await box(page, '[data-slot=slider]');
-    check(`${tag} the scene and the time slider fit in one screen`, inside(scene, w, h) && inside(slider, w, h) && scene.height >= 200, scene && slider ? `scene ${Math.round(scene.width)} by ${Math.round(scene.height)}, slider ends at ${Math.round(slider.y + slider.height)}` : 'missing');
+    const demo = await box(page, '[data-site=demo]');
+    check(`${tag} the scene fits in one screen`, inside(scene, w, h) && inside(demo, w, h) && scene.height >= 200, scene && demo ? `scene ${Math.round(scene.width)} by ${Math.round(scene.height)}, frame ends at ${Math.round(demo.y + demo.height)}` : 'missing');
     await page.waitForTimeout(1600);
     const played = await readout(page);
     check(`${tag} the demo day plays from 08:00 and the page stays at the top until a press`, played > START && played < END && rest === 0, `${clock(played)}, scroll ${rest} before the first press`);
+    const bar = await page.evaluate(() => {
+      const el = document.querySelector('[data-site=demo]');
+      return { sliders: el.querySelectorAll('[role=slider], [data-slot=slider], input[type=range], [data-readout]').length, times: (el.innerText.match(/\d\d:\d\d/g) ?? []).length, high: Math.round(el.getBoundingClientRect().height - el.querySelector('[aria-roledescription=space]').getBoundingClientRect().height) };
+    });
+    check(`${tag} the demo has no slider and no clock`, bar.sliders === 0 && bar.times === 0 && bar.high === 0, `${bar.sliders} sliders, ${bar.times} times, ${bar.high} px under the scene`);
 
-    const thumb = page.locator('[data-slot=slider-thumb]');
-    const tb = await thumb.boundingBox();
-    const track = await page.locator('[data-slot=slider]').boundingBox();
-    await drag(page, touch, cdp, tb.x + tb.width / 2, tb.y + tb.height / 2, track.x + track.width * 0.35, tb.y + tb.height / 2);
-    await page.waitForTimeout(300);
-    const dragged = await readout(page);
-    await page.waitForTimeout(700);
-    const rested = await readout(page);
-    check(`${tag} the slider moves by pointer`, Math.abs(dragged - (START + 0.35 * (END - START))) <= 40 && rested === dragged, `${clock(dragged)} then ${clock(rested)}`);
-
-    await thumb.focus();
-    await page.keyboard.press('End');
-    const last = await readout(page);
-    await page.keyboard.press('ArrowLeft');
-    const back = await readout(page);
-    await page.keyboard.press('End');
-    check(`${tag} the slider moves by keyboard`, last === END && back === END - 1, `End gives ${clock(last)}, ArrowLeft gives ${clock(back)}`);
-    await page.evaluate(() => document.activeElement?.blur());
+    await freeze(page, true);
     await page.mouse.move(2, 2);
     scene = await centre(page);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(600);
 
     const drawn = await paint(page);
-    check(`${tag} the scene draws real pixels`, drawn.share > 0.02 && drawn.hues >= 2, `${drawn.coloured} coloured pixels in ${drawn.hues} hues, ${(drawn.share * 100).toFixed(1)} percent of the scene`);
+    check(`${tag} the scene draws real pixels`, drawn.share > 0.02 && drawn.blue > 400, `${drawn.inked} pixels off the ground, ${(drawn.share * 100).toFixed(1)} percent of the scene, ${drawn.blue} in the accent`);
+    check(`${tag} every colour of the scene is a gray of the page or the one accent`, drawn.blue > 400 && drawn.odd === 0, `${drawn.odd} pixels of another hue`);
 
     const look = await page.evaluate(() => ({ ground: getComputedStyle(document.body).backgroundColor, tones: [getComputedStyle(document.body).color, getComputedStyle(document.querySelector('footer')).borderTopColor] }));
     const seen = (site.tones[scheme] ??= look.tones);
@@ -823,7 +824,7 @@ async function walk(b, site, w, h, scheme) {
 
     const id = await open(page, touch, drawn.spots);
     const title = id ? ((await page.locator('[data-panel] h2').textContent()) ?? '').trim() : '';
-    check(`${tag} a press on a block opens a card`, !!id && title.length > 3, `item ${id}, ${title}`);
+    check(`${tag} a press on a slab opens a card`, !!id && title.length > 3, `item ${id}, ${title}`);
     if (touch) await page.locator('[data-slot=sheet-close]').tap().catch(() => {});
     else await page.mouse.click(4, 4);
     const closed = await waitFor(async () => !(await panel(page)), 3000);
@@ -855,6 +856,22 @@ async function walk(b, site, w, h, scheme) {
 
     const o = await across(page, w);
     check(`${tag} nothing is wider than the screen`, o.ok, o.text);
+
+    const said = [];
+    await page.locator('[aria-roledescription=space]').focus();
+    for (let n = 0; n < 60; n++) {
+      await page.keyboard.press('ArrowRight');
+      const id = await waitFor(async () => ((await noted(page)) !== said.at(-1)?.id ? await noted(page) : null), 600, 20);
+      if (!id) break;
+      said.push({ id, text: ((await page.locator('[data-told]').textContent()) ?? '').trim() });
+    }
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => document.activeElement?.blur());
+    const tiny = await page.evaluate(() => [...document.querySelectorAll('[data-site=demo] [data-label]')].map((e) => e.innerText));
+    const wrong = faults([...tiny, ...said.map((v) => v.text), (await page.locator('[aria-roledescription=space]').getAttribute('aria-label')) ?? '']);
+    const loud = tiny.filter((v) => v !== v.toLowerCase() || v.trim().split(/\s+/).length > 3);
+    check(`${tag} the wording rules hold in every text of the scene and every tiny label is lower case`, tiny.length >= 9 && said.length >= 28 && new Set(said.map((v) => v.text)).size >= 24 && !wrong.length && !loud.length, `${tiny.length} labels, ${said.length} headlines${[...wrong, ...loud].length ? `, ${[...wrong, ...loud].slice(0, 3).join(' | ')}` : ''}`);
+    await freeze(page, false);
 
     const s = await shape(page);
     check(`${tag} the page has exactly one h1 and exactly one h2 and the h2 says FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.length === 1 && s.h2[0] === 'FAQ', `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
@@ -1033,6 +1050,7 @@ async function released(b, site, w, h) {
 
 async function still(b, site) {
   const { ctx, page, errors } = await context(b, { w: 1440, h: 900, scheme: 'dark', reduced: true });
+  await countDraws(ctx);
   try {
     await ctx.addInitScript(() => {
       const io = new MutationObserver(() => {
@@ -1050,14 +1068,18 @@ async function still(b, site) {
     await ready(page);
     await watch(page);
     const names = async () => (await page.locator('[data-site=agent]').allTextContents()).join(' and ');
+    await page.waitForTimeout(1500);
     const t0 = await readout(page);
     const n0 = await names();
+    const d0 = await draws(page);
     await page.waitForTimeout(4200);
     const t1 = await readout(page);
     const n1 = await names();
+    const d1 = await draws(page);
     const carets = await page.evaluate(() => window.__typed.blink.map((v) => v.map((x) => x[0]).join(' ')));
-    const blocks = Number(await page.locator('[aria-roledescription=space]').getAttribute('data-blocks'));
-    check('reduced motion leaves the demo still at the end of the day', t0 === END && t1 === END && blocks > 20 && !errors.length, `${clock(t0)} then ${clock(t1)}, ${blocks} blocks`);
+    const full = await space(page);
+    check('reduced motion leaves the demo still at the end of the day', t0 === END && t1 === END && full.sheets > 20 && (await phase(page)) === 'still' && !errors.length, `${clock(t0)} then ${clock(t1)}, ${full.sheets} sheets`);
+    check('with reduced motion the full picture stands and no frame is drawn', full.sheets > 20 && full.blue > 3 && full.slabs > 3 && full.frames === 2 && d0 > 0 && d1 === d0, `${full.sheets} sheets, ${full.blue} blue sheets, ${full.slabs} slabs, ${full.frames} frames, ${d1 - d0} draws in 4 seconds`);
     const late = await drawn();
     await page.evaluate(() => scrollTo(0, 0));
     const pill = page.locator('[data-site=action] a >> nth=1');
@@ -1080,6 +1102,115 @@ async function still(b, site) {
     const marked = await page.locator('[data-site=typed] [data-site=mark] img').count();
     const dressed = await page.evaluate(() => [...document.querySelectorAll('[data-site=typed] [data-site=unit]')].map((u) => getComputedStyle(u).fontFamily.split(',')[0].replace(/"/g, '').trim()).join(' and '));
     check('reduced motion leaves the typed lines still with Claude Code and Cursor, both marks and both faces', n0 === NAMES.slice(0, 2).join(' and ') && n1 === n0 && marked === 2 && dressed === `${FACES[NAMES[0]][0]} and ${FACES[NAMES[1]][0]}` && carets.length === 2 && carets.every((v) => v === '0'), `${n0} then ${n1}, ${marked} marks, ${dressed || 'no unit'}, cursor states ${carets.join(' and ')}`);
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function loop(b, site) {
+  const { ctx, page, errors } = await context(b, { w: 1440, h: 900, scheme: 'dark' });
+  await countDraws(ctx);
+  try {
+    await page.goto(site.url);
+    await ready(page);
+    await centre(page);
+    await page.mouse.move(2, 2);
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-site=demo]');
+      const log = (window.__loop = { rows: [], rest: [] });
+      const note = () => {
+        const row = [performance.now(), Number(el.dataset.minute), el.dataset.phase, window.__gl.draws];
+        if (row[2] === 'rest' && log.rows.at(-1)?.[2] !== 'rest') for (const ms of [1500, 4500]) setTimeout(() => log.rest.push(window.__gl.draws), ms);
+        log.rows.push(row);
+      };
+      new MutationObserver(note).observe(el, { attributes: true, attributeFilter: ['data-minute', 'data-phase'] });
+      note();
+    });
+    const marks = () => page.evaluate(() => `${['h1', '[data-site=typed]', '[data-site=demo]', '#faq', 'footer'].map((q) => document.querySelector(q).getBoundingClientRect()).map((r) => `${Math.round(r.top)} ${Math.round(r.height)}`).join()} at ${Math.round(scrollY)}`);
+    const state = () => page.evaluate(() => ({ minute: Number(document.querySelector('[data-site=demo]').dataset.minute), phase: document.querySelector('[data-site=demo]').dataset.phase, draws: window.__gl.draws }));
+    const places = [await marks()];
+    for (const name of ['rest', 'back', 'play']) {
+      await waitFor(async () => (await phase(page)) === name, 45000, 40);
+      places.push(await marks());
+    }
+    await waitFor(async () => (await readout(page)) > START + 20, 5000, 40);
+    const log = await page.evaluate(() => window.__loop);
+    const runs = [];
+    for (const row of log.rows) {
+      if (runs.at(-1)?.name !== row[2]) runs.push({ name: row[2], rows: [] });
+      runs.at(-1).rows.push(row);
+    }
+    const [play, rest, back, again] = runs;
+    const steps = (rows) => rows.slice(1).map((r, n) => r[1] - rows[n][1]);
+    const took = (a, z) => (z?.rows[0][0] ?? NaN) - (a?.rows[0][0] ?? NaN);
+    const whole = (took(play, rest) * 600) / (600 - (play?.rows[0][1] ?? 0));
+    const order = runs.slice(0, 4).map((r) => r.name).join(' ');
+    check(
+      'the demo day plays by itself in about 30 seconds, rests for about 5 seconds, returns in about 2 seconds with no jump and plays again',
+      order === 'play rest back play' && play.rows[0][1] < 150 && steps(play.rows).every((v) => v >= 0 && v < 30) && Math.abs(whole - 30000) < 2500 && rest.rows.every((r) => r[1] === 600) && Math.abs(took(rest, back) - 5000) < 700 && back.rows.length > 25 && steps(back.rows).every((v) => v <= 0 && v > -60) && back.rows.at(-1)[1] < 15 && Math.abs(took(back, again) - 2000) < 500 && again.rows[0][1] < 15 && steps(again.rows).every((v) => v >= 0 && v < 30),
+      `${order}, a whole day in ${(whole / 1000).toFixed(1)} s, rest ${(took(rest, back) / 1000).toFixed(1)} s, return ${(took(back, again) / 1000).toFixed(1)} s in ${back?.rows.length} steps of at most ${Math.max(0, ...steps(back?.rows ?? []).map((v) => -v))} minutes`,
+    );
+    check('no frame is drawn while the full picture rests', log.rest.length === 2 && log.rest[0] === log.rest[1], `${log.rest[1] - log.rest[0]} draws in 3 seconds of the rest`);
+    check('nothing else on the page moves while the demo plays, rests and returns', places.length === 4 && new Set(places).size === 1, [...new Set(places)].join(' | '));
+
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(800);
+    const away = [await state()];
+    await page.waitForTimeout(2500);
+    away.push(await state());
+    await centre(page);
+    await page.waitForTimeout(1200);
+    away.push(await state());
+    check('no frame is drawn while the demo is out of view and the day goes on from the same minute afterwards', away[1].minute === away[0].minute && away[1].draws === away[0].draws && away[2].minute > away[1].minute && away[2].minute < away[1].minute + 60 && away[2].draws > away[1].draws, away.map((v) => `${clock(START + v.minute)} with ${v.draws} draws`).join(', '));
+
+    const hide = (hidden) =>
+      page.evaluate((v) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => v });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, hidden);
+    await hide(true);
+    await page.waitForTimeout(800);
+    const dark = [await state()];
+    await page.waitForTimeout(2500);
+    dark.push(await state());
+    await hide(false);
+    await page.waitForTimeout(1200);
+    dark.push(await state());
+    check('no frame is drawn while the tab is hidden and the day goes on from the same minute afterwards', dark[1].minute === dark[0].minute && dark[1].draws === dark[0].draws && dark[2].minute > dark[1].minute && dark[2].minute < dark[1].minute + 60 && dark[2].draws > dark[1].draws, dark.map((v) => `${clock(START + v.minute)} with ${v.draws} draws`).join(', '));
+
+    await waitFor(async () => (await phase(page)) === 'play' && (await space(page)).blue >= 2 && (await readout(page)) < END - 150, 45000, 100);
+    let over = null;
+    for (const s of (await paint(page)).spots.slice(0, 8)) {
+      await page.mouse.move(s.x, s.y);
+      over = await waitFor(() => noted(page), 700, 30);
+      if (over) break;
+    }
+    const words = ((await page.locator('[data-told]').textContent().catch(() => '')) ?? '').trim();
+    await page.waitForTimeout(300);
+    const read = [await state()];
+    await page.waitForTimeout(1800);
+    read.push({ ...(await state()), told: await noted(page) });
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(900);
+    read.push(await state());
+    check('the day waits while the pointer rests on a note, the one line of words stays, and the day goes on afterwards', !!over && words.length > 3 && read[1].told === over && read[1].minute === read[0].minute && read[2].minute > read[1].minute, `${words}, ${read.map((v) => clock(START + v.minute)).join(' then ')}`);
+
+    const scene = await box(page, '[aria-roledescription=space]');
+    await page.mouse.move(scene.x + scene.width * 0.8, scene.y + scene.height * 0.92);
+    await page.mouse.down();
+    for (let n = 1; n <= 6; n++) await page.mouse.move(scene.x + scene.width * (0.8 - n * 0.03), scene.y + scene.height * 0.92);
+    await page.waitForTimeout(300);
+    const turn = [await state()];
+    await page.waitForTimeout(1500);
+    turn.push(await state());
+    await page.mouse.up();
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(900);
+    turn.push(await state());
+    check('the day waits while a visitor turns the scene and goes on afterwards', turn[1].minute === turn[0].minute && turn[2].minute > turn[1].minute, turn.map((v) => clock(START + v.minute)).join(' then '));
+
+    const o = await across(page, 1440);
+    check('the loop has no console error and nothing wider than the screen', !errors.length && o.ok, errors.join(' | ') || o.text);
   } finally {
     await ctx.close();
   }
@@ -1878,6 +2009,7 @@ try {
   for (const scheme of schemes) for (const [w, h] of sizes) await run(`${scheme} ${w}x${h} walk`, () => walk(b, plain, w, h, scheme));
   for (const [w, h] of sizes) await run(`released ${w}x${h} walk`, () => released(b, later, w, h));
   await run('reduced motion walk', () => still(b, plain));
+  await run('loop walk', () => loop(b, plain));
   await run('random typing walk', () => random(b, plain));
   await run('switch point walk', () => fit(b, plain));
   await run('logo walk', () => logo(b, plain));
