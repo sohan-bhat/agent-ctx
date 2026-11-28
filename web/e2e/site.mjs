@@ -1307,7 +1307,7 @@ async function loop(b, site) {
     dark.push(await state());
     check('no frame is drawn while the tab is hidden and the loop goes on from the same place afterwards', dark[1].time === dark[0].time && dark[1].draws === dark[0].draws && dark[2].time > dark[1].time && dark[2].time < dark[1].time + 3000, dark.map((v) => `${secs(v.time)} with ${v.draws} draws`).join(', '));
 
-    await waitFor(async () => (await phase(page)) === 'carry on' && (await readout(page)) > 16300 && (await readout(page)) < 17500, 60000, 40);
+    await waitFor(async () => (await phase(page)) === 'carry on' && (await readout(page)) > 13855 && (await readout(page)) < 14875, 60000, 40);
     let over = null;
     for (const s of (await paint(page)).spots.slice(0, 8)) {
       await page.mouse.move(s.x, s.y);
