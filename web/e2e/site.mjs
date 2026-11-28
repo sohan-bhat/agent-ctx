@@ -250,10 +250,14 @@ async function paint(page, dpr = 1) {
 
 const readout = async (page) => START + Number(await page.locator('[data-site=demo]').getAttribute('data-minute'));
 const phase = (page) => page.locator('[data-site=demo]').getAttribute('data-phase');
-const freeze = async (page, on) => {
-  await page.emulateMedia({ reducedMotion: on ? 'reduce' : 'no-preference' });
-  if (on) await waitFor(async () => (await readout(page)) === END && (await phase(page)) === 'still', 3000, 50);
-  await page.waitForTimeout(on ? 900 : 0);
+const rested = async (page, f) => {
+  let out = null;
+  for (let n = 0; n < 3; n++) {
+    await waitFor(async () => (await phase(page)) === 'rest', 45000, 40);
+    out = await f();
+    if ((await phase(page)) === 'rest' && (await readout(page)) === END) break;
+  }
+  return out;
 };
 const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const box = (page, sel) => page.locator(sel).first().boundingBox().catch(() => null);
@@ -766,19 +770,7 @@ async function walk(b, site, w, h, scheme) {
     });
     check(`${tag} the demo has no slider and no clock`, bar.sliders === 0 && bar.times === 0 && bar.high === 0, `${bar.sliders} sliders, ${bar.times} times, ${bar.high} px under the scene`);
 
-    await freeze(page, true);
     await page.mouse.move(2, 2);
-    scene = await centre(page);
-    await page.waitForTimeout(600);
-
-    const drawn = await paint(page);
-    check(`${tag} the scene draws real pixels`, drawn.share > 0.02 && drawn.blue > 400, `${drawn.inked} pixels off the ground, ${(drawn.share * 100).toFixed(1)} percent of the scene, ${drawn.blue} in the accent`);
-    check(`${tag} every colour of the scene is a gray of the page or the one accent`, drawn.blue > 400 && drawn.odd === 0, `${drawn.odd} pixels of another hue`);
-
-    const look = await page.evaluate(() => ({ ground: getComputedStyle(document.body).backgroundColor, tones: [getComputedStyle(document.body).color, getComputedStyle(document.querySelector('footer')).borderTopColor] }));
-    const seen = (site.tones[scheme] ??= look.tones);
-    check(`${tag} the page follows the system theme`, look.ground === GROUND[scheme] && seen.join() === look.tones.join() && (!site.tones[other] || look.tones.every((v, i) => v !== site.tones[other][i])), `ground ${look.ground}, text ${look.tones[0]}, footer rule ${look.tones[1]}`);
-
     const toggle = page.locator('nav [role=switch]');
     const was = await toggle.getAttribute('aria-checked').catch(() => null);
     await page.evaluate(() => scrollTo(0, 0));
@@ -804,14 +796,23 @@ async function walk(b, site, w, h, scheme) {
     const worn1 = (await wears()).map(worn);
     const swapped = worn0.map((v, i) => [v, worn1[i]]).filter(([v, x]) => v && x);
     check(`${tag} the marks follow the theme switch at once`, swapped.some(([v]) => v !== 'claude.svg') && swapped.every(([v, x]) => (v === 'claude.svg' ? x === v : v.endsWith(`-on-${scheme}.svg`) && x === v.replace(`-on-${scheme}.svg`, `-on-${other}.svg`))), swapped.map((v) => v.join(' then ')).join(', '));
-    await centre(page);
-    await page.waitForTimeout(900);
-    const forced = { ground: await ground(page), light: (await paint(page)).light, on: await toggle.getAttribute('aria-checked').catch(() => null) };
-    await page.evaluate(() => scrollTo(0, 0));
     await tap(toggle).catch(() => {});
     scene = await centre(page);
-    await page.waitForTimeout(900);
-    const home = { ground: await ground(page), light: (await paint(page)).light };
+    const flip = async () => {
+      await page.evaluate(() => scrollTo(0, 0));
+      await tap(toggle).catch(() => {});
+      scene = await centre(page);
+      await page.waitForTimeout(500);
+      return { ground: await ground(page), light: (await paint(page)).light, on: await toggle.getAttribute('aria-checked').catch(() => null) };
+    };
+    const { drawn, forced, home } = await rested(page, async () => ({ drawn: await paint(page), forced: await flip(), home: await flip() }));
+    check(`${tag} the scene draws real pixels`, drawn.share > 0.02 && drawn.blue > 400, `${drawn.inked} pixels off the ground, ${(drawn.share * 100).toFixed(1)} percent of the scene, ${drawn.blue} in the accent`);
+    check(`${tag} every colour of the scene is a gray of the page or the one accent`, drawn.blue > 400 && drawn.odd === 0, `${drawn.odd} pixels of another hue`);
+
+    const look = await page.evaluate(() => ({ ground: getComputedStyle(document.body).backgroundColor, tones: [getComputedStyle(document.body).color, getComputedStyle(document.querySelector('footer')).borderTopColor] }));
+    const seen = (site.tones[scheme] ??= look.tones);
+    check(`${tag} the page follows the system theme`, look.ground === GROUND[scheme] && seen.join() === look.tones.join() && (!site.tones[other] || look.tones.every((v, i) => v !== site.tones[other][i])), `ground ${look.ground}, text ${look.tones[0]}, footer rule ${look.tones[1]}`);
+
     const key = `${w}x${h}`;
     const mine = ((site.light[key] ??= {})[scheme] = { own: drawn.light, forced: forced.light });
     const twin = site.light[key][other];
@@ -829,6 +830,25 @@ async function walk(b, site, w, h, scheme) {
     else await page.mouse.click(4, 4);
     const closed = await waitFor(async () => !(await panel(page)), 3000);
     check(`${tag} the card can be closed`, !!id && closed);
+
+    const said = [];
+    await rested(page, async () => {
+      await page.keyboard.press('Escape');
+      await page.locator('[aria-roledescription=space]').focus();
+      await page.keyboard.press('ArrowRight');
+    });
+    for (let n = 0; n < 60; n++) {
+      const id = await waitFor(async () => ((await noted(page)) !== said.at(-1)?.id ? await noted(page) : null), 600, 20);
+      if (!id) break;
+      said.push({ id, text: ((await page.locator('[data-told]').textContent()) ?? '').trim() });
+      await page.keyboard.press('ArrowRight');
+    }
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => document.activeElement?.blur());
+    const tiny = await page.evaluate(() => [...document.querySelectorAll('[data-site=demo] [data-label]')].map((e) => e.innerText));
+    const wrong = faults([...tiny, ...said.map((v) => v.text), (await page.locator('[aria-roledescription=space]').getAttribute('aria-label')) ?? '']);
+    const loud = tiny.filter((v) => v !== v.toLowerCase() || v.trim().split(/\s+/).length > 3);
+    check(`${tag} the wording rules hold in every text of the scene and every tiny label is lower case`, tiny.length >= 9 && said.length >= 28 && new Set(said.map((v) => v.text)).size >= 24 && !wrong.length && !loud.length, `${tiny.length} labels, ${said.length} headlines${[...wrong, ...loud].length ? `, ${[...wrong, ...loud].slice(0, 3).join(' | ')}` : ''}`);
     await page.waitForTimeout(600);
 
     const cx = scene.x + scene.width / 2;
@@ -856,22 +876,6 @@ async function walk(b, site, w, h, scheme) {
 
     const o = await across(page, w);
     check(`${tag} nothing is wider than the screen`, o.ok, o.text);
-
-    const said = [];
-    await page.locator('[aria-roledescription=space]').focus();
-    for (let n = 0; n < 60; n++) {
-      await page.keyboard.press('ArrowRight');
-      const id = await waitFor(async () => ((await noted(page)) !== said.at(-1)?.id ? await noted(page) : null), 600, 20);
-      if (!id) break;
-      said.push({ id, text: ((await page.locator('[data-told]').textContent()) ?? '').trim() });
-    }
-    await page.keyboard.press('Escape');
-    await page.evaluate(() => document.activeElement?.blur());
-    const tiny = await page.evaluate(() => [...document.querySelectorAll('[data-site=demo] [data-label]')].map((e) => e.innerText));
-    const wrong = faults([...tiny, ...said.map((v) => v.text), (await page.locator('[aria-roledescription=space]').getAttribute('aria-label')) ?? '']);
-    const loud = tiny.filter((v) => v !== v.toLowerCase() || v.trim().split(/\s+/).length > 3);
-    check(`${tag} the wording rules hold in every text of the scene and every tiny label is lower case`, tiny.length >= 9 && said.length >= 28 && new Set(said.map((v) => v.text)).size >= 24 && !wrong.length && !loud.length, `${tiny.length} labels, ${said.length} headlines${[...wrong, ...loud].length ? `, ${[...wrong, ...loud].slice(0, 3).join(' | ')}` : ''}`);
-    await freeze(page, false);
 
     const s = await shape(page);
     check(`${tag} the page has exactly one h1 and exactly one h2 and the h2 says FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.length === 1 && s.h2[0] === 'FAQ', `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
