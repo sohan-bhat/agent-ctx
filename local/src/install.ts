@@ -13,7 +13,7 @@ type Obj = Record<string, unknown>;
 type Mine = (value: unknown) => boolean;
 type Verb = 'created' | 'added' | 'updated' | 'removed' | 'gone';
 interface Hooks { events: string[]; nested: boolean; version: boolean; entry: Obj; groups?: Record<string, Obj[]>; root?: boolean }
-interface Target { file: string; server?: Obj; fresh?: Obj; hooks?: Hooks; block?: Obj; under?: string; stamp?: string }
+interface Target { file: string; server?: Obj; hooks?: Hooks; block?: Obj; under?: string; stamp?: string }
 interface Part { path: string[]; array: boolean; from: number; to: number }
 interface Pair { name: string; full: string[]; value: string }
 
@@ -31,6 +31,7 @@ const VERSION = 'has no certain entry form for the OpenCode version on this comp
 const OLDER = `has ${NAME} in the entry form of OpenCode 1`;
 const GROWN = 'extensions';
 const NUMBERS = 'has numbers unsafe for a rewrite';
+const STRICT = 'is not strict JSON';
 const PLAIN: Record<Plain, { at: string[]; lead?: Obj; tail?: Obj }> = {
   copilot: { at: ['mcp-config.json'], lead: { type: 'local' }, tail: { tools: ['*'] } },
   devin: { at: ['mcp_config.json'] },
@@ -55,7 +56,7 @@ const quote = (text: string): string => JSON.stringify(text).replace(/\u007f/g, 
 
 function strict(text: string): Obj {
   const doc = loose(text);
-  if (doc === undefined) throw new Odd('is not strict JSON');
+  if (doc === undefined) throw new Odd(STRICT);
   if (!isObj(doc)) throw new Odd(LAYOUT);
   const wide = text.replace(/"(?:[^"\\]|\\.)*"/g, '').match(/(?<![\d.eE+-])-?\d{16,}(?![\d.eE])/g) ?? [];
   if (risky(doc) || wide.some((digits) => !Number.isSafeInteger(Number(digits)))) throw new Odd(NUMBERS);
@@ -221,7 +222,7 @@ function wire(doc: Obj, target: Target, on: boolean, mine: Mine, file: string): 
     const servers = doc[under] === undefined ? {} : doc[under];
     if (!isObj(servers) || (target.stamp && Object.hasOwn(doc, target.stamp) && doc[target.stamp] !== 1)) throw new Odd(LAYOUT);
     const now = Object.hasOwn(servers, NAME) ? servers[NAME] : undefined;
-    const want = !on ? undefined : isObj(now) && typeof now.command === 'string' ? { ...now, ...target.server } : target.fresh ?? target.server;
+    const want = !on ? undefined : isObj(now) && typeof now.command === 'string' ? { ...now, ...target.server } : target.server;
     if (!same(now, want)) {
       const rest = on ? { ...servers, [NAME]: want } : drop(servers, NAME);
       next = Object.keys(rest).length || had(under) ? { ...next, [under]: rest } : drop(next, under);
@@ -272,7 +273,7 @@ function wire(doc: Obj, target: Target, on: boolean, mine: Mine, file: string): 
 
 function json(target: Target, p: Paths, on: boolean, apps: string[]): Change[] {
   const hand = [
-    target.server ? `add "${NAME}": ${JSON.stringify(target.fresh ?? target.server)} under ${target.under ?? SERVERS}` : '',
+    target.server ? `add "${NAME}": ${JSON.stringify(target.server)} under ${target.under ?? SERVERS}` : '',
     target.block ? `add "${NAME}": ${JSON.stringify(target.block)} at the top level` : '',
     target.hooks ? `add ${JSON.stringify(target.hooks.entry)} under ${target.hooks.root ? '' : 'hooks for '}${list(target.hooks.events)}` : '',
   ].filter(Boolean).join(' and ');
@@ -429,7 +430,7 @@ function toml(target: string, p: Paths, on: boolean, command: string, args: stri
   return [{ file, what, before, after: `${text}${gap}${text.trim() === '' ? '' : `${cr}\n`}${fresh.join('\n')}\n` }];
 }
 
-function noted(target: string, path: string[], server: Obj, fresh: Obj, p: Paths, on: boolean, typed = ''): Change[] {
+function noted(target: string, path: string[], server: Obj, fresh: Obj, p: Paths, on: boolean, typed = '', exact = false): Change[] {
   const hand = typed || `add "${NAME}": ${JSON.stringify(fresh)} under ${path.join('.')}`;
   const things = `the server ${NAME}`;
   const whole = [...path, NAME];
@@ -438,6 +439,7 @@ function noted(target: string, path: string[], server: Obj, fresh: Obj, p: Paths
   const before = read(file);
   if (before === null) return on ? [{ file, what: say(file, things, 'created', p.app), before, after: print(whole.reduceRight<Obj>((inner, key) => ({ [key]: inner }), fresh), null) }] : [];
   try {
+    if (exact && !isObj(loose(before))) throw new Odd(loose(before) === undefined ? STRICT : LAYOUT);
     const now = peek(before, whole);
     if (!on) {
       if (now === undefined) return [];
@@ -543,7 +545,7 @@ function later(agent: Later, p: Paths, on: boolean): Change[] {
   }
   const { at, lead, tail } = PLAIN[agent];
   const file = join(folder, ...at);
-  const edits = json({ file, server, fresh: { ...lead, ...server, ...tail } }, p, on, [p.app]);
+  const edits = noted(file, [SERVERS], server, { ...lead, ...server, ...tail }, p, on, '', true);
   for (let dir = dirname(file); !on && dir !== folder; dir = dirname(dir)) {
     const empty = tidy(dir, edits);
     if (!empty.length) break;
