@@ -3,7 +3,7 @@ import { Canvas } from '@react-three/fiber';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import type { Item, Read, RuleBody } from '@/lib/api';
 import { headline, useReduced } from '@/lib/utils';
-import { at, plan, usePalette } from './layout';
+import { plan, usePalette, type Frame, type Tale } from './layout';
 import { World, type Probe, type WorldApi } from './World';
 
 export interface SceneProps {
@@ -22,11 +22,27 @@ export interface SceneProps {
   onPlate: (key: string) => void;
   onHold: (holding: boolean) => void;
   onReady: () => void;
+  play?: Play | null;
+}
+
+export interface Play {
+  tale: Tale;
+  start: number;
+  end: number;
+  back: number;
+  awake: boolean;
+  still: boolean;
+  onPlace: (at: number, time: number) => void;
 }
 
 type Busy = 'press' | 'turn' | 'hover';
 
-export default function Scene({ projects, agents, items, reads, time, span, focusKey, selected, panel, inline, label, onSelect, onPlate, onHold, onReady }: SceneProps) {
+const PIXELS = 2.4e6;
+const ratio = (w: number, h: number) => Math.round(Math.max(1, Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PIXELS / Math.max(1, w * h)))) * 100) / 100;
+
+const COUNTS = ['sheets', 'blue', 'slabs', 'frames', 'held', 'pins', 'rides', 'flying', 'sweep', 'lit'] as const;
+
+export default function Scene({ projects, agents, items, reads, time, span, focusKey, selected, panel, inline, label, onSelect, onPlate, onHold, onReady, play = null }: SceneProps) {
   const palette = usePalette();
   const reduced = useReduced();
   const overlay = useRef<HTMLDivElement>(null);
@@ -35,12 +51,16 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   const api = useRef<WorldApi>(null);
   const probe = useRef<Probe | null>(null);
   const [aspect, setAspect] = useState(() => Math.round((innerWidth / Math.max(1, innerHeight * 0.7)) * 20) / 20);
+  const [dpr, setDpr] = useState(() => ratio(innerWidth, innerHeight * 0.7));
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
     const obs = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) setAspect(Math.round((r.width / r.height) * 20) / 20);
+      if (r.width > 0 && r.height > 0) {
+        setAspect(Math.round((r.width / r.height) * 20) / 20);
+        setDpr(ratio(r.width, r.height));
+      }
     });
     obs.observe(el);
     return () => obs.disconnect();
@@ -48,12 +68,10 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   const base = useMemo(() => {
     const one = focusKey && projects.some((p) => p.key === focusKey) ? focusKey : null;
     const mine = one ? items.filter((i) => i.project === one || (i.kind === 'rule' && !i.project)) : items;
-    return plan({ projects: one ? projects.filter((p) => p.key === one) : projects, agents, items: mine, reads: one ? reads.filter((r) => mine.some((i) => i.id === r.item)) : reads, aspect, span });
-  }, [projects, agents, items, reads, aspect, span, focusKey]);
-  const view = useMemo(() => at(base, time, span), [base, time, span]);
+    return plan({ projects: one ? projects.filter((p) => p.key === one) : projects, agents, items: mine, reads: one ? reads.filter((r) => mine.some((i) => i.id === r.item)) : reads, aspect, span, tale: play?.tale ?? null });
+  }, [projects, agents, items, reads, aspect, span, focusKey, play?.tale]);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const order = useMemo(() => new Map([...items].sort((a, b) => a.created - b.created).map((i, n) => [i.id, n])), [items]);
-  const seen = useMemo(() => new Set(view.boxes.map((b) => b.id)), [view]);
   const [hover, setHover] = useState<string | null>(null);
   const [live, setLive] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -64,10 +82,25 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   const down = useRef<[number, number] | null>(null);
   const spot = useRef<[number, number] | null>(null);
   const told = byId.get(hover ?? live ?? '');
+  const held = useRef(false);
+  const now = useRef({ hover, selected, onSelect });
+  now.current = { hover, selected, onSelect };
+  held.current = busy.current.press || busy.current.turn || busy.current.hover || selected !== null;
+  const loop = useMemo(() => (play ? { start: play.start, end: play.end, back: play.back, awake: play.awake, still: play.still, held, onPlace: play.onPlace } : null), [play?.start, play?.end, play?.back, play?.awake, play?.still, play?.onPlace]);
 
   const tell = (part: Busy, on: boolean) => {
     busy.current[part] = on;
+    held.current = busy.current.press || busy.current.turn || busy.current.hover || now.current.selected !== null;
     onHold(busy.current.press || busy.current.turn || busy.current.hover);
+  };
+
+  const onFrame = (f: Frame) => {
+    const el = wrap.current;
+    if (!el) return;
+    for (const k of COUNTS) if (el.dataset[k] !== String(f[k])) el.dataset[k] = String(f[k]);
+    const has = (id: string) => f.boxes.some((b) => b.id === id);
+    if (now.current.hover && !has(now.current.hover)) setHover(null);
+    if (now.current.selected && !has(now.current.selected)) now.current.onSelect(null);
   };
 
   useEffect(() => {
@@ -91,7 +124,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   useLayoutEffect(placeCard, [told?.id]);
 
   const openAt = (id: string) => {
-    if (!api.current || !seen.has(id)) return;
+    if (!api.current || !api.current.project(id)) return;
     setAnchor(null);
     const token = ++glide.current;
     onSelect(id);
@@ -102,16 +135,8 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   };
 
   useEffect(() => {
-    if (!selected) {
-      setAnchor(null);
-      return;
-    }
-    if (!seen.has(selected)) onSelect(null);
-  }, [selected, seen, onSelect]);
-
-  useEffect(() => {
-    if (hover && !seen.has(hover)) setHover(null);
-  }, [hover, seen]);
+    if (!selected) setAnchor(null);
+  }, [selected]);
 
   const close = () => {
     glide.current++;
@@ -216,12 +241,9 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
       aria-label={label}
       data-streams={base.streams}
       data-lanes={base.lanes}
-      data-sheets={view.sheets}
-      data-blue={view.blue}
-      data-slabs={view.slabs}
-      data-frames={view.frames}
-      data-held={view.held}
-      data-pins={view.pins}
+      data-through={base.through}
+      data-stacks={base.stacks.length}
+      data-bare={play ? '' : undefined}
       data-ready={ready ? '1' : '0'}
       onKeyDown={onKey}
       onPointerDown={(e) => {
@@ -241,11 +263,12 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
       }}
       onWheel={() => tell('press', true)}
     >
-      <Canvas orthographic frameloop="demand" flat dpr={[1, 2]} gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }} camera={{ position: [20, 20, 20], zoom: 40, near: 0.1, far: 300 }} aria-hidden>
+      <Canvas orthographic frameloop="demand" flat dpr={dpr} gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }} camera={{ position: [20, 20, 20], zoom: 40, near: 0.1, far: 300 }} aria-hidden>
         <World
           plan={base}
           time={time}
-          span={span}
+          loop={loop}
+          room={play ? (aspect < 1 ? 64 : 48) : 0}
           palette={palette}
           portal={overlay}
           pointing={{ hover, selected }}
@@ -270,6 +293,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
             setReady(true);
             onReady();
           }}
+          onFrame={onFrame}
         />
       </Canvas>
       <div ref={overlay} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden />

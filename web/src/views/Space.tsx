@@ -5,6 +5,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { Item, Project, Read } from '@/lib/api';
 import { clock, headline, stamp, useNarrow } from '@/lib/utils';
 import { ItemList, Panel, type Actions } from './Panel';
+import type { Play } from './scene/Scene';
 
 const loadScene = () => import('./scene/Scene');
 const Scene = lazy(loadScene);
@@ -55,9 +56,10 @@ export interface SpaceProps {
   segments?: boolean;
   wait?: boolean;
   onReady?: () => void;
+  play?: Play | null;
 }
 
-export function Space({ projects, agents, items, reads, queue, start, end, time, clockOnly = false, actions, notice, aside, label, onTime, onHold, onPanel, prefer = null, segments = true, wait = false, onReady }: SpaceProps) {
+export function Space({ projects, agents, items, reads, queue, start, end, time, clockOnly = false, actions, notice, aside, label, onTime, onHold, onPanel, prefer = null, segments = true, wait = false, onReady, play = null }: SpaceProps) {
   const narrow = useNarrow();
   const webgl = useMemo(hasWebGL, []);
   const [focus, setFocus] = useState<string | null>(null);
@@ -146,6 +148,7 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
                     }}
                     onHold={(h) => onHold?.(h)}
                     onReady={() => onReady?.()}
+                    play={play}
                   />
                 )}
               </Suspense>

@@ -2,8 +2,8 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref, type
 import { useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, CameraControlsImpl, Html } from '@react-three/drei';
 import { Vector3, type OrthographicCamera } from 'three';
-import { Drawing, type Pointing, type Shown } from './Drawing';
-import { at, cornersOf, fit, frameTo, homePad, pick, type Box, type Hit, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
+import { Drawing, type Loop, type Pointing, type Shown } from './Drawing';
+import { at, cornersOf, fit, frameTo, homePad, pick, type Box, type Frame, type Hit, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
 
 export interface WorldApi {
   home: (smooth: boolean) => void;
@@ -25,7 +25,8 @@ export interface Probe {
 export interface WorldProps {
   plan: Plan;
   time: number;
-  span: number;
+  loop: Loop | null;
+  room: number;
   palette: Palette;
   portal: RefObject<HTMLDivElement | null>;
   pointing: Pointing;
@@ -37,6 +38,7 @@ export interface WorldProps {
   onHold: (holding: boolean) => void;
   onReady: () => void;
   onLive: (id: string | null, x: number, y: number) => void;
+  onFrame: (frame: Frame) => void;
 }
 
 const ORDER = ['sheet', 'ride', 'sent', 'lift', 'bar', 'plate'];
@@ -44,14 +46,17 @@ const SHIFT = { start: 'translate(0, -50%)', end: 'translate(-100%, -50%)', over
 const topOf = (b: Box): V3 => [b.at[0], b.at[1] + b.size[1], b.at[2]];
 const rank = (b: Box) => ORDER.indexOf(b.role) * 2 + (b.role === 'bar' && !b.key.endsWith('c') ? 1 : 0);
 
-export function World({ plan, time, span, palette, portal, pointing, reduced, api, probe, focusKey, onMove, onHold, onReady, onLive }: WorldProps) {
+export function World({ plan, time, loop, room, palette, portal, pointing, reduced, api, probe, focusKey, onMove, onHold, onReady, onLive, onFrame }: WorldProps) {
   const controls = useRef<CameraControlsImpl | null>(null);
   const camera = useThree((s) => s.camera) as OrthographicCamera;
   const size = useThree((s) => s.size);
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
   const shown = useRef<Shown>(null!);
-  if (!shown.current) shown.current = { frame: at(plan, time, span), time };
+  if (!shown.current) {
+    const first = loop ? (loop.still ? loop.end : loop.start) : time;
+    shown.current = { frame: at(plan, first), time: first };
+  }
   const saved = useRef<string | null>(null);
   const homeZoom = useRef(1);
   const free = useRef(false);
@@ -71,7 +76,7 @@ export function World({ plan, time, span, palette, portal, pointing, reduced, ap
   const placeHome = (smooth: boolean) => {
     const c = controls.current;
     if (!c) return;
-    const pad = homePad(size.width);
+    const pad = homePad(size.width, room);
     const all = fit(camera, plan.corners, plan.home.theta, plan.home.phi, pad).zoom;
     homeZoom.current = all;
     c.minZoom = all * 0.5;
@@ -86,7 +91,7 @@ export function World({ plan, time, span, palette, portal, pointing, reduced, ap
     if (free.current && !first.current) return;
     placeHome(!first.current);
     first.current = false;
-  }, [camera, size.width, size.height, viewKey, focusKey]);
+  }, [camera, size.width, size.height, viewKey, focusKey, room]);
   useEffect(() => {
     gl.domElement.style.touchAction = 'none';
   }, [gl]);
@@ -196,12 +201,15 @@ export function World({ plan, time, span, palette, portal, pointing, reduced, ap
       <Drawing
         plan={plan}
         time={time}
-        span={span}
         palette={palette}
         pointing={pointing}
         reduced={reduced}
         shown={shown}
-        onLive={(live) => {
+        loop={loop}
+        onFrame={(f) => {
+          onFrame(f);
+          if (loop) return;
+          const live = f.live;
           if (!live || reduced || !playing.current.forward || performance.now() - playing.current.at > 600) return onLive(null, 0, 0);
           const [x, y] = screen(live.at);
           onLive(live.id, x, y);

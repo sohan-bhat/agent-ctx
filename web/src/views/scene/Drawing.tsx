@@ -1,10 +1,10 @@
-import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BoxGeometry, Color, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3, type InstancedMesh, type OrthographicCamera } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { at, cornersOf, type Box, type Frame, type Palette, type Plan, type V3 } from './layout';
+import { at, cornersOf, moves, type Box, type Frame, type Palette, type Plan, type V3 } from './layout';
 
 export interface Pointing {
   hover: string | null;
@@ -16,9 +16,19 @@ export interface Shown {
   time: number;
 }
 
+export interface Loop {
+  start: number;
+  end: number;
+  back: number;
+  awake: boolean;
+  still: boolean;
+  held: RefObject<boolean>;
+  onPlace: (at: number, time: number) => void;
+}
+
 const WIDTH = 1;
 const EDGES = [0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7];
-const RANK = { soft: 0, mid: 1, line: 2, ink: 3, blue: 4 };
+const RANK = { soft: 0, mid: 1, line: 2, ink: 3, full: 4, blue: 5, lime: 6 };
 const KINDS = ['gray', 'blue'] as const;
 const UP = new Vector3(0, 1, 0);
 const FLAT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
@@ -114,16 +124,22 @@ function put(mesh: InstancedMesh, i: number, b: Box) {
   mesh.setMatrixAt(i, M.compose(P, Q, S));
 }
 
-export function Drawing({ plan, time, span, palette, pointing, reduced, shown, onLive }: { plan: Plan; time: number; span: number; palette: Palette; pointing: Pointing; reduced: boolean; shown: RefObject<Shown>; onLive: (live: Frame['live']) => void }) {
+export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, onFrame }: { plan: Plan; time: number; palette: Palette; pointing: Pointing; reduced: boolean; shown: RefObject<Shown>; loop: Loop | null; onFrame: (frame: Frame) => void }) {
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera) as OrthographicCamera;
   const bodies = useRef<Record<(typeof KINDS)[number], InstancedMesh | null>>({ gray: null, blue: null });
   const dots = useRef<InstancedMesh>(null);
-  const clock = useRef(time);
+  const first = loop ? (loop.still ? loop.end : loop.start) : time;
+  const clock = useRef(first);
+  const aim = useRef(first);
+  const place = useRef(0);
+  const rewind = useRef(false);
   const dirty = useRef(true);
+  if (!loop) aim.current = time;
+  else if (loop.still) aim.current = loop.end;
   const tones = useMemo(() => {
     const t = (k: number) => tint(palette.background, palette.foreground, k);
-    return { soft: t(0.24), mid: t(0.36), line: t(0.52), ink: t(0.84), full: t(1), blue: new Color(palette.blue) };
+    return { soft: t(0.24), mid: t(0.36), line: t(0.52), ink: t(0.84), full: t(1), blue: new Color(palette.blue), lime: new Color(palette.lime) };
   }, [palette]);
   const faces = useMemo(() => {
     const face = (c: Color) => new MeshBasicMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
@@ -151,10 +167,38 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
   useLayoutEffect(() => {
     dirty.current = true;
     invalidate();
-  }, [plan, tones, faces, pointing.hover, pointing.selected, span, time, invalidate]);
+  }, [plan, tones, faces, pointing.hover, pointing.selected, time, loop?.still, invalidate]);
+  useEffect(() => {
+    if (!loop || !loop.awake || loop.still) return;
+    const play = loop.end - loop.start;
+    const whole = play + loop.back;
+    let id = 0;
+    let last = performance.now();
+    const step = (now: number) => {
+      const dt = Math.min(100, now - last);
+      last = now;
+      if (!loop.held.current && dt > 0) {
+        const from = place.current;
+        const to = (from + dt) % whole;
+        const k = (to - play) / loop.back;
+        const next = to < play ? loop.start + to : loop.end - play * (k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2);
+        place.current = to;
+        rewind.current = to >= play;
+        if (to >= play || to < from || moves(plan, aim.current, next)) {
+          dirty.current = true;
+          invalidate();
+        }
+        aim.current = next;
+        loop.onPlace(to, next - loop.start);
+      }
+      id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [loop, plan, invalidate]);
 
   const draw = () => {
-    const f = at(plan, clock.current, span);
+    const f = at(plan, clock.current, rewind.current);
     shown.current = { frame: f, time: clock.current };
     const { gray, blue } = bodies.current;
     const d = dots.current;
@@ -169,7 +213,7 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
       const kind = box.role === 'lift' || box.role === 'sent' ? 'blue' : 'gray';
       put(meshes[kind], used[kind]++, box);
       const c = cornersOf(box);
-      const hue = lit(box) && box.tone !== 'blue' ? tones.full : tones[box.tone];
+      const hue = lit(box) && box.tone !== 'blue' && box.tone !== 'lime' ? tones.full : tones[box.tone];
       for (let e = 0; e < EDGES.length; e += 2) {
         if (box.dashed) wires.dash.path([c[EDGES[e]], c[EDGES[e + 1]]], hue);
         else wires.solid.add(c[EDGES[e]], c[EDGES[e + 1]], hue);
@@ -181,7 +225,7 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
       P.set(dot.at[0], dot.at[1], dot.at[2]);
       S.set(dot.side, dot.side, 1);
       d.setMatrixAt(i, M.compose(P, FLAT, S));
-      d.setColorAt(i, dot.blue ? tones.blue : tones.line);
+      d.setColorAt(i, tones[dot.tone]);
     });
     for (const kind of KINDS) meshes[kind].count = used[kind];
     d.count = f.dots.length;
@@ -191,13 +235,13 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
     }
     if (d.instanceColor) d.instanceColor.needsUpdate = true;
     for (const w of moving) w.end();
-    onLive(f.live);
+    onFrame(f);
   };
 
   useFrame((state, dt) => {
-    const gap = time - clock.current;
+    const gap = aim.current - clock.current;
     if (gap !== 0) {
-      clock.current = reduced || Math.abs(gap) < span * 2e-5 ? time : clock.current + gap * (1 - Math.exp(-Math.min(dt, 0.1) / 0.09));
+      clock.current = loop || reduced || Math.abs(gap) < plan.span * 2e-5 ? aim.current : clock.current + gap * (1 - Math.exp(-Math.min(dt, 0.1) / 0.09));
       dirty.current = true;
     }
     wires.lead.object.material.dashScale = camera.zoom;
@@ -206,7 +250,7 @@ export function Drawing({ plan, time, span, palette, pointing, reduced, shown, o
       dirty.current = false;
       draw();
     }
-    if (clock.current !== time) state.invalidate();
+    if (clock.current !== aim.current) state.invalidate();
   }, -1);
 
   return (
