@@ -53,7 +53,7 @@ function node(): string {
 
 function paths(): Paths {
   const platform = process.platform === 'darwin' || process.platform === 'win32' ? process.platform : 'linux';
-  return { home: homedir(), app: join(folder(), 'app', FILES[0]), node: PROGRAM ? '' : node(), platform };
+  return { home: homedir(), app: join(folder(), 'app', FILES[0]), node: PROGRAM ? '' : node(), platform, state: folder() };
 }
 
 function enter(line: string): Promise<boolean> {
