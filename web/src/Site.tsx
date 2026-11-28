@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -18,13 +19,19 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { REPO } from "@/agents";
 import {
-  DEMO_AGENTS,
-  DEMO_END,
-  DEMO_ITEMS,
-  DEMO_PROJECTS,
-  DEMO_READS,
-  DEMO_START,
-} from "@/demo";
+  LINES,
+  momentAt,
+  STORY_AGENTS,
+  STORY_BACK,
+  STORY_END,
+  STORY_ITEMS,
+  STORY_LABEL,
+  STORY_PROJECTS,
+  STORY_READS,
+  STORY_START,
+  STORY_TALE,
+  type Moment,
+} from "@/story";
 import { useReduced } from "@/lib/utils";
 import { Space } from "@/views/Space";
 import castoro from "./faces/castoro.woff2";
@@ -49,8 +56,6 @@ const RELEASED = import.meta.env.VITE_RELEASED === "1";
 const HOME = `https://github.com/${REPO}`;
 const INSTALL =
   "Follow https://sohanbhat.me/agent-ctx/setup.md";
-const RATE = (DEMO_END - DEMO_START) / 30_000;
-const AGENTS = DEMO_AGENTS.map((a) => a.label);
 const NONE = new Set<string>();
 const LOGO = [
   "M0 0L53.75 0L53.75 32.25L32.25 32.25L32.25 139.75L53.75 139.75L53.75 172L0 172Z",
@@ -743,12 +748,11 @@ function Demo() {
   const reduced = useReduced();
   const hidden = useSyncExternalStore(watchHidden, isHidden);
   const frame = useRef<HTMLDivElement>(null);
+  const last = useRef<Moment>("save");
   const [near, setNear] = useState(false);
-  const [time, setTime] = useState(DEMO_START);
-  const [phase, setPhase] = useState("play");
+  const [moment, setMoment] = useState<Moment>("save");
   const [here, setHere] = useState(false);
   const wait = !useSyncExternalStore(watchDrawn, isRested);
-  const loop = useRef({ held: false, open: false, at: 0 });
   const awake = near && !hidden && !reduced && here;
   useEffect(() => {
     const el = frame.current;
@@ -767,74 +771,60 @@ function Demo() {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  useEffect(() => {
-    if (!awake) return;
-    const day = DEMO_END - DEMO_START;
-    const play = day / RATE;
-    const rest = play + 5000;
-    const whole = rest + 2000;
-    let id = 0;
-    let last = performance.now();
-    let due = 0;
-    const step = (now: number) => {
-      due +=
-        loop.current.held || loop.current.open ? 0 : Math.min(100, now - last);
-      last = now;
-      if (due >= 33) {
-        const at = (loop.current.at + due) % whole;
-        const back = (at - rest) / (whole - rest);
-        const glide = back < 0.5 ? 2 * back * back : 1 - 2 * (1 - back) ** 2;
-        due = 0;
-        loop.current.at = at;
-        setPhase(at < play ? "play" : at < rest ? "rest" : "back");
-        setTime(
-          at < play
-            ? DEMO_START + at * RATE
-            : DEMO_END - (at < rest ? 0 : day * glide),
-        );
-      }
-      id = requestAnimationFrame(step);
-    };
-    id = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(id);
-  }, [awake]);
-  const onHold = useCallback((held: boolean) => {
-    loop.current.held = held;
+  const onPlace = useCallback((at: number, time: number) => {
+    const el = frame.current;
+    if (!el) return;
+    el.dataset.time = String(Math.round(time));
+    const name = momentAt(at);
+    if (name === last.current) return;
+    last.current = name;
+    setMoment(name);
   }, []);
-  const onPanel = useCallback((open: boolean) => {
-    loop.current.open = open;
-  }, []);
+  const play = useMemo(
+    () => ({
+      tale: STORY_TALE,
+      start: STORY_START,
+      end: STORY_END,
+      back: STORY_BACK,
+      awake,
+      still: reduced,
+      onPlace,
+    }),
+    [awake, reduced, onPlace],
+  );
   const onReady = useCallback(() => setHere(true), []);
   const scroll = (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
   };
-  const shown = reduced ? DEMO_END : time;
+  const shown: Moment = reduced ? "still" : moment;
   return (
     <div
       ref={frame}
       className="site-demo"
       data-site="demo"
       data-wait={wait || undefined}
-      data-phase={reduced ? "still" : phase}
-      data-minute={Math.round((shown - DEMO_START) / 60_000)}
+      data-moment={shown}
+      data-time={reduced ? STORY_END - STORY_START : undefined}
       onWheelCapture={scroll}
     >
       <Space
         wait={wait}
-        projects={DEMO_PROJECTS}
-        agents={AGENTS}
-        items={DEMO_ITEMS}
-        reads={DEMO_READS}
+        projects={STORY_PROJECTS}
+        agents={STORY_AGENTS}
+        items={STORY_ITEMS}
+        reads={STORY_READS}
         queue={NONE}
-        start={DEMO_START}
-        end={DEMO_END}
-        time={shown}
+        start={STORY_START}
+        end={STORY_END}
+        time={STORY_END}
         segments={false}
-        label="Demo of the shared space, one day of work by three agents"
-        onHold={onHold}
-        onPanel={onPanel}
+        label={STORY_LABEL}
         onReady={onReady}
+        play={play}
       />
+      <p key={shown} className="site-moment" data-site="moment" aria-hidden>
+        {LINES[shown]}
+      </p>
     </div>
   );
 }

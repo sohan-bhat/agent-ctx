@@ -60,6 +60,7 @@
   --ring: #1b7a3c;
   --live: #1b7a3c;
   --agent-1: #477fc5;
+  --rule: #738a00;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -86,6 +87,7 @@
     --ring: #7ccf93;
     --live: #7ccf93;
     --agent-1: #5b86d2;
+    --rule: #d4f434;
   }
 }
 
@@ -159,11 +161,15 @@
 }
 
 @layer components {
+  [data-bare][data-frames='0'] [data-label='rule'] {
+    opacity: 0;
+  }
   .ctx-label {
     color: var(--muted-foreground);
     font-size: 0.625rem;
     letter-spacing: 0.01em;
     text-transform: lowercase;
+    transition: opacity 0.4s ease-out;
     text-shadow:
       0 0 1px var(--background),
       0 0 2px var(--background),
