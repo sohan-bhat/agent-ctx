@@ -1306,7 +1306,7 @@ async function chance(b, site, seed, changes, scheme = 'dark') {
   await page.waitForSelector('[data-site=typed]', { state: 'attached' });
   await watch(page);
   await ready(page);
-  await waitFor(() => page.evaluate(([n, all]) => window.__typed.shown.every((v) => v.length > n && new Set(v).size >= 3) && window.__typed.gone.size === all && Object.keys(window.__typed.units).length === all, [changes, NAMES.length]), 300000, 500);
+  await waitFor(() => page.evaluate(([n, all]) => window.__typed.shown.every((v) => v.length > n && new Set(v).size >= 3) && window.__typed.gone.size === all && Object.keys(window.__typed.units).length === all && window.__typed.lives.flat().filter((v) => v.name).length > 2 * n + 2, [changes, NAMES.length]), 300000, 500);
   return { ctx, page, typed: await typedOf(page) };
 }
 
