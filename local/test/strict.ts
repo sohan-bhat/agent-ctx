@@ -390,6 +390,7 @@ class Yaml {
       let end = i;
       while (end < row.length && !',]}'.includes(row[end]) && !(row[end] === ':' && (end + 1 === row.length || ' ,]}'.includes(row[end + 1]))) && !(row[end] === '#' && row[end - 1] === ' ')) end += 1;
       const value = row.slice(i, end).trim();
+      if (/^([&*!|>%@`?:]|-(\s|$))/.test(value)) this.bad('indicator in a flow word');
       i = end;
       return value === '' || value === '~' || value === 'null' ? null : value;
     };

@@ -38,7 +38,7 @@ const LEFT = new Set([
   'devin-hooks-not-object', 'devin-event-not-list', 'droid-settings-has-stop', 'droid-settings-with-comments',
   'u11-next-on-close-line', 'u26-yaml-ours-http', 'u33-toml-ours-multiline-args', 'u34-toml-root-inline-ours', 'u35-toml-two-ours', 'u44-zed-other-command', 'u45-yaml-other-command', 'u46-toml-other-command',
   'n1f-tab-before-the-indent', 'n1g-leading-row-deeper', 'n3a-percent-value', 'n3b-at-value', 'n3c-backtick-value', 'n3d-bad-escape', 'n3e-unknown-alias',
-  'n3f-comment-inside-plain-text', 'n3g-comment-after-first-row', 'y31-bom-one-key', 'n3i-duplicate-key', 'n3j-duplicate-table', 'n3k-leading-zero',
+  'n3f-comment-inside-plain-text', 'n3g-comment-after-first-row', 'n3u-indicator-in-a-flow-list', 'n3v-question-mark-in-a-flow-list', 'y31-bom-one-key', 'n3i-duplicate-key', 'n3j-duplicate-table', 'n3k-leading-zero',
   'n3l-time-without-seconds', 'n3m-inline-table-trailing-comma', 'n3n-escape-e', 'n3o-control-byte', 'n3p-control-byte-in-comment', 'n3q-inline-table-over-two-rows',
   'n3r-day-outside-the-month', 'n3s-dotted-key-then-table', 'n3t-root-list-then-table', 'h2d-root-list-with-a-string',
   'od08-existing-url', 'od09-comments', 'oc06-existing-other-command', 'oc07-root-array', 'oc08-trailing-comma', 'oh06-hooks-null', 'oh07-event-not-list',

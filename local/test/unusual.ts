@@ -333,6 +333,8 @@ GOOSE_TELEMETRY_ENABLED: false
     g('n3e-unknown-alias', `b: *nope\n${KIDS}`),
     g('n3f-comment-inside-plain-text', `t: one\n  two # c\n  three\n${KIDS}`),
     g('n3g-comment-after-first-row', `t: one # c\n  two\n${KIDS}`),
+    g('n3u-indicator-in-a-flow-list', `p: [|, x]\n${KIDS}`),
+    g('n3v-question-mark-in-a-flow-list', `p: [?x]\n${KIDS}`),
     g('n3h-yaml-escapes', `q: "a\\x41\\e\\0\\ \\_"\n${KIDS}`),
     g('h1a-value-on-the-next-row', `description:\n  some text\n${KIDS}`),
     g('h1b-value-on-the-next-row-of-a-kid', 'extensions:\n  a:\n    description:\n      some long text\n    type: builtin\n'),
