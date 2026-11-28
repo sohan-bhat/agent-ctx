@@ -822,6 +822,29 @@ describe('plain entries', () => {
     }
   });
 
+  test('a plain agent keeps the spacing and the numbers of a hand written file and leaves a file with comments alone', (t) => {
+    const tail = '\n},\n  "identityProvider": {"issuer": "https://idp.example.com", "ratio": 1.0, "serial": 12345678901234567890}}\n';
+    const hand = `{"mcpServers": {\n   "files": {"command": "npx", "args": ["-y", "files-server"]}${tail}`;
+    for (const spec of SPECS) {
+      const p = make(t);
+      const file = join(p.home, spec.file);
+      put(file, hand);
+      connect(spec.agent, p);
+      assert.equal(text(file).startsWith('{"mcpServers": {\n   "files": {"command": "npx", "args": ["-y", "files-server"]},\n   "agent-ctx": {\n'), true, text(file));
+      assert.equal(text(file).endsWith(`   }${tail}`), true, text(file));
+      assert.deepEqual((JSON.parse(text(file)) as { mcpServers: Files }).mcpServers['agent-ctx'], entryOf(spec, p));
+      assert.deepEqual(plan(spec.agent, p), [], spec.agent);
+      disconnect(spec.agent, p);
+      assert.equal(text(file), hand, spec.agent);
+      for (const [body, why] of [[`// my servers\n${hand}`, 'is not strict JSON'], ['[]\n', 'has an unexpected layout'], ['{ "mcpServers": [] }\n', 'has an unexpected layout']]) {
+        put(file, body);
+        const [change] = plan(spec.agent, p);
+        assert.equal(change.what.startsWith(`${file} ${why} and was left alone. To connect by hand, add "agent-ctx": `), true, change.what);
+        assert.equal(change.after, body);
+      }
+    }
+  });
+
   test('Devin has the settings folder of each platform', (t) => {
     const p = make(t);
     const files = (platform: Paths['platform']): string[] => plan('devin', { ...p, platform }).map((change) => change.file);

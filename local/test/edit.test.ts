@@ -140,6 +140,7 @@ describe('JSON with comments', () => {
     assert.equal(squeezed('{\n  "a": 1, // one\n  "b": [ 1, 2 ]\n}\n'), squeezed('{"a":1,// one\n"b":[1,2]}'));
     assert.notEqual(squeezed('{ "a": "x y" }'), squeezed('{ "a": "xy" }'));
     assert.notEqual(squeezed('{ // a\n "b": 1 }'), squeezed('{ // a "b": 1 }'));
+    assert.notEqual(squeezed('{ // a\n}'), squeezed('{ // a}'));
     assert.notEqual(squeezed('{ /* a b */ }'), squeezed('{ /* ab */ }'));
   });
 });
