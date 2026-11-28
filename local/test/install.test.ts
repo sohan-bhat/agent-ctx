@@ -894,7 +894,388 @@ describe('plain entries', () => {
   });
 });
 
-const LATER: Kit[] = [...PLAIN];
+const ZED = '.config/zed/settings.json';
+const ZED_TEXT = [
+  '// Zed settings',
+  '//',
+  '// For information on how to configure Zed, see the Zed',
+  '// documentation: https://zed.dev/docs/configuring-zed',
+  '{',
+  '  "ui_font_size": 16, // points',
+  '  "theme": {',
+  '    "mode": "system", /* light or dark */',
+  '    "light": "One { Light // day",',
+  '  },',
+  '  "context_servers": {',
+  '    "local-mcp-server": {',
+  '      "command": "some-command",',
+  '      "args": ["arg-1", "arg-2"],',
+  '      "env": {}',
+  '    }',
+  '  },',
+  '}',
+  '',
+].join('\n');
+const zedEntry = (p: Paths): Files => ({ ...launched('zed', p), env: {} });
+const zedKit: Kit = {
+  agent: 'zed',
+  seed: { [ZED]: ZED_TEXT },
+  broken: { [ZED]: '// Zed settings\n{\n  "theme": "One Dark"\n' },
+  ours: (p) => ({ [ZED]: { context_servers: { 'agent-ctx': zedEntry(p) } } }),
+  both: (p) => ({ [ZED]: ZED_TEXT.replace('      "env": {}\n    }\n', `      "env": {}\n    },\n    "agent-ctx": ${drawn(zedEntry(p), '    ')}\n`) }),
+};
+
+const AMP = '.config/amp/settings.json';
+const AMP_TEXT = [
+  '{',
+  '  // every setting has the amp. prefix',
+  '  "amp.notifications.enabled": true,',
+  '  "amp.mcpServers": {',
+  '    "playwright": {',
+  '      "command": "npx",',
+  '      "args": ["-y", "@playwright/mcp@latest", "--headless"]',
+  '    }',
+  '  }',
+  '}',
+  '',
+].join('\n');
+const ampKit: Kit = {
+  agent: 'amp',
+  seed: { [AMP]: AMP_TEXT },
+  broken: { [AMP]: '{\n  "amp.mcpServers": [\n}\n' },
+  ours: (p) => ({ [AMP]: { 'amp.mcpServers': { 'agent-ctx': launched('amp', p) } } }),
+  both: (p) => ({ [AMP]: AMP_TEXT.replace('"--headless"]\n    }\n', `"--headless"]\n    },\n    "agent-ctx": ${drawn(launched('amp', p), '    ')}\n`) }),
+};
+
+const GOOSE = '.config/goose/config.yaml';
+const GOOSE_TEXT = [
+  '# Model Configuration',
+  'active_provider: anthropic',
+  'providers:',
+  '  anthropic:',
+  '    enabled: true',
+  '    model: claude-sonnet-4-5-20250929',
+  '    configured: true',
+  'GOOSE_TEMPERATURE: 0.7',
+  '',
+  '# Extensions Configuration',
+  'extensions:',
+  '  developer:',
+  '    bundled: true',
+  '    enabled: true',
+  '    name: developer',
+  '    timeout: 300',
+  '    type: builtin',
+  '  ',
+  '  filesystem:',
+  '    type: stdio',
+  '    name: filesystem',
+  '    enabled: true',
+  '    cmd: npx',
+  '    args: ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]',
+  '    env_keys: []',
+  '    envs: {}',
+  '    timeout: 300',
+  '',
+  '# Observability',
+  'otel_exporter_otlp_timeout: 20000',
+  '',
+].join('\n');
+const gooseBlock = (p: Paths): string => `  agent-ctx:\n    type: stdio\n    name: agent-ctx\n    enabled: true\n    cmd: "${p.node}"\n    args: ["${p.app}", "mcp", "--agent", "goose"]\n    env_keys: []\n    envs: {}\n    timeout: 300\n`;
+const gooseKit: Kit = {
+  agent: 'goose',
+  seed: { [GOOSE]: GOOSE_TEXT },
+  broken: { [GOOSE]: 'extensions: {}\n' },
+  ours: (p) => ({ [GOOSE]: `extensions:\n${gooseBlock(p)}` }),
+  both: (p) => ({ [GOOSE]: GOOSE_TEXT.replace('    timeout: 300\n\n# Observability', `    timeout: 300\n${gooseBlock(p)}\n# Observability`) }),
+};
+
+const VIBE = '.vibe/config.toml';
+const VIBE_TEXT = [
+  'active_model = "devstral-2"',
+  '',
+  '[[mcp_servers]]',
+  'name = "linear"',
+  'transport = "streamable-http"',
+  'url = "https://mcp.linear.app/mcp"',
+  '',
+  '[mcp_servers.auth]',
+  'type = "oauth"',
+  'scopes = []',
+  '',
+  '[[mcp_servers]]',
+  'name = "fetch_server"',
+  'transport = "stdio"',
+  'command = "uvx"',
+  'args = ["mcp-server-fetch"]',
+  'env = { "DEBUG" = "1", "LOG_LEVEL" = "info" }',
+  '',
+].join('\n');
+const vibeTable = (p: Paths): string => `[[mcp_servers]]\nname = "agent-ctx"\ntransport = "stdio"\ncommand = "${p.node}"\nargs = ["${p.app}", "mcp", "--agent", "vibe"]\n`;
+const vibeKit: Kit = {
+  agent: 'vibe',
+  seed: { [VIBE]: VIBE_TEXT },
+  broken: { [VIBE]: 'active_model = "devstral-2"\nmcp_servers = []\n' },
+  ours: (p) => ({ [VIBE]: vibeTable(p) }),
+  both: (p) => ({ [VIBE]: `${VIBE_TEXT}\n${vibeTable(p)}` }),
+};
+
+const LATER: Kit[] = [...PLAIN, zedKit, ampKit, gooseKit, vibeKit];
+
+describe('zed', () => {
+  suite(zedKit);
+
+  test('zed keeps every comment and every trailing comma and gives each byte back', (t) => {
+    const p = make(t);
+    put(join(p.home, ZED), ZED_TEXT.replace('  "context_servers": {\n    "local-mcp-server": {\n      "command": "some-command",\n      "args": ["arg-1", "arg-2"],\n      "env": {}\n    }\n  },\n', ''));
+    const before = text(join(p.home, ZED));
+    const [change] = connect('zed', p);
+    assert.equal(change.what, `The server agent-ctx is added to ${join(p.home, ZED)}.`);
+    assert.equal(text(join(p.home, ZED)), before.replace('  },\n}\n', `  },\n  "context_servers": {\n    "agent-ctx": ${drawn(zedEntry(p), '    ')}\n  },\n}\n`));
+    assert.deepEqual(plan('zed', p), []);
+    disconnect('zed', p);
+    assert.equal(text(join(p.home, ZED)), before);
+    for (const empty of ['{}', '{}\n', '{ }\n', '{\n  "context_servers": {}\n}\n', '{\r\n  "context_servers": {\r\n  },\r\n}\r\n']) {
+      const q = make(t);
+      put(join(q.home, ZED), empty);
+      connect('zed', q);
+      assert.equal(text(join(q.home, ZED)).includes(`"agent-ctx": ${drawn(zedEntry(q), '    ').replaceAll('\n', empty.includes('\r') ? '\r\n' : '\n')}`), true, empty);
+      assert.deepEqual(plan('zed', q), [], empty);
+      disconnect('zed', q);
+      assert.equal(text(join(q.home, ZED)), empty, JSON.stringify(empty));
+    }
+  });
+
+  test('zed has the settings file of each platform', (t) => {
+    const p = make(t);
+    const file = (platform: Paths['platform']): string => plan('zed', { ...p, platform })[0].file;
+    assert.deepEqual([file('darwin'), file('linux')], [join(p.home, ZED), join(p.home, ZED)]);
+    assert.equal(env('APPDATA', undefined, () => file('win32')), join(p.home, 'AppData/Roaming/Zed/settings.json'));
+    assert.equal(env('APPDATA', join(p.home, 'Roam'), () => file('win32')), join(p.home, 'Roam/Zed/settings.json'));
+  });
+});
+
+describe('amp', () => {
+  suite(ampKit);
+
+  test('amp takes the one settings file that is there and leaves two files alone', (t) => {
+    const p = make(t);
+    const noted = join(p.home, '.config/amp/settings.jsonc');
+    put(noted, AMP_TEXT);
+    assert.deepEqual(connect('amp', p).map((change) => change.file), [noted]);
+    assert.equal(text(noted), ampKit.both(p)[AMP]);
+    assert.equal(fs.existsSync(join(p.home, AMP)), false);
+    assert.deepEqual([plan('amp', p), connected('amp', p)], [[], true]);
+    put(join(p.home, AMP), '{}\n');
+    put(noted, AMP_TEXT);
+    const before = tree(p.home);
+    const [change] = connect('amp', p);
+    assert.equal(change.what, `${join(p.home, AMP)} lies beside ${noted} with no stated order and was left alone. To connect by hand, add "agent-ctx": ${JSON.stringify(launched('amp', p))} under amp.mcpServers.`);
+    assert.deepEqual(tree(p.home), before);
+    put(noted, ampKit.both(p)[AMP]);
+    assert.deepEqual(disconnect('amp', p).map((one) => one.file), [noted]);
+    assert.deepEqual(tree(p.home), before);
+  });
+});
+
+describe('goose', () => {
+  suite(gooseKit);
+
+  test('goose reads an entry in the form of the goose program and has the settings file of each platform', (t) => {
+    const p = make(t);
+    const saved = `extensions:\n  agent-ctx:\n    args:\n    - ${p.app}\n    - mcp\n    - --agent\n    - goose\n    cmd: ${p.node}\n    enabled: false\n    name: agent-ctx\n    type: stdio\nGOOSE_MODE: auto\n`;
+    put(join(p.home, GOOSE), saved);
+    assert.deepEqual([plan('goose', p), connected('goose', p)], [[], true]);
+    const [change] = connect('goose', { ...p, app: MOVED });
+    assert.equal(change.what, `The extension agent-ctx is updated in ${join(p.home, GOOSE)} for the program path ${MOVED}.`);
+    assert.equal(text(join(p.home, GOOSE)), `extensions:\n  agent-ctx:\n    args: ["${MOVED}", "mcp", "--agent", "goose"]\n    cmd: "${p.node}"\n    enabled: false\n    name: agent-ctx\n    type: stdio\nGOOSE_MODE: auto\n`);
+    disconnect('goose', p);
+    assert.equal(text(join(p.home, GOOSE)), 'GOOSE_MODE: auto\n');
+    const file = (platform: Paths['platform']): string => plan('goose', { ...p, platform })[0].file;
+    assert.equal(file('linux'), join(p.home, GOOSE));
+    assert.equal(env('APPDATA', undefined, () => file('win32')), join(p.home, 'AppData/Roaming/Block/goose/config/config.yaml'));
+  });
+
+  test('goose gets the key at the end of a file without extensions and gives a file with no last line end back', (t) => {
+    for (const first of ['GOOSE_MODE: auto\n', 'GOOSE_MODE: auto', '# my goose\n', 'extensions:\nGOOSE_MODE: auto\n']) {
+      const p = make(t);
+      put(join(p.home, GOOSE), first);
+      connect('goose', p);
+      assert.equal(text(join(p.home, GOOSE)).includes(`extensions:\n${gooseBlock(p)}`), true, first);
+      assert.deepEqual(plan('goose', p), []);
+      disconnect('goose', p);
+      assert.equal(text(join(p.home, GOOSE)), first, first);
+    }
+  });
+});
+
+describe('vibe', () => {
+  suite(vibeKit);
+
+  test('vibe removes the whole table of ours with every sub table and keeps the tables of other servers', (t) => {
+    const p = make(t);
+    const mine = '[[mcp_servers]]\nname = "agent-ctx"\ntransport = "stdio"\ncommand = "node"\nargs = ["/old/agent-ctx.js", "mcp", "--agent", "vibe"]\nstartup_timeout_sec = 20\n\n[mcp_servers.env]\nLEVEL = "debug"\n';
+    const rest = '\n[[mcp_servers]]\nname = "fetch_server"\ntransport = "stdio"\ncommand = "uvx"\n\n[mcp_servers.env]\nDEBUG = "1"\n\n[tools.bash]\npermission = "ask"\n';
+    put(join(p.home, VIBE), `${mine}${rest}`);
+    const [change] = connect('vibe', p);
+    assert.equal(change.what, `The agent-ctx table of mcp_servers is updated in ${join(p.home, VIBE)} for the program path ${APP}.`);
+    assert.equal(text(join(p.home, VIBE)), `[[mcp_servers]]\nname = "agent-ctx"\ntransport = "stdio"\ncommand = "${NODE}"\nargs = ["${APP}", "mcp", "--agent", "vibe"]\nstartup_timeout_sec = 20\n\n[mcp_servers.env]\nLEVEL = "debug"\n${rest}`);
+    assert.deepEqual(plan('vibe', p), []);
+    disconnect('vibe', p);
+    assert.equal(text(join(p.home, VIBE)), rest);
+  });
+
+  test('vibe leaves a list in one line and a plain table alone and says how to add the server', (t) => {
+    for (const body of ['mcp_servers = []\n', 'mcp_servers = [{ name = "fetch_server", transport = "stdio", command = "uvx" }]\n', '[mcp_servers]\nfetch = "uvx"\n', '[mcp_servers.fetch]\ncommand = "uvx"\n', `${vibeTable({ home: '', app: '/a', node: '/n', platform: 'darwin' })}\n${vibeTable({ home: '', app: '/b', node: '/n', platform: 'darwin' })}`]) {
+      const p = make(t);
+      put(join(p.home, VIBE), body);
+      const [change] = plan('vibe', p);
+      assert.equal(change.what, `${join(p.home, VIBE)} has mcp_servers in a form unsafe for a text edit and was left alone. To connect by hand, add a server with name = "agent-ctx", transport = "stdio", command = "${NODE}" and args = ["${APP}", "mcp", "--agent", "vibe"] to mcp_servers.`);
+      assert.equal(change.after, body);
+      assert.equal(unplan('vibe', p).length, body.includes('agent-ctx') ? 1 : 0, body);
+    }
+  });
+});
+
+const OPEN = '.config/opencode/opencode.json';
+const OPEN_TEXT = [
+  '{',
+  '  "$schema": "https://opencode.ai/config.json",',
+  '  // servers for every project',
+  '  "mcp": {',
+  '    "servers": {',
+  '      "everything": {',
+  '        "type": "local",',
+  '        "command": ["npx", "-y", "@modelcontextprotocol/server-everything"],',
+  '      },',
+  '    },',
+  '  },',
+  '}',
+  '',
+].join('\n');
+const openEntry = (p: Paths): Files => ({ type: 'local', command: [p.node, p.app, 'mcp', '--agent', 'opencode'] });
+const openTyped = (p: Paths): string => `type opencode mcp add agent-ctx --global -- ${p.node} ${p.app} mcp --agent opencode in a terminal`;
+
+describe('opencode', () => {
+  test('opencode with no certain entry form is left alone with one line that names the vendor command', (t) => {
+    const rows: [string, string | null][] = [
+      ['a folder with no settings file', null],
+      ['a file with no servers', '{\n  "$schema": "https://opencode.ai/config.json",\n  "theme": "system"\n}\n'],
+      ['a file in the older form', '{\n  "mcp": {\n    "everything": { "type": "local", "command": ["npx", "-y", "server-everything"], "enabled": true }\n  }\n}\n'],
+      ['an older server with the name servers', '{ "mcp": { "servers": { "type": "local", "command": ["npx"] } } }\n'],
+      ['a file that is no JSON', '{ "mcp": { "servers": {\n'],
+    ];
+    for (const [name, body] of rows) {
+      const p = make(t);
+      fs.mkdirSync(join(p.home, '.config/opencode'), { recursive: true });
+      if (body !== null) put(join(p.home, OPEN), body);
+      const before = tree(p.home);
+      const changes = connect('opencode', p);
+      assert.deepEqual(changes, [{ file: join(p.home, OPEN), what: `${join(p.home, OPEN)} has no certain entry form for the OpenCode version on this computer and was left alone. To connect by hand, ${openTyped(p)}.`, before: body, after: body }], name);
+      assert.deepEqual([tree(p.home), tree(p.home, true), connected('opencode', p), unplan('opencode', p)], [before, {}, false, []], name);
+    }
+  });
+
+  test('opencode with servers under mcp.servers gets the entry of the current form and gives each byte back', (t) => {
+    for (const name of ['opencode.json', 'opencode.jsonc']) {
+      const p = make(t);
+      const file = join(p.home, '.config/opencode', name);
+      put(file, OPEN_TEXT);
+      const [change] = connect('opencode', p);
+      assert.equal(change.what, `The server agent-ctx is added to ${file}.`);
+      assert.equal(text(file), OPEN_TEXT.replace('      },\n    },\n', `      },\n      "agent-ctx": ${drawn(openEntry(p), '      ')},\n    },\n`));
+      assert.deepEqual([plan('opencode', p), connected('opencode', p)], [[], true]);
+      const moved = { ...p, app: MOVED };
+      assert.equal(connect('opencode', moved)[0].what, `The server agent-ctx is updated in ${file} for the program path ${MOVED}.`);
+      assert.equal(text(file).includes(APP), false);
+      assert.deepEqual(plan('opencode', moved), []);
+      const other = join(p.home, '.config/opencode', name === 'opencode.json' ? 'opencode.jsonc' : 'opencode.json');
+      put(other, '{}\n');
+      assert.match(plan('opencode', p)[0].what, / lies beside .* with no stated order and was left alone\. To connect by hand, type opencode mcp add agent-ctx --global -- /);
+      fs.rmSync(other);
+      assert.deepEqual(disconnect('opencode', p).map((one) => one.what), [`The server agent-ctx is removed from ${file}.`]);
+      assert.equal(text(file), OPEN_TEXT);
+      assert.deepEqual(unplan('opencode', p), []);
+    }
+  });
+
+  test('opencode keeps an empty servers object and the fields a person set on the entry', (t) => {
+    const p = make(t);
+    const empty = '{\n  "mcp": {\n    "servers": {}\n  }\n}\n';
+    put(join(p.home, OPEN), empty);
+    connect('opencode', p);
+    assert.deepEqual(look(join(p.home, OPEN)), { mcp: { servers: { 'agent-ctx': openEntry(p) } } });
+    put(join(p.home, OPEN), { mcp: { servers: { 'agent-ctx': { type: 'local', command: ['node', '/old/agent-ctx.js'], disabled: true, timeout: 9000 } } } });
+    connect('opencode', p);
+    assert.deepEqual(look(join(p.home, OPEN)), { mcp: { servers: { 'agent-ctx': { ...openEntry(p), disabled: true, timeout: 9000 } } } });
+    put(join(p.home, OPEN), empty);
+    fs.rmSync(join(p.home, OPEN + BACKUP), { force: true });
+    connect('opencode', p);
+    disconnect('opencode', p);
+    assert.equal(text(join(p.home, OPEN)), empty);
+  });
+});
+
+describe('twenty agents', () => {
+  const ALL: Agent[] = ['claude-code', 'cursor', 'codex', 'gemini', 'antigravity', 'grok', 'muse', 'copilot', 'devin', 'kiro', 'junie', 'opencode', 'zed', 'cline', 'warp', 'goose', 'amp', 'droid', 'vibe', 'claude-desktop'];
+  const KITS = [desktopKit, cursorKit, geminiKit, codexKit, antigravityKit, grokKit, museKit, ...LATER];
+
+  test('each later agent is found by the folder of that product and by no other folder', (t) => {
+    const rows: [string, Agent[]][] = [
+      ['.copilot/config.json', ['copilot']],
+      ['.config/devin/config.json', ['devin']],
+      ['.kiro/settings/cli.json', ['kiro']],
+      ['.junie/config.json', ['junie']],
+      ['.config/opencode/AGENTS.md', ['opencode']],
+      ['.config/zed/keymap.json', ['zed']],
+      ['.cline/data/settings/global-settings.json', ['cline']],
+      ['.warp/themes/night.yaml', ['warp']],
+      ['.config/goose/permission.yaml', ['goose']],
+      ['.config/amp/AGENTS.md', ['amp']],
+      ['.factory/settings.json', ['droid']],
+      ['.vibe/hooks.toml', ['vibe']],
+      ['.codeium/windsurf/mcp_config.json', []],
+      ['.devin/rules/style.md', []],
+      ['.config/github-copilot/apps.json', []],
+      ['.config/kiro/settings.json', []],
+      ['.jetbrains/mcp/mcp.json', []],
+      ['.zed/settings.json', []],
+      ['Documents/Cline/Rules/style.md', []],
+      ['.warp_cli/settings.toml', []],
+      ['.config/AGENTS.md', []],
+      ['.agents/AGENTS.md', []],
+      ['.mistral/config.toml', []],
+    ];
+    for (const [file, want] of rows) {
+      const p = make(t);
+      put(join(p.home, file), {});
+      assert.deepEqual(detect(p), want, file);
+      for (const agent of ALL) assert.deepEqual(unplan(agent, p).filter((change) => change.file), [], `${file} ${agent}`);
+    }
+  });
+
+  test('a home with all twenty agents is connected with every other entry kept and is back to the first bytes after removal', (t) => {
+    const p = make(t);
+    for (const kit of KITS) seed(kit, p);
+    put(join(p.home, OPEN), OPEN_TEXT);
+    put(join(p.home, '.gemini/antigravity-cli/settings.json'), { colorScheme: 'terminal' });
+    fs.mkdirSync(join(p.home, '.claude'));
+    const before = tree(p.home);
+    assert.deepEqual(detect(p), ALL);
+    const changes = ALL.flatMap((agent) => connect(agent, p));
+    const written = changes.filter((change) => change.file).map((change) => relative(p.home, change.file));
+    assert.equal(new Set(written).size, written.length);
+    assert.deepEqual(written.sort(), Object.keys(before).filter((file) => !file.includes('antigravity-cli')).sort());
+    assert.equal(written.length, 24);
+    for (const kit of KITS) check(p, kit.both(p));
+    for (const change of changes.filter((one) => one.file)) assert.equal(change.what.endsWith(` added to ${change.file}.`), true, change.what);
+    for (const agent of ALL.slice(1)) assert.deepEqual([plan(agent, p), connected(agent, p)], [[], true], agent);
+    assert.deepEqual(tree(p.home, true), Object.fromEntries(written.map((file) => [file + BACKUP, before[file]])));
+    for (const agent of [...ALL].reverse()) disconnect(agent, p);
+    assert.deepEqual(tree(p.home), before);
+    for (const agent of ALL.slice(1)) assert.deepEqual(unplan(agent, p), [], agent);
+  });
+});
 
 describe('files', () => {
   test('apply stops before any write when a file changed after the plan', (t) => {
@@ -1133,6 +1514,52 @@ describe('one program', () => {
       assert.equal(all.split(to.app).length - 1, first === 'script' ? 6 : 3, all);
       for (const agent of newer) disconnect(agent, from);
       assert.deepEqual(tree(home.home), {});
+    }
+  });
+
+  test('one program is the command of every server and hook of the twelve later agents', (t) => {
+    const p = one(t);
+    const later: Agent[] = [...LATER.map((kit) => kit.agent), 'opencode'];
+    put(join(p.home, OPEN), OPEN_TEXT);
+    for (const agent of later) connect(agent, p);
+    const entry = (file: string): unknown => (look(join(p.home, file)) as { mcpServers: Files }).mcpServers['agent-ctx'];
+    assert.deepEqual(SPECS.map((spec) => entry(spec.file)), SPECS.map((spec) => ({ ...spec.lead, ...server(spec.agent), ...spec.tail })));
+    check(p, {
+      '.config/devin/config.json': { hooks: turnOf('devin', `${ONE} hook`) },
+      '.factory/hooks.json': turnOf('droid', `${ONE} hook`),
+      [ZED]: { context_servers: { 'agent-ctx': { ...server('zed'), env: {} } } },
+      [AMP]: { 'amp.mcpServers': { 'agent-ctx': server('amp') } },
+      [GOOSE]: `extensions:\n  agent-ctx:\n    type: stdio\n    name: agent-ctx\n    enabled: true\n    cmd: "${ONE}"\n    args: ["mcp", "--agent", "goose"]\n    env_keys: []\n    envs: {}\n    timeout: 300\n`,
+      [VIBE]: `[[mcp_servers]]\nname = "agent-ctx"\ntransport = "stdio"\ncommand = "${ONE}"\nargs = ["mcp", "--agent", "vibe"]\n`,
+    });
+    assert.equal(text(join(p.home, OPEN)).replace(/\s+/g, '').includes(`"agent-ctx":{"type":"local","command":["${ONE}","mcp","--agent","opencode"]},`), true);
+    for (const [file, body] of Object.entries(tree(p.home))) assert.equal(/\bnode\b|\.mjs/.test(body), false, file);
+    for (const agent of later) assert.deepEqual([plan(agent, p), connected(agent, p)], [[], true], agent);
+    for (const agent of later) disconnect(agent, p);
+    assert.deepEqual(tree(p.home), { [OPEN]: OPEN_TEXT });
+  });
+
+  test('a move between the script form and one program replaces every entry of the twelve later agents', (t) => {
+    const later: Agent[] = [...LATER.map((kit) => kit.agent), 'opencode'];
+    for (const first of ['script', 'program']) {
+      const home = make(t);
+      const script = { ...home, app: MOVED };
+      const program = { ...home, app: ONE, node: '' };
+      const [from, to] = first === 'script' ? [script, program] : [program, script];
+      put(join(home.home, OPEN), OPEN_TEXT);
+      for (const agent of later) connect(agent, from);
+      for (const agent of later) {
+        const changes = connect(agent, to);
+        assert.equal(changes.length, agent === 'devin' || agent === 'droid' ? 2 : 1, agent);
+        for (const change of changes) assert.equal(change.what.endsWith(` updated in ${change.file} for the program path ${to.app}.`), true, change.what);
+        assert.deepEqual(plan(agent, to), [], agent);
+      }
+      const all = Object.values(tree(home.home)).join('\n');
+      assert.equal(first === 'script' ? /hook\.mjs|\/next\/|\bnode\b/.test(all) : all.includes(ONE), false, all);
+      assert.equal(all.split(first === 'script' ? `${ONE} hook --agent ` : `${beside(MOVED)} --agent `).length - 1, 6, all);
+      assert.equal(all.split(to.app).length - 1, first === 'script' ? 18 : 12, all);
+      for (const agent of later) disconnect(agent, from);
+      assert.deepEqual(tree(home.home), { [OPEN]: OPEN_TEXT });
     }
   });
 
