@@ -673,3 +673,261 @@ export function uproot(text: string, top: string, name: string, keep: boolean): 
   if (own(back, name) || outline(b, top, name) !== outline(back, top, name)) throw new Odd(LAYOUT);
   return out;
 }
+
+export function tabled(text: string): Stmt[] {
+  if (text.startsWith(BOM)) throw new Odd(TABLED);
+  let i = 0;
+  let depth = 0;
+  const bad = (): never => {
+    throw new Odd(TABLED);
+  };
+  const gap = (lines: boolean): void => {
+    for (;;) {
+      const c = text[i];
+      if (c === ' ' || c === '\t' || (lines && (c === '\n' || c === '\r'))) i += 1;
+      else if (lines && c === '#') i = text.indexOf('\n', i) < 0 ? text.length : text.indexOf('\n', i);
+      else return;
+    }
+  };
+  const close = (): number => {
+    gap(false);
+    if (text[i] === '#') i = text.indexOf('\n', i) < 0 ? text.length : text.indexOf('\n', i);
+    if (text[i] === '\r') i += 1;
+    if (i < text.length && text[i] !== '\n') bad();
+    i = Math.min(i + 1, text.length);
+    return i;
+  };
+  const word = (): string => {
+    const mark = text[i];
+    const long = text.startsWith(mark.repeat(3), i);
+    const codes: Record<string, string> = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', e: '\u001b', '"': '"', '\\': '\\' };
+    let out = '';
+    i += long ? 3 : 1;
+    if (long && text[i] === '\r') i += 1;
+    if (long && text[i] === '\n') i += 1;
+    for (;;) {
+      const c = text[i];
+      if (c === undefined || (!long && (c === '\n' || c === '\r'))) return bad();
+      if (c === mark && (!long || text.startsWith(mark.repeat(3), i))) {
+        let run = long ? 3 : 1;
+        while (long && text[i + run] === mark && run < 5) run += 1;
+        i += run;
+        return out + (long ? mark.repeat(run - 3) : '');
+      }
+      if (c !== '\\' || mark !== '"') {
+        out += c;
+        i += 1;
+        continue;
+      }
+      const next = text[i + 1] ?? '';
+      const size = next === 'u' ? 4 : next === 'U' ? 8 : next === 'x' ? 2 : 0;
+      const hex = text.slice(i + 2, i + 2 + size);
+      if (Object.hasOwn(codes, next)) {
+        out += codes[next];
+        i += 2;
+      } else if (size && hex.length === size && /^[0-9a-fA-F]+$/.test(hex) && parseInt(hex, 16) <= 0x10ffff) {
+        out += String.fromCodePoint(parseInt(hex, 16));
+        i += 2 + size;
+      } else if (long && /^\\[ \t]*\r?\n/.test(text.slice(i, i + 400))) {
+        i += 1;
+        while (' \t\r\n'.includes(text[i] ?? 'x')) i += 1;
+      } else bad();
+    }
+  };
+  const path = (): string[] => {
+    const keys: string[] = [];
+    for (;;) {
+      gap(false);
+      if (text[i] === '"' || text[i] === "'") keys.push(text.startsWith(text[i].repeat(3), i) ? bad() : word());
+      else {
+        const found = /[A-Za-z0-9_-]+/y;
+        found.lastIndex = i;
+        keys.push(found.exec(text)?.[0] ?? bad());
+        i += keys[keys.length - 1].length;
+      }
+      gap(false);
+      if (text[i] !== '.') return keys;
+      i += 1;
+    }
+  };
+  const value = (): Val => {
+    const from = i;
+    const c = text[i];
+    if (c === '"' || c === "'") {
+      const out = word();
+      return { from, to: i, value: out, items: [], pairs: [] };
+    }
+    if (c !== '[' && c !== '{') {
+      BARE.lastIndex = i;
+      const found = BARE.exec(text)?.[0] ?? '';
+      if (!FORMS.test(found)) bad();
+      i += found.length;
+      return { from, to: i, value: { raw: found }, items: [], pairs: [] };
+    }
+    if ((depth += 1) > LEVELS) throw new Odd(DEEP);
+    const end = c === '[' ? ']' : '}';
+    const items: Val[] = [];
+    const pairs: { path: string[]; value: Val }[] = [];
+    i += 1;
+    for (;;) {
+      gap(true);
+      if (text[i] === end) break;
+      if (c === '[') items.push(value());
+      else {
+        const keys = path();
+        if (text[i] !== '=') bad();
+        i += 1;
+        gap(false);
+        pairs.push({ path: keys, value: value() });
+      }
+      gap(true);
+      if (text[i] === ',') i += 1;
+      else if (text[i] !== end) bad();
+    }
+    i += 1;
+    depth -= 1;
+    const out: Obj = {};
+    for (const pair of pairs) set(out, pair.path.join('.'), pair.value.value);
+    return { from, to: i, value: c === '[' ? items.map((item) => item.value) : out, items, pairs };
+  };
+  const out: Stmt[] = [];
+  for (;;) {
+    gap(true);
+    if (i >= text.length) return out;
+    const from = head(text, i);
+    if (text[i] !== '[') {
+      const keys = path();
+      if (text[i] !== '=') bad();
+      i += 1;
+      gap(false);
+      const held = value();
+      out.push({ from, to: close(), head: false, array: false, path: keys, value: held });
+      continue;
+    }
+    const array = text[i + 1] === '[';
+    i += array ? 2 : 1;
+    const keys = path();
+    if (!text.startsWith(array ? ']]' : ']', i)) bad();
+    i += array ? 2 : 1;
+    out.push({ from, to: close(), head: true, array, path: keys, value: null });
+  }
+}
+
+export function lined(text: string): { hush: boolean[]; at: (Stmt | undefined)[] } {
+  const starts = [0];
+  for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1);
+  const hush = starts.map(() => false);
+  const at: (Stmt | undefined)[] = starts.map(() => undefined);
+  let line = 0;
+  for (const row of tabled(text)) {
+    while (line + 1 < starts.length && starts[line + 1] <= row.from) line += 1;
+    at[line] = row;
+    for (let k = line + 1; row.value && k < starts.length && starts[k] < row.value.to; k += 1) hush[k] = true;
+  }
+  return { hush, at };
+}
+
+export function texts(value: Val | null | undefined): string[] | null {
+  const all = Array.isArray(value?.value) ? value.value : [value?.value];
+  return all.every((one) => typeof one === 'string') ? (all as string[]) : null;
+}
+
+function roster(text: string, list: string, name: string): Roster {
+  const rows = tabled(text);
+  const clash = (): never => {
+    throw new Odd(`has ${list} in a form unsafe for a text edit`);
+  };
+  const seats: Seat[] = [];
+  let root: Stmt | null = null;
+  let seat: Seat | null = null;
+  let main = false;
+  let top = true;
+  for (const row of rows) {
+    if (!row.head) {
+      if (top && row.path[0] === list) {
+        if (row.path.length > 1 || root || !Array.isArray(row.value?.value)) clash();
+        root = row;
+      }
+      if (seat) seat.parts[seat.parts.length - 1].push(row);
+      if (seat && main && row.value) {
+        seat.body.push({ path: row.path, value: row.value });
+        set(seat.value, row.path.join('.'), row.value.value);
+      }
+      continue;
+    }
+    [top, seat, main] = [false, null, false];
+    if (row.path[0] !== list) continue;
+    if (root || (row.path.length === 1 ? !row.array : !seats.length)) clash();
+    main = row.path.length === 1;
+    if (main) seats.push({ item: null, body: [], parts: [], value: {} });
+    seat = seats[seats.length - 1];
+    seat.parts.push([row]);
+  }
+  for (const item of root?.value?.items ?? []) if (text[item.from] === '{') seats.push({ item, body: item.pairs, parts: [], value: item.value as Obj });
+  return { rows, root, seats, mine: seats.filter((one) => one.value.name === name) };
+}
+
+function sketch(text: string, r: Roster): string {
+  const gone = new Set(r.mine.flatMap((one) => one.parts.flat()));
+  const raw = (one: Val | null): string => (one ? text.slice(one.from, one.to) : '');
+  return JSON.stringify(r.rows.filter((row) => !gone.has(row)).map((row) => [row.head ? (row.array ? 2 : 1) : 0, row.path, row === r.root ? (row.value?.items ?? []).filter((item) => !r.mine.some((one) => one.item === item)).map(raw) : raw(row.value)]));
+}
+
+function single(r: Roster, list: string): Seat | null {
+  if (r.mine.length > 1) throw new Odd(`has ${list} in a form unsafe for a text edit`);
+  return r.mine[0] ?? null;
+}
+
+export function listed(text: string, list: string, name: string): unknown {
+  return single(roster(text, list, name), list)?.value;
+}
+
+export function enlist(text: string, list: string, name: string, fields: [string, string][], vital: string[]): { text: string; had: boolean } | null {
+  const r = roster(text, list, name);
+  const seat = single(r, list);
+  const want = new Map(fields);
+  const wish = (key: string): unknown => tabled(`x = ${want.get(key) ?? '""'}\n`)[0].value?.value;
+  const cr = text.includes('\r\n') ? '\r' : '';
+  let out = text;
+  if (seat) {
+    const spots = vital.map((key) => {
+      const hits = seat.body.filter((pair) => pair.path.length === 1 && pair.path[0] === key);
+      if (hits.length !== 1) throw new Odd(UNSAFE);
+      return { key, at: hits[0].value };
+    });
+    const todo = spots.filter((spot) => !same(spot.at.value, wish(spot.key))).sort((x, y) => y.at.from - x.at.from);
+    if (!todo.length) return null;
+    for (const spot of todo) out = out.slice(0, spot.at.from) + want.get(spot.key) + out.slice(spot.at.to);
+  } else if (r.root?.value) {
+    if (r.root.value.items.length) throw new Odd(`has ${list} in a form unsafe for a text edit`);
+    out = `${text.slice(0, r.root.value.from + 1)}{ ${fields.map(([key, value]) => `${key} = ${value}`).join(', ')} }${text.slice(r.root.value.from + 1)}`;
+  } else {
+    const rows = [`[[${list}]]`, ...fields.map(([key, value]) => `${key} = ${value}`)].map((row) => row + cr);
+    out = `${text}${text === '' || text.endsWith('\n') ? '' : `${cr}\n`}${blank(text) ? '' : `${cr}\n`}${rows.join('\n')}\n`;
+  }
+  const back = roster(out, list, name);
+  const made = single(back, list);
+  if (!made || vital.some((key) => !same(made.value[key], wish(key))) || sketch(text, r) !== sketch(out, back)) throw new Odd(`has ${list} in a form unsafe for a text edit`);
+  return { text: out, had: seat !== null };
+}
+
+export function delist(text: string, list: string, name: string): string | null {
+  const r = roster(text, list, name);
+  const seat = single(r, list);
+  if (!seat) return null;
+  const cuts: [number, number][] = seat.parts.map((part) => {
+    const from = part[0].from;
+    const prev = head(text, from - 1);
+    return [from > 0 && blank(text.slice(prev, from)) ? prev : from, part[part.length - 1].to];
+  });
+  if (seat.item) {
+    const after = /^\s*,[ \t]*/.exec(text.slice(seat.item.to))?.[0].length ?? 0;
+    const before = after ? 0 : /,\s*$/.exec(text.slice(0, seat.item.from))?.[0].length ?? 0;
+    cuts.push([seat.item.from - before, seat.item.to + after]);
+  }
+  let out = text;
+  for (const [from, to] of cuts.sort((x, y) => y[0] - x[0])) out = out.slice(0, from) + out.slice(to);
+  const back = roster(out, list, name);
+  if (back.mine.length || sketch(text, r) !== sketch(out, back)) throw new Odd(`has ${list} in a form unsafe for a text edit`);
+  return out;
+}
