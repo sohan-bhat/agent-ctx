@@ -56,10 +56,10 @@ const read = (note: number, agent: string, ms: number): Read => ({ item: `s${not
 
 const FOUND = 2 * MOMENT + 300 + 2400 + 300;
 
-export const STORY_READS: Read[] = [read(9, 'Cursor', MOMENT + 300), read(5, 'Cursor', MOMENT + 750), read(2, 'Cursor', MOMENT + 1200), read(0, 'Codex', FOUND)];
+export const STORY_READS: Read[] = [read(9, 'Cursor', MOMENT + 300), read(5, 'Cursor', MOMENT + 950), read(2, 'Cursor', MOMENT + 1600), read(0, 'Codex', FOUND)];
 
 export const STORY_TALE: Tale = {
   finds: [{ at: T0 + 2 * MOMENT + 300, agent: 'Codex', hits: ['s4', 's0', 's1'], best: 's0' }],
   accepted: T0 + 3 * MOMENT + 4500,
-  pace: { land: 1400, window: 6000, rise: 1000, carry: 3400, hold: 0, sweep: 2400, grow: 2200, rest: 0.2 },
+  pace: { land: 1400, window: 6000, rise: 1000, carry: 4000, hold: 0, sweep: 2400, grow: 2200, rest: 0.55 },
 };

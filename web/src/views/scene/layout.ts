@@ -209,6 +209,8 @@ const CELL = { x: (SHEET[0] - GRID.edge * 2) / GRID.cols, z: (SHEET[2] - GRID.ed
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const out = (t: number) => 1 - (1 - t) ** 3;
+const RAMP = 0.2;
+const glide = (t: number) => (t < RAMP ? (t * t) / (2 * RAMP * (1 - RAMP)) : t > 1 - RAMP ? 1 - ((1 - t) * (1 - t)) / (2 * RAMP * (1 - RAMP)) : (t - RAMP / 2) / (1 - RAMP));
 const unit = (t: number) => Math.min(1, Math.max(0, t));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const blend = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
@@ -491,7 +493,7 @@ export function at(p: Plan, time: number, rewind = false): Frame {
     } else if (p.bare || time > s.due - land - window) {
       const k = unit((time - (s.due - land - window)) / window);
       const big = p.bare ? 1 : out(unit(k / 0.07));
-      const spot = pointAt(track, p.bare ? rest + (1 - rest) * ease(k) : k);
+      const spot = pointAt(track, p.bare ? rest + (1 - rest) * glide(k) : k);
       count.slabs++;
       count.rides++;
       boxes.push({ key: s.item.id, id: s.item.id, role: 'ride', at: [spot.at[0], s.pile * SLAB[1] * big, spot.at[2]], size: [SLAB[0] * big, SLAB[1] * big, SLAB[2] * big], yaw: spot.yaw, tone: 'line', dashed: false });
@@ -526,7 +528,7 @@ export function at(p: Plan, time: number, rewind = false): Frame {
   for (const sweep of p.sweeps) {
     if (rewind || time < sweep.from || time >= sweep.until) continue;
     const stack = p.stacks[sweep.stack];
-    const x = stack.x - SHEET[0] / 2 + SHEET[0] * ease((time - sweep.from) / (sweep.until - sweep.from));
+    const x = stack.x - SHEET[0] / 2 + SHEET[0] * glide((time - sweep.from) / (sweep.until - sweep.from));
     const top = level[sweep.stack] + 0.006;
     count.sweep++;
     strokes.push({ tone: 'blue', points: [[x, top, stack.z - SHEET[2] / 2], [x, top, stack.z + SHEET[2] / 2], [x, PLATE, stack.z + SHEET[2] / 2]] });
