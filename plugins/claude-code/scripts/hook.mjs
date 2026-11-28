@@ -3890,7 +3890,9 @@ var BASE = {
   codex: SESSION,
   cursor: { session: "conversation_id|session_id", cwd: "cwd|workspace_roots.0", model: "model" },
   gemini: SESSION,
-  antigravity: { session: "conversationId", cwd: "workspacePaths.0", model: "modelName" }
+  antigravity: { session: "conversationId", cwd: "workspacePaths.0", model: "modelName" },
+  devin: SESSION,
+  droid: SESSION
 };
 var RULES = {
   "claude-code": {
@@ -3925,6 +3927,16 @@ var RULES = {
     PostToolUseFailure: tools({ run_command: TYPED }, "PostToolUseFailure", NAMED),
     Stop: { as: "Stop" },
     StopFailure: { as: "StopFailure", take: { reason: "terminationReason" } }
+  },
+  devin: {
+    UserPromptSubmit: PROMPT,
+    PostToolUse: tools({ exec: RUN }),
+    Stop: { as: "Stop" }
+  },
+  droid: {
+    UserPromptSubmit: PROMPT,
+    PostToolUse: tools({ Create: FILE, Edit: FILE, Execute: RUN }),
+    Stop: { as: "Stop" }
   }
 };
 var HEARD = {
@@ -3932,15 +3944,19 @@ var HEARD = {
   codex: ["UserPromptSubmit"],
   cursor: ["SessionStart", "PostToolUse"],
   gemini: ["UserPromptSubmit"],
-  antigravity: ["UserPromptSubmit"]
+  antigravity: ["UserPromptSubmit"],
+  devin: ["UserPromptSubmit"],
+  droid: ["UserPromptSubmit"]
 };
 var SIGNS = {
   cursor: ["CURSOR_VERSION", "CURSOR_PROJECT_DIR", "CURSOR_USER_EMAIL"],
   devin: ["DEVIN_PROJECT_DIR"],
+  droid: ["FACTORY_PROJECT_DIR", "DROID_PROJECT_DIR"],
   grok: ["GROK_HOOK_EVENT", "GROK_HOOK_NAME", "GROK_SESSION_ID", "GROK_WORKSPACE_ROOT"],
   muse: ["MUSE_SESSION_ID", "MUSE_THREAD_ID"]
 };
-var LIMIT = { "claude-code": 1e4, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500 };
+var ROOTS = { devin: "DEVIN_PROJECT_DIR" };
+var LIMIT = { "claude-code": 1e4, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500 };
 function own(table, key) {
   return key !== void 0 && Object.hasOwn(table, key) ? table[key] : void 0;
 }
@@ -3963,6 +3979,10 @@ function fits(host, env) {
   const set = (name) => env[name] !== void 0;
   if (host === "cursor" && !set("CURSOR_VERSION")) return false;
   return !Object.entries(SIGNS).some(([product, names]) => product !== host && names.some(set));
+}
+function root(host, env) {
+  const name = own(ROOTS, host);
+  return name ? env[name] || void 0 : void 0;
 }
 function repeats(host) {
   return host === "antigravity";
@@ -4013,7 +4033,7 @@ function write(host, event, text) {
   if (host === "antigravity") return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: body } }] });
   const native = Object.keys(rules).find((key) => rules[key]?.as === name) ?? name;
   const framed = JSON.stringify({ hookSpecificOutput: { hookEventName: native, additionalContext: body } });
-  if (host === "gemini") return framed;
+  if (host === "gemini" || host === "devin") return framed;
   return bare2.startsWith("{") && bare2.endsWith("}") ? framed : body;
 }
 
@@ -4078,6 +4098,7 @@ async function run() {
   if (!host || !fits(host, process.env)) return "";
   const a = read(host, await input(), option("--event"));
   if (!a?.event) return "";
+  a.cwd ??= root(host, process.env);
   const event = a.event;
   const [{ clean: clean2, stripOwn: stripOwn2, stripPrivate: stripPrivate2 }, { fitEvent: fitEvent2 }, { caller: caller2, local: local2, open: open2, who: who2 }] = await Promise.all([Promise.resolve().then(() => (init_src(), src_exports)), Promise.resolve().then(() => (init_limits(), limits_exports)), Promise.resolve().then(() => (init_db(), db_exports))]);
   const db = open2(WAIT);
