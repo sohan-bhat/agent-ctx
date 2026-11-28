@@ -291,6 +291,79 @@ test('a Claude Code hook started inside Grok Build or Muse Code stores nothing a
   assert.equal(count(where, 'events'), 1);
 });
 
+const devin = (name: string, more: Json = {}, session = 'd-1'): Json => ({ hook_event_name: name, session_id: session, prompt_id: 'p-1', ...more });
+const droid = (name: string, more: Json = {}, session = 'f-1'): Json => ({ session_id: session, transcript_path: '/work/log/droid.jsonl', cwd: KILN, permission_mode: 'auto-low', hook_event_name: name, ...more });
+const DEVIN = { DEVIN_PROJECT_DIR: KILN };
+const DROID = { FACTORY_PROJECT_DIR: KILN, DROID_PROJECT_DIR: KILN, CLAUDE_PROJECT_DIR: KILN };
+const TILES = 'Fire the test tiles for the kiln shelf glaze';
+const stored = (where: Place, id: string): { t: string; text: string; path: string; ok: number | null }[] => rows(where, "SELECT t, IFNULL(text, '') AS text, IFNULL(path, '') AS path, ok FROM events WHERE session = ? ORDER BY at, t DESC", id);
+const made_by = (where: Place, agent: string): { kind: string; via: string }[] => rows(where, "SELECT kind, json_extract(origin, '$.via') AS via FROM items WHERE json_extract(origin, '$.agent') = ? ORDER BY kind", agent);
+
+test('a Devin session is stored with the folder of DEVIN_PROJECT_DIR, and the first prompt gets the handoff as JSON for UserPromptSubmit', () => {
+  const where = place(TMP);
+  session(where);
+  const first = hook(where, 'devin', devin('UserPromptSubmit', { prompt: TILES }), DEVIN);
+  assert.deepEqual([first.code, first.err], [0, '']);
+  const out = JSON.parse(first.out) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } };
+  assert.deepEqual([Object.keys(out), Object.keys(out.hookSpecificOutput), out.hookSpecificOutput.hookEventName], [['hookSpecificOutput'], ['hookEventName', 'additionalContext'], 'UserPromptSubmit']);
+  assert.equal(out.hookSpecificOutput.additionalContext.split('\n')[0], HEADER.replace('NAME', 'kiln'));
+  assert.match(out.hookSpecificOutput.additionalContext, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Glaze the kiln shelf with the cone 6 mix\n/);
+  assert.deepEqual(quiet(hook(where, 'devin', devin('PostToolUse', made('exec', { command: 'npm test', shell_id: 'main' })), DEVIN)), SILENT);
+  assert.deepEqual(quiet(hook(where, 'devin', devin('PostToolUse', made('edit', { file_path: `${KILN}/tiles.md` })), DEVIN)), SILENT);
+  assert.deepEqual(quiet(hook(where, 'devin', devin('Stop', { stop_hook_active: false }), DEVIN)), SILENT);
+  assert.deepEqual(stored(where, 'd-1'), [
+    { t: 'prompt', text: TILES, path: '', ok: null },
+    { t: 'command', text: 'npm test', path: '', ok: 1 },
+    { t: 'stop', text: '', path: '', ok: 1 },
+  ]);
+  assert.deepEqual(made_by(where, 'devin'), [{ kind: 'card', via: 'hook' }, { kind: 'handoff', via: 'hook' }]);
+  assert.equal(readFileSync(join(where.AGENT_CTX_HOME, 'memory.db')).includes('tool-result-text'), false);
+  assert.deepEqual(quiet(hook(where, 'devin', devin('UserPromptSubmit', { prompt: TILES }, 'd-2'))), SILENT);
+  assert.deepEqual(stored(where, 'd-2'), []);
+  assert.match(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-9')).out, /\nHANDOFF from devin on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Fire the test tiles for the kiln shelf glaze\n/);
+});
+
+test('a Droid session is stored through the hooks, and the first prompt gets the handoff as plain text', () => {
+  const where = place(TMP);
+  session(where);
+  const first = hook(where, 'droid', droid('UserPromptSubmit', { prompt: TILES, has_images: false }), DROID);
+  assert.deepEqual([first.code, first.err], [0, '']);
+  assert.equal(first.out.split('\n')[0], HEADER.replace('NAME', 'kiln'));
+  assert.equal(first.out.split('\n').at(-1), FOOTER);
+  assert.match(first.out, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Glaze the kiln shelf with the cone 6 mix\n/);
+  assert.deepEqual(quiet(hook(where, 'droid', droid('PostToolUse', made('Create', { file_path: `${KILN}/tiles.md`, content: 'cone 6' })), DROID)), SILENT);
+  assert.deepEqual(quiet(hook(where, 'droid', droid('PostToolUse', made('Read', { file_path: `${KILN}/glaze.md` })), DROID)), SILENT);
+  assert.deepEqual(quiet(hook(where, 'droid', droid('PostToolUse', made('Execute', { command: 'npm test', riskLevel: 'low' })), DROID)), SILENT);
+  assert.deepEqual(quiet(hook(where, 'droid', droid('Stop', { stop_hook_active: false, tool_execution_count: 2, elapsed_time: 4187 }), DROID)), SILENT);
+  assert.deepEqual(stored(where, 'f-1'), [
+    { t: 'prompt', text: TILES, path: '', ok: null },
+    { t: 'edit', text: '', path: `${KILN}/tiles.md`, ok: null },
+    { t: 'command', text: 'npm test', path: '', ok: 1 },
+    { t: 'stop', text: '', path: '', ok: 1 },
+  ]);
+  assert.deepEqual(made_by(where, 'droid'), [{ kind: 'card', via: 'hook' }, { kind: 'handoff', via: 'hook' }]);
+  assert.equal(readFileSync(join(where.AGENT_CTX_HOME, 'memory.db')).includes('tool-result-text'), false);
+  assert.match(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-9')).out, /\nHANDOFF from droid on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Fire the test tiles for the kiln shelf glaze\n/);
+});
+
+test('a hook of another agent started inside Devin or Droid stores nothing and prints nothing, so one prompt is counted once', () => {
+  const where = place(TMP);
+  const asked = claude('UserPromptSubmit', { prompt: ASK });
+  for (const sign of Object.keys({ ...DEVIN, FACTORY_PROJECT_DIR: KILN, DROID_PROJECT_DIR: KILN })) {
+    for (const agent of ['claude-code', 'codex', 'gemini']) assert.deepEqual(quiet(hook(where, agent, { ...asked, hook_event_name: agent === 'gemini' ? 'BeforeAgent' : 'UserPromptSubmit' }, { [sign]: KILN })), SILENT, `${agent} ${sign}`);
+  }
+  assert.deepEqual(quiet(hook(where, 'devin', devin('UserPromptSubmit', { prompt: ASK }), { ...DEVIN, ...DROID })), SILENT);
+  assert.deepEqual(quiet(hook(where, 'droid', droid('UserPromptSubmit', { prompt: ASK }), { ...DROID, ...DEVIN })), SILENT);
+  assert.equal(existsSync(where.AGENT_CTX_HOME), false);
+  assert.deepEqual(quiet(hook(where, 'claude-code', asked, DEVIN)), SILENT);
+  assert.deepEqual(quiet(hook(where, 'devin', devin('UserPromptSubmit', { prompt: ASK }), DEVIN)), SILENT);
+  assert.deepEqual(quiet(hook(where, 'claude-code', asked, DROID)), SILENT);
+  assert.deepEqual(quiet(hook(where, 'droid', droid('UserPromptSubmit', { prompt: ASK }), DROID)), SILENT);
+  assert.deepEqual(rows<{ session: string; n: number }>(where, "SELECT session, COUNT(*) AS n FROM events WHERE t = 'prompt' GROUP BY session ORDER BY session").map((row) => row.n), [1, 1]);
+  assert.deepEqual(rows<{ agent: string }>(where, "SELECT DISTINCT json_extract(origin, '$.agent') AS agent FROM items ORDER BY 1"), []);
+  assert.deepEqual(rows<{ agent: string }>(where, 'SELECT agent FROM sessions ORDER BY agent').map((row) => row.agent), ['devin', 'droid']);
+});
+
 test('the local limits are 100,000 calls and 5,000 stored items a day in 100 MB, and no local text names an account or a page', async () => {
   assert.deepEqual(CAPS, { perMinute: 100000, perDay: 100000, storedPerDay: 5000, agents: 20, inputBytes: 8192, storeBytes: 100 * 1024 * 1024 });
   assert.deepEqual([MAX.perDay, MAX.storedPerDay, MAX.storeBytes], [2000, 500, 10 * 1024 * 1024]);

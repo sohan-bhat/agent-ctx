@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LIMIT, blank, fits, hears, read, repeats, write, type EventArgs, type Host } from '../src/hook.ts';
+import { LIMIT, blank, fits, hears, read, repeats, root, write, type EventArgs, type Host } from '../src/hook.ts';
 
 type Json = Record<string, unknown>;
 type Sample = [name: string, host: Host, stdin: Json, want: EventArgs];
 
 type Told = Exclude<Host, 'antigravity'>;
-const HOSTS: Told[] = ['claude-code', 'codex', 'cursor', 'gemini'];
+const HOSTS: Told[] = ['claude-code', 'codex', 'cursor', 'gemini', 'devin', 'droid'];
 const ALL: Host[] = [...HOSTS, 'antigravity'];
 const DIR = '/work/app';
 const LOG = '/work/log/turns.jsonl';
@@ -23,6 +23,8 @@ const codex = (name: string, more: Json = {}): Json => ({ session_id: 's-2', tra
 const cursor = (name: string, more: Json = {}): Json => ({ conversation_id: 'c-3', generation_id: 'g-1', model: 'model-c', hook_event_name: name, cursor_version: '3.2.0', workspace_roots: [DIR], user_email: 'dev@example.test', transcript_path: LOG, ...more });
 const gemini = (name: string, more: Json = {}): Json => ({ session_id: 's-4', transcript_path: LOG, cwd: DIR, hook_event_name: name, timestamp: '2026-11-14T08:00:00Z', ...more });
 const made = (name: string, input: Json, more: Json = {}): Json => ({ tool_name: name, tool_input: input, tool_use_id: 'use-1', ...more });
+const devin = (name: string, more: Json = {}): Json => ({ hook_event_name: name, session_id: 's-6', prompt_id: 'p-6', ...more });
+const droid = (name: string, more: Json = {}): Json => ({ session_id: 's-7', transcript_path: LOG, cwd: DIR, permission_mode: 'auto-low', hook_event_name: name, message_id: 'm-7', ...more });
 const agy = (more: Json = {}): Json => ({ conversationId: 'v-5', workspacePaths: [DIR], transcriptPath: LOG, artifactDirectoryPath: '/work/brain/v-5', modelName: 'model-v', ...more });
 const called = (name: string, args: Json, more: Json = {}): Json => ({ toolCall: { name, args }, stepIdx: 5, ...more });
 
@@ -31,6 +33,8 @@ const B = { host: 'codex', session: 's-2', cwd: DIR };
 const C = { host: 'cursor', session: 'c-3', cwd: DIR, model: 'model-c' };
 const G = { host: 'gemini', session: 's-4', cwd: DIR };
 const V = { host: 'antigravity', session: 'v-5', cwd: DIR, model: 'model-v' };
+const D = { host: 'devin', session: 's-6' };
+const F = { host: 'droid', session: 's-7', cwd: DIR };
 
 const SAMPLES: Sample[] = [
   ['claude-code UserPromptSubmit', 'claude-code', claude('UserPromptSubmit', { prompt: ASK }), { ...A, event: 'UserPromptSubmit', prompt: ASK }],
@@ -61,6 +65,15 @@ const SAMPLES: Sample[] = [
   ['gemini AfterTool replace', 'gemini', gemini('AfterTool', made('replace', { file_path: SRC, old_string: 'a', new_string: 'b' }, { tool_response: { llmContent: 'done' } })), { ...G, event: 'PostToolUse', tool: 'replace', file: SRC }],
   ['gemini AfterTool run_shell_command', 'gemini', gemini('AfterTool', made('run_shell_command', { command: CMD }, { tool_response: { llmContent: 'ok' } })), { ...G, event: 'PostToolUse', tool: 'run_shell_command', command: CMD }],
   ['gemini AfterAgent', 'gemini', gemini('AfterAgent', { prompt: ASK, prompt_response: REPLY, stop_hook_active: false }), { ...G, event: 'Stop', message: REPLY }],
+  ['devin UserPromptSubmit', 'devin', devin('UserPromptSubmit', { prompt: ASK }), { ...D, event: 'UserPromptSubmit', prompt: ASK }],
+  ['devin PostToolUse exec', 'devin', devin('PostToolUse', made('exec', { command: CMD, shell_id: 'main' }, { tool_response: { success: true, output: 'ok', error: null } })), { ...D, event: 'PostToolUse', tool: 'exec', command: CMD }],
+  ['devin PostToolUse exec with a folder', 'devin', devin('PostToolUse', made('exec', { command: CMD }, { cwd: DIR })), { ...D, cwd: DIR, event: 'PostToolUse', tool: 'exec', command: CMD }],
+  ['devin Stop', 'devin', devin('Stop', { stop_hook_active: false, last_assistant_message: REPLY }), { ...D, event: 'Stop' }],
+  ['droid UserPromptSubmit', 'droid', droid('UserPromptSubmit', { prompt: ASK, has_images: false }), { ...F, event: 'UserPromptSubmit', prompt: ASK }],
+  ['droid PostToolUse Create', 'droid', droid('PostToolUse', made('Create', { file_path: SRC, content: 'let gust = 0;' }, { tool_response: { ok: true } })), { ...F, event: 'PostToolUse', tool: 'Create', file: SRC }],
+  ['droid PostToolUse Edit', 'droid', droid('PostToolUse', made('Edit', { file_path: SRC, old_str: 'a', new_str: 'b' }, { tool_response: { ok: true } })), { ...F, event: 'PostToolUse', tool: 'Edit', file: SRC }],
+  ['droid PostToolUse Execute', 'droid', droid('PostToolUse', made('Execute', { command: CMD, riskLevel: 'low' }, { tool_response: 'ok' })), { ...F, event: 'PostToolUse', tool: 'Execute', command: CMD }],
+  ['droid Stop', 'droid', droid('Stop', { stop_hook_active: false, tool_execution_count: 3, elapsed_time: 4187, last_assistant_message: REPLY }), { ...F, event: 'Stop' }],
 ];
 
 for (const [name, host, stdin, want] of SAMPLES) {
@@ -212,12 +225,14 @@ test('every event and matcher of the Codex plugin file gives the fields of that 
   for (const name of ['PostToolUseFailure', 'StopFailure', 'PostCompact', 'SessionStart', 'PreToolUse']) assert.equal(read('codex', JSON.stringify(codex(name, { source: 'clear', ...made('Bash', { command: CMD }) }))), null, name);
 });
 
-const TOOL_EVENT: Record<Told, [string, (name: string, more?: Json) => Json]> = { 'claude-code': ['PostToolUse', claude], codex: ['PostToolUse', codex], cursor: ['postToolUse', cursor], gemini: ['AfterTool', gemini] };
+const TOOL_EVENT: Record<Told, [string, (name: string, more?: Json) => Json]> = { 'claude-code': ['PostToolUse', claude], codex: ['PostToolUse', codex], cursor: ['postToolUse', cursor], gemini: ['AfterTool', gemini], devin: ['PostToolUse', devin], droid: ['PostToolUse', droid] };
 const DROPPED: Record<Told, string[]> = {
   'claude-code': ['Read', 'Grep', 'Glob', 'Task', 'WebFetch', 'Shell', 'write_file', 'bash'],
   codex: ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Read', 'Shell', 'run_shell_command'],
   cursor: ['Read', 'Grep', 'Delete', 'Task', 'MCP', 'write_file', 'shell'],
   gemini: ['read_file', 'glob', 'search_file_content', 'list_directory', 'web_fetch', 'Write', 'Bash'],
+  devin: ['read', 'write', 'edit', 'apply_patch', 'notebook_edit', 'grep', 'webfetch', 'get_output', 'Bash', 'Execute', 'executor'],
+  droid: ['Read', 'ApplyPatch', 'LS', 'Glob', 'Grep', 'Task', 'FetchUrl', 'Bash', 'Write', 'exec', 'create'],
 };
 
 for (const host of HOSTS) {
@@ -233,6 +248,8 @@ const UNKNOWN: Record<Told, string[]> = {
   codex: ['beforeSubmitPrompt', 'AfterAgent', 'Elsewhere', ''],
   cursor: ['UserPromptSubmit', 'PostToolUse', 'Stop', 'SessionStart', 'afterFileEdit', 'preToolUse', 'sessionEnd', 'BeforeAgent'],
   gemini: ['UserPromptSubmit', 'PostToolUse', 'Stop', 'BeforeTool', 'SessionStart', 'beforeSubmitPrompt'],
+  devin: ['PreToolUse', 'PermissionRequest', 'PostCompaction', 'SessionStart', 'SessionEnd', 'PostToolUseFailure', 'beforeSubmitPrompt', ''],
+  droid: ['PreToolUse', 'Notification', 'SubagentStop', 'PreCompact', 'SessionStart', 'SessionEnd', 'PostToolUseFailure', 'stop'],
 };
 
 for (const host of HOSTS) {
@@ -296,6 +313,7 @@ const TEXT = 'Memory\n- one';
 const CAMEL = '{"hookSpecificOutput":{"hookEventName":"BeforeAgent","additionalContext":"Memory\\n- one"}}';
 const SNAKE = '{"additional_context":"Memory\\n- one"}';
 const STEPS = '{"injectSteps":[{"systemMessage":{"systemMessage":"Memory\\n- one"}}]}';
+const ASKED = '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"Memory\\n- one"}}';
 const WRITES: [host: Host, event: string, want: string][] = [
   ['claude-code', 'UserPromptSubmit', TEXT],
   ['claude-code', 'SessionStart', TEXT],
@@ -332,6 +350,14 @@ const WRITES: [host: Host, event: string, want: string][] = [
   ['antigravity', 'Stop', ''],
   ['antigravity', 'StopFailure', ''],
   ['antigravity', 'SessionStart', ''],
+  ['devin', 'UserPromptSubmit', ASKED],
+  ['devin', 'PostToolUse', ''],
+  ['devin', 'Stop', ''],
+  ['devin', 'SessionStart', ''],
+  ['droid', 'UserPromptSubmit', TEXT],
+  ['droid', 'PostToolUse', ''],
+  ['droid', 'Stop', ''],
+  ['droid', 'SessionStart', ''],
 ];
 
 for (const [host, event, want] of WRITES) {
@@ -342,7 +368,7 @@ for (const [host, event, want] of WRITES) {
 
 test('a host hears text on exactly the events that write answers', () => {
   for (const [host, event, want] of WRITES) assert.equal(hears(host, event), want !== '', `${host} ${event}`);
-  assert.deepEqual(HOSTS.map((host) => hears(host, 'UserPromptSubmit')), [true, true, false, true]);
+  assert.deepEqual(HOSTS.map((host) => hears(host, 'UserPromptSubmit')), [true, true, false, true, true, true]);
   assert.equal(hears('elsewhere' as Host, 'UserPromptSubmit'), false);
   assert.equal(hears('cursor', 'constructor'), false);
 });
@@ -355,20 +381,20 @@ test('an empty text always gives an empty string', () => {
 });
 
 test('the limits are the figures taken from the research', () => {
-  assert.deepEqual(LIMIT, { 'claude-code': 10000, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500 });
+  assert.deepEqual(LIMIT, { 'claude-code': 10000, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500 });
 });
 
 test('antigravity gets an empty object where no text is added and every other host gets nothing', () => {
   assert.equal(blank('antigravity'), '{}');
   for (const host of [...HOSTS, 'elsewhere', 'constructor', undefined]) assert.equal(blank(host), '', String(host));
-  assert.deepEqual(ALL.map(repeats), [false, false, false, false, true]);
+  assert.deepEqual(ALL.map(repeats), [false, false, false, false, false, false, true]);
 });
 
-const HEARD: Record<Host, string> = { 'claude-code': 'UserPromptSubmit', codex: 'UserPromptSubmit', cursor: 'PostToolUse', gemini: 'UserPromptSubmit', antigravity: 'PreInvocation' };
+const HEARD: Record<Host, string> = { 'claude-code': 'UserPromptSubmit', codex: 'UserPromptSubmit', cursor: 'PostToolUse', gemini: 'UserPromptSubmit', antigravity: 'PreInvocation', devin: 'UserPromptSubmit', droid: 'UserPromptSubmit' };
 const inner = (host: Host, out: string): string => {
   if (host === 'cursor') return (JSON.parse(out) as { additional_context: string }).additional_context;
   if (host === 'antigravity') return (JSON.parse(out) as { injectSteps: { systemMessage: { systemMessage: string } }[] }).injectSteps[0].systemMessage.systemMessage;
-  if (host === 'gemini') return (JSON.parse(out) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
+  if (host === 'gemini' || host === 'devin') return (JSON.parse(out) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
   return out;
 };
 
@@ -417,11 +443,16 @@ test('a text shaped like a JSON object is framed for the hosts that take plain t
   assert.equal(write('codex', 'UserPromptSubmit', '{}'), '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"{}"}}');
   assert.equal(write('claude-code', 'UserPromptSubmit', '{ open only'), '{ open only');
   assert.equal(write('codex', 'UserPromptSubmit', 'closed only }'), 'closed only }');
+  assert.equal(write('droid', 'UserPromptSubmit', `\n${odd} `), `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":${JSON.stringify(`\n${odd} `)}}}`);
+  assert.equal(write('droid', 'UserPromptSubmit', '{"message": "done"'), '{"message": "done"');
+  assert.equal(write('devin', 'UserPromptSubmit', 'plain words'), '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"plain words"}}');
 });
 
 const CLAUDE_ENV = { CLAUDE_PROJECT_DIR: DIR, PATH: '/usr/bin' };
 const NEWER: Record<string, string> = { GROK_HOOK_EVENT: 'Stop', GROK_HOOK_NAME: 'memory', GROK_SESSION_ID: 'g-1', GROK_WORKSPACE_ROOT: DIR, MUSE_SESSION_ID: 'm-1', MUSE_THREAD_ID: 'm-2' };
-const FOREIGN: Record<string, string> = { CURSOR_VERSION: '3.2.0', CURSOR_PROJECT_DIR: DIR, CURSOR_USER_EMAIL: 'dev@example.test', DEVIN_PROJECT_DIR: DIR, ...NEWER };
+const LATER: Record<string, string> = { FACTORY_PROJECT_DIR: DIR, DROID_PROJECT_DIR: DIR };
+const FOREIGN: Record<string, string> = { CURSOR_VERSION: '3.2.0', CURSOR_PROJECT_DIR: DIR, CURSOR_USER_EMAIL: 'dev@example.test', DEVIN_PROJECT_DIR: DIR, ...NEWER, ...LATER };
+const OWN: Partial<Record<Host, string[]>> = { devin: ['DEVIN_PROJECT_DIR'], droid: Object.keys(LATER) };
 
 for (const host of ALL.filter((h) => h !== 'cursor')) {
   test(`${host} fits a plain environment`, () => {
@@ -429,13 +460,28 @@ for (const host of ALL.filter((h) => h !== 'cursor')) {
     assert.equal(fits(host, CLAUDE_ENV), true);
     assert.equal(fits(host, { ...CLAUDE_ENV, CURSOR_VERSION: undefined, DEVIN_PROJECT_DIR: undefined }), true);
   });
-  for (const [name, value] of Object.entries(FOREIGN)) {
+  for (const [name, value] of Object.entries(FOREIGN).filter(([name]) => !OWN[host]?.includes(name))) {
     test(`${host} does not fit with ${name}`, () => {
       assert.equal(fits(host, { ...CLAUDE_ENV, [name]: value }), false);
       assert.equal(fits(host, { [name]: '' }), false);
     });
   }
 }
+
+test('devin and droid fit the variables of each product and no variable of the other', () => {
+  assert.equal(fits('devin', { ...CLAUDE_ENV, DEVIN_PROJECT_DIR: DIR }), true);
+  assert.equal(fits('droid', { ...CLAUDE_ENV, ...LATER }), true);
+  assert.equal(fits('devin', { DEVIN_PROJECT_DIR: DIR, ...LATER }), false);
+  assert.equal(fits('droid', { ...LATER, DEVIN_PROJECT_DIR: DIR }), false);
+  for (const name of Object.keys(LATER)) assert.equal(fits('cursor', { CURSOR_VERSION: '3.2.0', [name]: DIR }), false, name);
+});
+
+test('devin takes the working folder from DEVIN_PROJECT_DIR and no other host takes a folder from a variable', () => {
+  assert.equal(root('devin', { DEVIN_PROJECT_DIR: DIR, CLAUDE_PROJECT_DIR: '/work/other' }), DIR);
+  assert.equal(root('devin', { DEVIN_PROJECT_DIR: '', CLAUDE_PROJECT_DIR: DIR }), undefined);
+  assert.equal(root('devin', {}), undefined);
+  for (const host of [...ALL.filter((h) => h !== 'devin'), 'elsewhere' as Host, 'constructor' as Host]) assert.equal(root(host, { DEVIN_PROJECT_DIR: DIR, FACTORY_PROJECT_DIR: DIR, CLAUDE_PROJECT_DIR: DIR, '': DIR }), undefined, host);
+});
 
 test('cursor fits only with CURSOR_VERSION', () => {
   assert.equal(fits('cursor', {}), false);
