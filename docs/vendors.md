@@ -67,7 +67,121 @@ MCP servers from `~/.claude.json`, `.cursor/mcp.json` and project `.mcp.json` fi
 
 `mode` has the value `required` as the default and the value `optional`. With a required server that does not start, the whole run ends, so the entry of agent-ctx is written with `"mode": "optional"`. A missing settings file is fine, every command fails with a file that lacks `schema_version`, and a file with another value than 1 is left alone by the installer. In the changelog, plain text printed by a hook at a session start becomes context, and context may also be added on a submitted prompt, but no page has a hook entry or the input, so no hook is written. Claude plugins with hooks can be installed in Muse Code. A hook of agent-ctx for Claude Code can therefore be started inside Muse Code, and such a run ends with nothing stored when `MUSE_SESSION_ID` or `MUSE_THREAD_ID` is set. No date for the beta is given on a vendor page read here.
 
-### Pages
+## Twelve more agents on one computer
+
+Below is what each vendor published about twelve more agent products, read on 2026-11-28. The entries written by the installer for these twelve are built from the facts below alone, and none of the twelve was tested with the real program. No fact below was found only on a page of another publisher. Each product is found by the settings folder named in the first table, and a folder moved with a variable such as `COPILOT_HOME`, `VIBE_HOME` or `XDG_CONFIG_HOME` is not found by the installer.
+
+| Product | MCP settings for one user | Vendor command for adding a server | How the product is found |
+|---|---|---|---|
+| GitHub Copilot | `~/.copilot/mcp-config.json`, one file for Copilot CLI and for GitHub Copilot in Visual Studio Code. JSON with the key `mcpServers`, and a local entry has `type`, `command`, `args`, `env` and `tools`. The type is `local` on the GitHub page and `stdio` on the Visual Studio Code page | `copilot mcp add NAME -- COMMAND ARGS` | The folder `~/.copilot`. The program `copilot` comes from npm, Homebrew or an install script, with no folder named |
+| Devin | `~/.config/devin/mcp_config.json`, or `%APPDATA%\devin\mcp_config.json` on Windows, for Devin CLI and for Devin Local inside Devin Desktop, the former Windsurf. JSON with the key `mcpServers`, and a stdio entry has `command`, `args`, `env` and `disabled` | `devin mcp add -s user NAME -- COMMAND ARGS` | The folder `~/.config/devin`, or `%APPDATA%\devin` on Windows |
+| Kiro | `~/.kiro/settings/mcp.json`, shared by Kiro IDE and Kiro CLI. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env`, `disabled`, `autoApprove` and `disabledTools`. A top level `identityProvider` block may lie beside the servers | `kiro-cli mcp add --name NAME --scope global --command COMMAND --args ARGS` | The folder `~/.kiro` |
+| Junie | `~/.junie/mcp/mcp.json`, for Junie CLI and the Junie IDE plugin. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env` and `timeout` | None for a terminal. A server is added on the `/mcp` screen or by an edit of the file | The folder `~/.junie` |
+| OpenCode | `~/.config/opencode/opencode.json` or `opencode.jsonc`, JSON in which comments and trailing commas are allowed. In version 2 the servers lie under `mcp.servers`, and a local entry has `type` with the value `local` and `command` as one list of the program and the arguments. In version 1 the server names lay directly under `mcp` | `opencode mcp add NAME --global -- COMMAND ARGS` | The folder `~/.config/opencode` |
+| Zed | `~/.config/zed/settings.json` on macOS and Linux and `%APPDATA%\Zed\settings.json` on Windows, JSON with `//` comments and every other setting of the editor. The servers lie under `context_servers`, and a local entry has `command`, `args` and `env` | None. A server is added in the settings of the editor or by an edit of the file | The folder `~/.config/zed`, or `%APPDATA%\Zed` on Windows |
+| Cline | `~/.cline/data/settings/cline_mcp_settings.json`. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env`, `disabled` and `autoApprove` | `cline mcp add NAME --yes -- COMMAND ARGS` | The folder `~/.cline`, named for the IDE extension, the CLI and the SDK alike |
+| Warp | `~/.warp/.mcp.json`. JSON with the key `mcpServers`, and a local entry has `command`, `args` and `env`. A server in this file is started by default | None for a terminal. The same file is written through the skill `/agent-add-mcp` inside Warp | The folder `~/.warp` |
+| goose | `~/.config/goose/config.yaml` on macOS and Linux and `%APPDATA%\Block\goose\config\config.yaml` on Windows. YAML with the key `extensions`, and a stdio entry has `type`, `name`, `enabled`, `cmd`, `args`, `env_keys`, `envs` and `timeout` | None on the pages read | The folder of the settings file |
+| Amp | `~/.config/amp/settings.json` or `settings.jsonc`, with every other setting of Amp. The servers lie under the one top level key `amp.mcpServers`, and a local entry has `command`, `args` and `env` | `amp mcp add NAME -- COMMAND ARGS` | The folder `~/.config/amp` |
+| Droid | `~/.factory/mcp.json`. JSON with the key `mcpServers`, and a stdio entry has `type`, `command`, `args`, `env` and `disabled` | `droid mcp add NAME "COMMAND ARGS" --type stdio`, with the whole command in one quoted word | The folder `~/.factory` |
+| Mistral Vibe | `~/.vibe/config.toml`. TOML with one `[[mcp_servers]]` table per server, and a stdio table has `name`, `transport`, `command`, `args` and `env` | `vibe mcp add NAME --transport stdio --command COMMAND --arg ARG`, with `--arg` once per argument | The folder `~/.vibe` |
+
+| Product | Hook with text for the model | Variable set by the product | Written by the installer |
+|---|---|---|---|
+| GitHub Copilot | `sessionStart` in a file of `~/.copilot/hooks`, with `additionalContext` as the output. The output of `userPromptSubmitted` is dropped | None documented | The server entry in `~/.copilot/mcp-config.json` and no hook |
+| Devin | `UserPromptSubmit`, `SessionStart` and `PostToolUse` under `hooks` in `~/.config/devin/config.json`, with `hookSpecificOutput.additionalContext` as the output | `DEVIN_PROJECT_DIR` in every hook process | The server entry in `~/.config/devin/mcp_config.json` and the agent-ctx hooks in `~/.config/devin/config.json` |
+| Kiro | `SessionStart` and `UserPromptSubmit` in a file of `~/.kiro/hooks`, documented for Kiro CLI V3, with plain stdout as the output | `USER_PROMPT` in a shell hook on a submitted prompt | The server entry in `~/.kiro/settings/mcp.json` and no hook |
+| Junie | `UserPromptSubmit` under `hooks` in `~/.junie/config.json`, in the Early Access Program, with `additionalContext` or plain stdout as the output | None documented | The server entry in `~/.junie/mcp/mcp.json` and no hook |
+| OpenCode | None as a shell command. A plugin is a code file in `~/.config/opencode/plugins` | None documented | The server entry under `mcp.servers` in a file that already has that key, and no hook |
+| Zed | None documented | None documented | The server entry under `context_servers` and no hook |
+| Cline | None with a published file format. A plugin is a code file in `~/.cline/plugins` | None documented | The server entry in `~/.cline/data/settings/cline_mcp_settings.json` and no hook |
+| Warp | None documented | None documented | The server entry in `~/.warp/.mcp.json` and no hook |
+| goose | None. Hooks exist inside plugins, and most events are observed only | None documented | The block `agent-ctx` under `extensions` and no hook |
+| Amp | None as a shell command. A plugin is a code file in `~/.config/amp/plugins` | None documented | The server entry under `amp.mcpServers` and no hook |
+| Droid | `UserPromptSubmit` and `SessionStart` in `~/.factory/hooks.json`, with plain stdout or `hookSpecificOutput.additionalContext` as the output | `FACTORY_PROJECT_DIR`, `DROID_PROJECT_DIR` and `CLAUDE_PROJECT_DIR` in every hook process | The server entry in `~/.factory/mcp.json` and the agent-ctx hooks in `~/.factory/hooks.json` |
+| Mistral Vibe | `session_start` and `pre_agent` in `~/.vibe/hooks.toml`, with `hook_specific_output.additional_context` as the output | None documented | One `[[mcp_servers]]` table with the name `agent-ctx` and no hook |
+
+Seven of the twelve get a plain entry with the name `agent-ctx` under `mcpServers` in strict JSON, with the fields below, where PROGRAM stands for the installed program. No vendor of the seven states that comments are allowed in the file, so a file that is not strict JSON is left alone with one printed line. In an entry that is already there, every field other than `command` and `args` stays as found, so a person who turned the server off or changed the approved tools keeps that choice.
+
+    GitHub Copilot  { "type": "local", "command": "PROGRAM", "args": ["mcp", "--agent", "copilot"], "tools": ["*"] }
+    Devin           { "command": "PROGRAM", "args": ["mcp", "--agent", "devin"] }
+    Kiro            { "command": "PROGRAM", "args": ["mcp", "--agent", "kiro"], "disabled": false }
+    Junie           { "command": "PROGRAM", "args": ["mcp", "--agent", "junie"] }
+    Cline           { "command": "PROGRAM", "args": ["mcp", "--agent", "cline"], "disabled": false, "autoApprove": [] }
+    Warp            { "command": "PROGRAM", "args": ["mcp", "--agent", "warp"] }
+    Droid           { "type": "stdio", "command": "PROGRAM", "args": ["mcp", "--agent", "droid"], "disabled": false }
+
+### GitHub Copilot
+
+A type of `stdio` written by Visual Studio Code stays as found, since both spellings are named for the same file. For a later job, a hook is one own file `~/.copilot/hooks/agent-ctx.json` with `"version": 1` and a `hooks` object, in which a command hook has `type`, `bash` and `timeoutSec`. With an event name in camel case, the input on stdin has `sessionId`, `timestamp`, `cwd` and `source`, and `userPromptSubmitted` has `prompt`. Text for the model is taken on `sessionStart` alone, as `{ "additionalContext": "TEXT" }`, so stored memory can arrive once per session and never with a later prompt. The prompt can be stored on `userPromptSubmitted`. No field of the last reply and no variable of a session is documented.
+
+### Devin
+
+The hooks written by the installer have the form below under `hooks` in `config.json`, where HOOK stands for the hook command of the installed program.
+
+    {
+      "hooks": {
+        "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "HOOK --agent devin" }] }],
+        "PostToolUse": [{ "matcher": "^exec$", "hooks": [{ "type": "command", "command": "HOOK --agent devin" }] }],
+        "Stop": [{ "hooks": [{ "type": "command", "command": "HOOK --agent devin" }] }]
+      }
+    }
+
+The input arrives as JSON on stdin with `hook_event_name`, `session_id` and `prompt_id`. `UserPromptSubmit` has `prompt`, `PostToolUse` has `tool_name`, `tool_input` and `tool_response`, and `Stop` has `stop_hook_active` alone. No field contains the working folder, so the folder is taken from `DEVIN_PROJECT_DIR`, and a run without that variable ends with nothing stored. Of all tools, only `exec` has a documented input, with `command`, so commands are stored and edited files are not. The last reply is not part of any input. Text for the model is printed in the JSON form with `hookSpecificOutput.hookEventName` and `additionalContext`, since plain stdout is not documented.
+
+By default, MCP servers and hooks from the Claude Code files `~/.claude.json` and `~/.claude/settings.json` are loaded in Devin as well, and both files contain agent-ctx after the curl install line. On the Devin page, hooks "are collected from all sources and all run", so the Claude Code hook of agent-ctx is started inside Devin as well. Such a run ends with nothing stored and nothing printed when `DEVIN_PROJECT_DIR` is set, so one prompt is counted once, under the name devin. On the same page, server entries "are merged by name" across the settings levels, and a tool is named `mcp__SERVER__TOOL`, so the entry in `mcp_config.json` has the name `agent-ctx` of the Claude Code entry and one server of that name is loaded. Which of the two entries has priority is stated on no page, so calls from Devin may arrive under the name claude-code. After the npx install line the plugin of Claude Code is used, and plugins are named on no page as a source for Devin.
+
+### Kiro
+
+For a later job, a hook is one own file `~/.kiro/hooks/agent-ctx.json` with `"version": "v1"` and a list `hooks`, each with `name`, `trigger` and an `action` with `type` and `command`. Global hook files are documented for Kiro CLI V3 alone, and the IDE is documented for hooks inside a project. On `SessionStart` and `UserPromptSubmit`, the stdout of a hook with exit 0 is added to the context. The stdin has `hook_event_name`, `cwd` and `session_id`, and the prompt is in the variable `USER_PROMPT`. The example of the prompt input is empty on the page read, so a second look at that input comes first. `USER_PROMPT` is not on the list of session signs, since the name is too general.
+
+### Junie
+
+Hooks are part of the Early Access Program, so no hook is written. For a later job, the place of a hook is the `hooks` object in `~/.junie/config.json` in the nested form of Claude Code, with `UserPromptSubmit`, `PostToolUse` and `Stop`. The stdin has `hook_event_name`, `session_id`, `cwd` and `project_path`, and the prompt hook has `prompt`. On `UserPromptSubmit`, `additionalContext` or plain stdout is put in front of the prompt. Servers in `~/.jetbrains/mcp/mcp.json` are shared with the agents of JetBrains Air, and that file is not written.
+
+### OpenCode
+
+OpenCode 1 and OpenCode 2 are both installed today, with two entry forms, and a test for the version in a home folder is named on no page. So the entry is written only into a file that already has an object under `mcp.servers`, the place of version 2, in the form `{ "type": "local", "command": ["PROGRAM", "mcp", "--agent", "opencode"] }`. In every other case nothing is written, and one printed line contains the vendor command `opencode mcp add agent-ctx --global -- PROGRAM mcp --agent opencode`, through which the form of the installed version is written. Two settings files side by side are left alone as well. An entry in the form of OpenCode 1, written through that command, is read as connected, and at an uninstall such an entry is left to the person with one printed line.
+
+### Zed and Amp
+
+Both settings files may contain comments and every other setting of the product, so the entry is placed by a text edit, and every byte outside the entry stays as found. A missing key `context_servers` or `amp.mcpServers` is added with the entry and removed again with the entry. The Zed entry has `command`, `args` and `"env": {}`, and the Amp entry has `command` and `args`. With both `settings.json` and `settings.jsonc` in the Amp folder, which file is read is stated on no page, so both are left alone.
+
+### Warp
+
+Servers from `~/.claude.json`, `~/.codex/config.toml` and `~/.agents/.mcp.json` are found by Warp as well and are started only after the person turns on Auto-spawn servers from third-party agents. With that switch on, the agent-ctx entries of Claude Code and Codex are started inside Warp too, and how one server name in two files is treated is stated on no page.
+
+### goose
+
+The block written by the installer has the form of the stdio example of the vendor, with the key `agent-ctx` and below that key the lines `type: stdio`, `name: agent-ctx`, `enabled: true`, `cmd: "PROGRAM"`, `args: ["mcp", "--agent", "goose"]`, `env_keys: []`, `envs: {}` and `timeout: 300`. The block is added by a text edit at the end of the `extensions` block, or with a new `extensions` key at the end of a file without that key. A file with another layout, such as a JSON object or `extensions` in one line, is left alone. A block saved again by the goose program in another form, with a plain `cmd` and one argument per line, is read as the same entry.
+
+### Droid
+
+`~/.factory/hooks.json` has the event names at the top level, with the nested groups of Claude Code below each name. The hooks written by the installer have the form below.
+
+    {
+      "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "HOOK --agent droid" }] }],
+      "PostToolUse": [{ "matcher": "Create|Edit|Execute", "hooks": [{ "type": "command", "command": "HOOK --agent droid" }] }],
+      "Stop": [{ "hooks": [{ "type": "command", "command": "HOOK --agent droid" }] }]
+    }
+
+The input arrives as JSON on stdin with `session_id`, `transcript_path`, `cwd`, `permission_mode` and `hook_event_name`. `UserPromptSubmit` has `prompt`, `PostToolUse` has `tool_name`, `tool_input` and `tool_response`, and `Stop` has no text of the last reply. The path of a changed file is taken from `file_path` of `Create` and `Edit`, and a command from `command` of `Execute`. Plain stdout with exit 0 is added as context on `UserPromptSubmit`, and a text with `{` as the first character and `}` as the last is printed in the JSON form instead, because such a text is read as JSON by Droid.
+
+Under two rules of Droid, hooks of the person would be turned off by a new entry, so the hook file is left alone in both cases with one printed line. The same event in `settings.json` of the same folder is replaced by an event in `hooks.json`, and the older file `hooks/hooks.json` is read only while `hooks.json` is absent. Comments are accepted by Droid in `hooks.json`, and such a file is left alone by the installer. Claude plugins can be installed in Droid, so a hook of agent-ctx for Claude Code can be started inside Droid, and such a run ends with nothing stored when `FACTORY_PROJECT_DIR` or `DROID_PROJECT_DIR` is set.
+
+### Mistral Vibe
+
+The table written by the installer has the form below and is added at the end of the file, as on the vendor page. A file with `mcp_servers` as a list in one line, such as `mcp_servers = []`, is left alone, because a table after such a line is not valid TOML.
+
+    [[mcp_servers]]
+    name = "agent-ctx"
+    transport = "stdio"
+    command = "PROGRAM"
+    args = ["mcp", "--agent", "vibe"]
+
+For a later job, a hook is one `[[hooks]]` table in `~/.vibe/hooks.toml` with `name`, `type` and `command`, and the installer has no writer for such tables yet. The stdin has `session_id`, `parent_session_id`, `transcript_path`, `cwd` and `hook_event_name`. The type `pre_agent` has `prompt` and comes once per turn, and `post_agent` has `response_text`. Text for the model is returned on `pre_agent` and `session_start` as `{ "hook_specific_output": { "additional_context": "TEXT" } }`, and any other text on stdout counts as a failed hook. A second look at the values of `hook_event_name` and at the input of `post_tool` comes first.
+
+## Pages
 
 | Product | Page | Publisher | Read on |
 |---|---|---|---|
@@ -95,3 +209,34 @@ MCP servers from `~/.claude.json`, `.cursor/mcp.json` and project `.mcp.json` fi
 | Muse Code | https://dev.meta.ai/docs/muse-code/permissions.md | Meta | 2026-11-27 |
 | Muse Code | https://dev.meta.ai/docs/muse-code/changelog.md | Meta | 2026-11-27 |
 | Muse Code | https://codersera.com/blog/muse-code-complete-guide-2026/ | Third party | 2026-11-27 |
+| GitHub Copilot | https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers | GitHub | 2026-11-28 |
+| GitHub Copilot | https://docs.github.com/en/copilot/reference/hooks-configuration | GitHub | 2026-11-28 |
+| GitHub Copilot | https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference | GitHub | 2026-11-28 |
+| GitHub Copilot | https://code.visualstudio.com/docs/agents/reference/mcp-configuration | Microsoft | 2026-11-28 |
+| Devin | https://docs.devin.ai/cli/extensibility/mcp/configuration | Cognition | 2026-11-28 |
+| Devin | https://docs.devin.ai/cli/extensibility/hooks/overview | Cognition | 2026-11-28 |
+| Devin | https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks | Cognition | 2026-11-28 |
+| Devin | https://docs.devin.ai/cli/reference/configuration/read-config-from | Cognition | 2026-11-28 |
+| Devin | https://docs.devin.ai/cli/reference/configuration/global-vs-local | Cognition | 2026-11-28 |
+| Kiro | https://kiro.dev/docs/mcp/configuration | Amazon Web Services | 2026-11-28 |
+| Kiro | https://kiro.dev/docs/hooks | Amazon Web Services | 2026-11-28 |
+| Kiro | https://kiro.dev/docs/hooks/types | Amazon Web Services | 2026-11-28 |
+| Junie | https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html | JetBrains | 2026-11-28 |
+| Junie | https://junie.jetbrains.com/docs/junie-cli-hooks.html | JetBrains | 2026-11-28 |
+| OpenCode | https://opencode.ai/docs/mcp-servers/ | Anomaly | 2026-11-28 |
+| OpenCode | https://opencode.ai/docs/config/ | Anomaly | 2026-11-28 |
+| OpenCode | https://opencode.ai/docs/ | Anomaly | 2026-11-28 |
+| Zed | https://zed.dev/docs/ai/mcp | Zed Industries | 2026-11-28 |
+| Zed | https://zed.dev/docs/configuring-zed | Zed Industries | 2026-11-28 |
+| Cline | https://docs.cline.bot/mcp/mcp-overview | Cline Bot | 2026-11-28 |
+| Cline | https://docs.cline.bot/getting-started/config | Cline Bot | 2026-11-28 |
+| Warp | https://docs.warp.dev/agents/capabilities/mcp/ | Warp | 2026-11-28 |
+| goose | https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/config-files.md | Agentic AI Foundation | 2026-11-28 |
+| goose | https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/hooks.md | Agentic AI Foundation | 2026-11-28 |
+| Amp | https://ampcode.com/docs/customize/mcp | Amp | 2026-11-28 |
+| Amp | https://ampcode.com/docs/cli/settings | Amp | 2026-11-28 |
+| Droid | https://docs.factory.com/harness/mcp | Factory | 2026-11-28 |
+| Droid | https://docs.factory.com/harness/hooks | Factory | 2026-11-28 |
+| Mistral Vibe | https://docs.mistral.ai/vibe/code/cli/mcp-servers | Mistral AI | 2026-11-28 |
+| Mistral Vibe | https://docs.mistral.ai/vibe/code/cli/hooks | Mistral AI | 2026-11-28 |
+| Mistral Vibe | https://docs.mistral.ai/vibe/code/cli/configuration | Mistral AI | 2026-11-28 |
