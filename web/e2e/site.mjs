@@ -14,8 +14,9 @@ const GUIDE = 'https://sohanbhat.me/agent-ctx/setup.md';
 const LINE = `Follow ${GUIDE}`;
 const HOME = `https://github.com/${REPO}`;
 const DIST = path.join(web, 'dist-site');
-const START = 8 * 60;
-const END = 18 * 60;
+const STORY = 38000;
+const RULED = 33200;
+const MOMENTS = ['save', 'carry on', 'find', 'rule'];
 const NAMES = ['Claude Code', 'Cursor', 'Codex', 'Antigravity', 'Grok Build', 'Muse Code', 'Claude desktop'];
 const OPEN = 'Your context follows you';
 const LEADS = ['from', 'to'];
@@ -207,8 +208,8 @@ async function whole(page, file, h) {
 
 async function paint(page, dpr = 1) {
   const box = await page.locator('[aria-roledescription=space]').boundingBox();
-  const tone = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--agent-1').trim());
-  const hide = await page.addStyleTag({ content: '[data-label], [data-told] { visibility: hidden !important; }' });
+  const [tone, rule] = await page.evaluate(() => ['--agent-1', '--rule'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
+  const hide = await page.addStyleTag({ content: '[data-label], [data-told], [data-site=moment] { visibility: hidden !important; }' });
   const { w, h, n, px } = decode(await page.screenshot({ clip: box }));
   await hide.evaluate((el) => el.remove());
   const hueOf = (r, g, b) => {
@@ -217,6 +218,8 @@ async function paint(page, dpr = 1) {
     return spread ? (max === r ? ((g - b) / spread + 6) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4) * 60 : 0;
   };
   const accent = hueOf(...[1, 3, 5].map((i) => parseInt(tone.slice(i, i + 2), 16)));
+  const limed = hueOf(...[1, 3, 5].map((i) => parseInt(rule.slice(i, i + 2), 16)));
+  let lime = 0;
   const mask = new Uint8Array(w * h);
   const seen = new Map();
   let light = 0;
@@ -229,8 +232,11 @@ async function paint(page, dpr = 1) {
     seen.set(lum, (seen.get(lum) ?? 0) + 1);
     if (Math.max(r, g, b) - Math.min(r, g, b) <= 20) continue;
     const off = Math.abs(hueOf(r, g, b) - accent);
-    if (Math.min(off, 360 - off) > 24) odd++;
-    else if (Math.max(r, g, b) - Math.min(r, g, b) > 24) {
+    const far = Math.abs(hueOf(r, g, b) - limed);
+    if (Math.min(off, 360 - off) > 24) {
+      if (Math.min(far, 360 - far) <= 14) lime++;
+      else odd++;
+    } else if (Math.max(r, g, b) - Math.min(r, g, b) > 24) {
       blue++;
       mask[i] = 1;
     }
@@ -250,21 +256,26 @@ async function paint(page, dpr = 1) {
   found.sort((a, z) => z.weight - a.weight);
   const spots = [];
   for (const f of found) if (spots.every((s) => Math.hypot(s.x - f.x, s.y - f.y) > 12)) spots.push(f);
-  return { box, blue, odd, inked, share: inked / (w * h), light: light / (w * h), spots };
+  return { box, blue, odd, lime, limed, inked, share: inked / (w * h), light: light / (w * h), spots };
 }
 
-const readout = async (page) => START + Number(await page.locator('[data-site=demo]').getAttribute('data-minute'));
-const phase = (page) => page.locator('[data-site=demo]').getAttribute('data-phase');
+const readout = async (page) => Number(await page.locator('[data-site=demo]').getAttribute('data-time'));
+const phase = (page) => page.locator('[data-site=demo]').getAttribute('data-moment');
 const rested = async (page, f) => {
   let out = null;
   for (let n = 0; n < 3; n++) {
-    await waitFor(async () => (await phase(page)) === 'rest', 45000, 40);
+    await waitFor(async () => (await phase(page)) === 'rule' && (await readout(page)) >= RULED, 60000, 40);
     out = await f();
-    if ((await phase(page)) === 'rest' && (await readout(page)) === END) break;
+    if ((await phase(page)) === 'rule') break;
   }
   return out;
 };
-const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
+const shade = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const apart = (a, z) => (Math.max(shade(a), shade(z)) + 0.05) / (Math.min(shade(a), shade(z)) + 0.05);
 const box = (page, sel) => page.locator(sel).first().boundingBox().catch(() => null);
 const inside = (r, w, h) => !!r && r.width > 0 && r.height > 0 && r.x >= -0.5 && r.y >= -0.5 && r.x + r.width <= w + 0.5 && r.y + r.height <= h + 0.5;
 const span = (r) => (r ? `${Math.round(r.y)} to ${Math.round(r.y + r.height)}` : 'missing');
@@ -770,12 +781,34 @@ async function walk(b, site, w, h, scheme) {
     check(`${tag} the scene fits in one screen`, inside(scene, w, h) && inside(demo, w, h) && scene.height >= 200, scene && demo ? `scene ${Math.round(scene.width)} by ${Math.round(scene.height)}, frame ends at ${Math.round(demo.y + demo.height)}` : 'missing');
     await page.waitForTimeout(1600);
     const played = await readout(page);
-    check(`${tag} the demo day plays from 08:00 and the page stays at the top until a press`, played > START && played < END && rest === 0, `${clock(played)}, scroll ${rest} before the first press`);
+    check(`${tag} the demo plays by itself and the page stays at the top until a press`, played > 0 && played < STORY && MOMENTS.includes(await phase(page)) && rest === 0, `${secs(played)} into the story, scroll ${rest} before the first press`);
     const bar = await page.evaluate(() => {
       const el = document.querySelector('[data-site=demo]');
       return { sliders: el.querySelectorAll('[role=slider], [data-slot=slider], input[type=range], [data-readout]').length, times: (el.innerText.match(/\d\d:\d\d/g) ?? []).length, high: Math.round(el.getBoundingClientRect().height - el.querySelector('[aria-roledescription=space]').getBoundingClientRect().height) };
     });
     check(`${tag} the demo has no slider and no clock`, bar.sliders === 0 && bar.times === 0 && bar.high === 0, `${bar.sliders} sliders, ${bar.times} times, ${bar.high} px under the scene`);
+    const single = await page.evaluate(() => {
+      const el = document.querySelector('[aria-roledescription=space]');
+      const named = [document.body.textContent, ...[...document.querySelectorAll('[aria-label], [title], [alt]')].flatMap((e) => [e.getAttribute('aria-label'), e.getAttribute('title'), e.getAttribute('alt')])].filter((v) => /harbor|lantern/i.test(v ?? ''));
+      return { stacks: Number(el.dataset.stacks), plates: [...el.querySelectorAll('[data-label=plate]')].map((e) => e.textContent), named: named.length, frames: Number(el.dataset.frames) };
+    });
+    check(`${tag} the demo draws one stack with the label memory and the page holds no text harbor or lantern`, single.stacks === 1 && single.plates.join() === 'memory' && single.named === 0, `${single.stacks} stacks, labels ${single.plates.join(' ') || 'none'}, ${single.named} texts with a project name`);
+    const early = single.frames === 0 ? await paint(page) : null;
+    await page.evaluate(() => {
+      const demo = document.querySelector('[data-site=demo]');
+      const seen = (window.__line = { boxes: [], lines: {} });
+      const look = () => {
+        const canvas = demo.querySelector('canvas')?.getBoundingClientRect();
+        const text = demo.querySelector('[data-site=moment]')?.textContent.trim();
+        if (!canvas) return;
+        const d = demo.getBoundingClientRect();
+        const box = [d.height, canvas.left - d.left, canvas.top - d.top, canvas.width, canvas.height].map((v) => Math.round(v * 10) / 10).join(' ');
+        if (!seen.boxes.includes(box)) seen.boxes.push(box);
+        if (text) seen.lines[demo.dataset.moment] = text;
+      };
+      new MutationObserver(look).observe(demo, { attributes: true, attributeFilter: ['data-moment'] });
+      look();
+    });
 
     await page.mouse.move(2, 2);
     const toggle = page.locator('nav [role=switch]');
@@ -810,11 +843,27 @@ async function walk(b, site, w, h, scheme) {
       await tap(toggle).catch(() => {});
       scene = await centre(page);
       await page.waitForTimeout(500);
-      return { ground: await ground(page), light: (await paint(page)).light, on: await toggle.getAttribute('aria-checked').catch(() => null) };
+      const shot = await paint(page);
+      return { ground: await ground(page), light: shot.light, lime: shot.lime, on: await toggle.getAttribute('aria-checked').catch(() => null) };
     };
-    const { drawn, forced, home } = await rested(page, async () => ({ drawn: await paint(page), forced: await flip(), home: await flip() }));
+    const under = async () => {
+      const line = await box(page, '[data-site=moment]');
+      const hide = await page.addStyleTag({ content: '[data-site=moment] { visibility: hidden !important; }' });
+      const { w: wide, h: high, n, px } = decode(await page.screenshot({ clip: line }));
+      await hide.evaluate((el) => el.remove());
+      let inked = 0;
+      for (let i = 0; i < wide * high; i++) if (Math.abs(px[i * n] - px[0]) > 20 || Math.abs(px[i * n + 1] - px[1]) > 20 || Math.abs(px[i * n + 2] - px[2]) > 20) inked++;
+      return inked;
+    };
+    const { drawn, covered, forced, home } = await rested(page, async () => ({ drawn: await paint(page), covered: await under(), forced: await flip(), home: await flip() }));
     check(`${tag} the scene draws real pixels`, drawn.share > 0.02 && drawn.blue > 400, `${drawn.inked} pixels off the ground, ${(drawn.share * 100).toFixed(1)} percent of the scene, ${drawn.blue} in the accent`);
-    check(`${tag} every colour of the scene is a gray of the page or the one accent`, drawn.blue > 400 && drawn.odd === 0, `${drawn.odd} pixels of another hue`);
+    check(`${tag} every colour of the scene is a gray of the page, the one blue or the lime of the rule`, drawn.blue > 400 && drawn.odd === 0, `${drawn.odd} pixels of another hue`);
+    const token = await page.evaluate(() => ['--rule', '--background'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
+    check(
+      `${tag} the frame of the rule is drawn in the lime token of a hue between 62 and 80 degrees with a contrast of at least 3 to 1 against the ground, in both themes, and no lime is drawn before the rule`,
+      drawn.limed >= 62 && drawn.limed <= 80 && apart(token[0], token[1]) >= 3 && drawn.lime > 150 && forced.lime > 150 && early?.lime === 0,
+      `token ${token[0]} with a hue of ${drawn.limed.toFixed(0)} degrees and ${apart(token[0], token[1]).toFixed(1)} to 1, ${drawn.lime} lime pixels with the frame, ${forced.lime} in the other theme and ${early ? early.lime : 'no picture'} before the rule`,
+    );
 
     const look = await page.evaluate(() => ({ ground: getComputedStyle(document.body).backgroundColor, tones: [getComputedStyle(document.body).color, getComputedStyle(document.querySelector('footer')).borderTopColor] }));
     const seen = (site.tones[scheme] ??= look.tones);
@@ -855,7 +904,7 @@ async function walk(b, site, w, h, scheme) {
     const tiny = await page.evaluate(() => [...document.querySelectorAll('[data-site=demo] [data-label]')].map((e) => e.innerText));
     const wrong = faults([...tiny, ...said.map((v) => v.text), (await page.locator('[aria-roledescription=space]').getAttribute('aria-label')) ?? '']);
     const loud = tiny.filter((v) => v !== v.toLowerCase() || v.trim().split(/\s+/).length > 3);
-    check(`${tag} the wording rules hold in every text of the scene and every tiny label is lower case`, tiny.length >= 9 && said.length >= 28 && new Set(said.map((v) => v.text)).size >= 24 && !wrong.length && !loud.length, `${tiny.length} labels, ${said.length} headlines${[...wrong, ...loud].length ? `, ${[...wrong, ...loud].slice(0, 3).join(' | ')}` : ''}`);
+    check(`${tag} the wording rules hold in every text of the scene and every tiny label is lower case`, tiny.length >= 8 && said.length >= 11 && new Set(said.map((v) => v.text)).size >= 11 && !wrong.length && !loud.length, `${tiny.length} labels, ${said.length} headlines${[...wrong, ...loud].length ? `, ${[...wrong, ...loud].slice(0, 3).join(' | ')}` : ''}`);
     await page.waitForTimeout(600);
 
     const cx = scene.x + scene.width / 2;
@@ -955,6 +1004,19 @@ async function walk(b, site, w, h, scheme) {
     check(`${tag} the logo has the foreground colour of the page`, inked.logo.length === 1 && inked.logo[0] === inked.text, `logo ${inked.logo.join(' ') || 'missing'}, text ${inked.text}`);
     check(`${tag} no word of the typed sentence has an underline`, underlined === 0, `${underlined} underlined parts`);
     check(`${tag} screen readers get one still sentence and no live updates while names change`, s.spoken === SPOKEN && typed.said.length === 1 && !s.live, typed.said.join(' | '));
+
+    const line = await page.evaluate(() => {
+      const p = document.querySelector('[data-site=moment]');
+      const cs = getComputedStyle(p);
+      return { ...window.__line, ink: cs.color, ground: getComputedStyle(document.body).backgroundColor, size: parseFloat(cs.fontSize), page: cs.fontFamily === getComputedStyle(document.body).fontFamily, plain: cs.backgroundImage === 'none' && cs.backgroundColor === 'rgba(0, 0, 0, 0)' && cs.borderTopWidth === '0px' && cs.boxShadow === 'none', quiet: p.getAttribute('aria-hidden') === 'true' && !p.closest('[aria-live], [role=status], [role=alert]') };
+    });
+    const lines = Object.values(line.lines);
+    const flawed = faults([...lines, (await page.locator('[aria-roledescription=space]').getAttribute('aria-label')) ?? '']);
+    check(
+      `${tag} the line of the moment is plain text in the page font of at least 16 px with a contrast of at least 4.5 to 1, stands over no part of the drawing, never changes the height of the demo or the place of the canvas, is not announced and passes the wording rules`,
+      lines.length >= 3 && new Set(lines).size === lines.length && line.boxes.length === 1 && line.page && line.plain && line.quiet && line.size >= 16 && against(line.ink, line.ground) >= 4.5 && covered === 0 && !flawed.length,
+      `${lines.length} lines, ${line.boxes.length} sets of boxes, ${line.size} px, ${against(line.ink, line.ground).toFixed(1)} to 1, ${covered} drawn pixels under the line${flawed.length ? `, ${flawed.slice(0, 2).join(' | ')}` : ''}`,
+    );
 
     const axe = await new AxeBuilder({ page }).analyze();
     const hits = axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`));
@@ -1089,8 +1151,9 @@ async function still(b, site) {
     const d1 = await draws(page);
     const carets = await page.evaluate(() => window.__typed.blink.map((v) => v.map((x) => x[0]).join(' ')));
     const full = await space(page);
-    check('reduced motion leaves the demo still at the end of the day', t0 === END && t1 === END && full.sheets > 20 && (await phase(page)) === 'still' && !errors.length, `${clock(t0)} then ${clock(t1)}, ${full.sheets} sheets`);
-    check('with reduced motion the full picture stands and no frame is drawn', full.sheets > 20 && full.blue > 3 && full.slabs > 3 && full.frames === 2 && d0 > 0 && d1 === d0, `${full.sheets} sheets, ${full.blue} blue sheets, ${full.slabs} slabs, ${full.frames} frames, ${d1 - d0} draws in 4 seconds`);
+    const summed = ((await page.locator('[data-site=moment]').textContent()) ?? '').trim();
+    check('reduced motion leaves the demo still after the four moments', t0 === STORY && t1 === STORY && full.sheets === 10 && (await phase(page)) === 'still' && !errors.length, `${secs(t0)} then ${secs(t1)}, ${full.sheets} sheets`);
+    check('with reduced motion the still picture shows the stock, the notes at the agents and the frame with one line, and no frame is drawn after the first', full.sheets === 10 && full.blue === 4 && full.slabs === 8 && full.frames === 1 && summed.length > 20 && !faults([summed]).length && d0 > 0 && d1 === d0, `${full.sheets} sheets, ${full.blue} blue sheets, ${full.slabs} slabs, ${full.frames} frame, "${summed}", ${d1 - d0} draws in 4 seconds`);
     const late = await drawn();
     await page.evaluate(() => scrollTo(0, 0));
     const pill = page.locator('[data-site=action] a >> nth=1');
@@ -1130,18 +1193,18 @@ async function arrival(b, site) {
       new MutationObserver(() => {
         const demo = document.querySelector('[data-site=demo]');
         if (!demo || late.at !== null) return;
-        const minute = Number(demo.dataset.minute);
+        const time = Number(demo.dataset.time ?? 0);
         if (!late.free && !demo.hasAttribute('data-wait')) late.free = performance.now();
-        if (document.querySelector('[aria-roledescription=space][data-ready="1"]')) late.at = [minute, performance.now() - late.free];
-        else late.before = Math.max(late.before, minute);
-      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-minute', 'data-ready', 'data-wait'] });
+        if (document.querySelector('[aria-roledescription=space][data-ready="1"]')) late.at = [time, performance.now() - late.free];
+        else late.before = Math.max(late.before, time);
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-time', 'data-ready', 'data-wait'] });
     });
     await page.goto(site.url);
     await ready(page);
     const got = await page.evaluate(() => window.__late);
     await page.waitForTimeout(1500);
-    const later = (await readout(page)) - START;
-    check('the day stands at 08:00 until the scene has arrived and plays from there', got.at?.[1] > 1500 && got.before === 0 && got.at[0] === 0 && later > 10 && later < 60, `${clock(START + got.before)} before the scene, ${got.at ? `${clock(START + got.at[0])} at the arrival ${Math.round(got.at[1])} ms after the fade` : 'no arrival'}, ${clock(START + later)} 1.5 s later`);
+    const later = await readout(page);
+    check('the loop stands at the start until the scene has arrived and plays from there', got.at?.[1] > 1500 && got.before === 0 && got.at[0] === 0 && later > 500 && later < 3000, `${secs(got.before)} before the scene, ${got.at ? `${secs(got.at[0])} at the arrival ${Math.round(got.at[1])} ms after the fade` : 'no arrival'}, ${secs(later)} 1.5 s later`);
   } finally {
     await ctx.close();
   }
@@ -1156,47 +1219,68 @@ async function loop(b, site) {
     await centre(page);
     await page.mouse.move(2, 2);
     await page.evaluate(() => {
-      const el = document.querySelector('[data-site=demo]');
-      const log = (window.__loop = { rows: [], rest: [] });
-      const note = () => {
-        const row = [performance.now(), Number(el.dataset.minute), el.dataset.phase, window.__gl.draws];
-        if (row[2] === 'rest' && log.rows.at(-1)?.[2] !== 'rest') for (const ms of [1500, 4500]) setTimeout(() => log.rest.push(window.__gl.draws), ms);
-        log.rows.push(row);
-      };
-      new MutationObserver(note).observe(el, { attributes: true, attributeFilter: ['data-minute', 'data-phase'] });
+      const demo = document.querySelector('[data-site=demo]');
+      const el = demo.querySelector('[aria-roledescription=space]');
+      const log = (window.__loop = { rows: [] });
+      const note = () => log.rows.push([performance.now(), Number(demo.dataset.time), demo.dataset.moment, window.__gl.draws, ...['sheets', 'rides', 'flying', 'sweep', 'lit', 'frames', 'blue'].map((k) => Number(el.dataset[k])), demo.querySelector('[data-site=moment]')?.textContent ?? '']);
+      new MutationObserver(note).observe(demo, { attributes: true, attributeFilter: ['data-time', 'data-moment'] });
+      new MutationObserver(note).observe(el, { attributes: true, attributeFilter: ['data-sheets', 'data-rides', 'data-flying', 'data-sweep', 'data-lit', 'data-frames', 'data-blue'] });
       note();
     });
     const marks = () => page.evaluate(() => `${['h1', '[data-site=typed]', '[data-site=demo]', '#faq', 'footer'].map((q) => document.querySelector(q).getBoundingClientRect()).map((r) => `${Math.round(r.top)} ${Math.round(r.height)}`).join()} at ${Math.round(scrollY)}`);
-    const state = () => page.evaluate(() => ({ minute: Number(document.querySelector('[data-site=demo]').dataset.minute), phase: document.querySelector('[data-site=demo]').dataset.phase, draws: window.__gl.draws }));
+    const state = () => page.evaluate(() => ({ time: Number(document.querySelector('[data-site=demo]').dataset.time), moment: document.querySelector('[data-site=demo]').dataset.moment, draws: window.__gl.draws }));
     const places = [await marks()];
     const lap = async (n) => {
-      for (const name of ['rest', 'back', 'play']) {
-        await waitFor(async () => (await phase(page)) === name, 45000, 40);
+      for (const name of n ? ['find', 'rule', 'back', 'save', 'carry on'] : ['carry on', 'find', 'rule', 'back', 'save', 'carry on']) {
+        await waitFor(async () => (await phase(page)) === name, 60000, 40);
         places.push(await marks());
       }
-      await waitFor(async () => (await readout(page)) > START + 20, 5000, 40);
+      await page.waitForTimeout(300);
       const log = await page.evaluate(() => window.__loop);
-      const runs = [];
+      const all = [];
       for (const row of log.rows) {
-        if (runs.at(-1)?.name !== row[2]) runs.push({ name: row[2], rows: [] });
-        runs.at(-1).rows.push(row);
+        if (all.at(-1)?.name !== row[2]) all.push({ name: row[2], rows: [] });
+        all.at(-1).rows.push(row);
       }
-      const [play, rest, back, again] = runs.slice(n * 3);
-      const steps = (rows) => rows.slice(1).map((r, i) => r[1] - rows[i][1]);
+      const runs = all.slice(n * 5);
+      if (runs.length < 7) return { lines: false, linesText: all.map((r) => r.name).join(", "), kinds: false, kindsText: "", pace: false, paceText: `only ${runs.length} parts of the loop`, calm: [-1] };
+      const [first, carry, find, rule, back, save, again] = runs;
       const took = (from, to) => (to?.rows[0][0] ?? NaN) - (from?.rows[0][0] ?? NaN);
-      const whole = (took(play, rest) * 600) / (600 - (play?.rows[0][1] ?? 0));
-      const order = runs.slice(n * 3, n * 3 + 4).map((r) => r.name).join(' ');
+      const most = (run, k) => Math.max(...(run?.rows ?? [[]]).map((r) => r[k] ?? 0));
+      const steps = (rows) => rows.slice(1).map((r, i) => r[1] - rows[i][1]);
+      const order = runs.slice(0, 7).map((r) => r.name).join(', ');
+      const whole = took(carry, again);
+      const shown = [carry, find, rule, save].map((r) => r?.rows.at(-1)[11].trim() ?? '');
+      const long = [took(carry, find), took(find, rule), took(rule, back), took(save, again)];
+      const glide = steps(back?.rows ?? []);
+      const calm = (run, from, to) => {
+        const rows = (run?.rows ?? []).filter((r) => r[1] >= from && r[1] <= to);
+        return rows.length > 20 ? rows.at(-1)[3] - rows[0][3] : -1;
+      };
+      const flight = find?.rows.find((r) => r[6] > 0)?.[0] ?? 0;
+      const swept = find?.rows.filter((r) => r[7] > 0).at(-1)?.[0] ?? Infinity;
       return {
-        ok: order === 'play rest back play' && play.rows[0][1] < 150 && steps(play.rows).every((v) => v >= 0 && v < 30) && Math.abs(whole - 30000) < 2500 && rest.rows.every((r) => r[1] === 600) && Math.abs(took(rest, back) - 5000) < 700 && back.rows.length > 25 && steps(back.rows).every((v) => v <= 0 && v > -60) && back.rows.at(-1)[1] < 15 && Math.abs(took(back, again) - 2000) < 500 && again.rows[0][1] < 15 && steps(again.rows).every((v) => v >= 0 && v < 30),
-        text: `${order}, a whole day in ${(whole / 1000).toFixed(1)} s, rest ${(took(rest, back) / 1000).toFixed(1)} s, return ${(took(back, again) / 1000).toFixed(1)} s in ${back?.rows.length} steps of at most ${Math.max(0, ...steps(back?.rows ?? []).map((v) => -v))} minutes`,
-        still: log.rest.slice(-2),
+        lines: order === 'save, carry on, find, rule, back, save, carry on' && shown.every((v) => v.length > 10) && new Set(shown).size === 4 && long.every((v) => v >= 6000) && took(first, carry) >= 6000 && (back?.rows.at(-1)[11] ?? 'x') === '',
+        linesText: `${order}, lines for ${long.map(secs).join(', ')}, "${shown.join('" "')}"`,
+        kinds:
+          save.rows.at(-1)[4] - save.rows[0][4] === 1 && most(save, 5) === 1 && save.rows.at(-1)[5] === 0 && most(save, 6) === 0 && most(carry, 6) >= 3 && carry.rows.at(-1)[4] === carry.rows[0][4] && most(find, 7) === 1 && most(find, 8) >= 2 && most(find, 6) === 1 && flight > swept && [carry, rule, back, save].every((r) => most(r, 7) === 0 && most(r, 8) === 0) && [save, carry, find].every((r) => most(r, 9) === 0) && rule.rows[0][9] === 0 && rule.rows.at(-1)[9] === 1 && most(rule, 6) === 0,
+        kindsText: `save adds ${save ? save.rows.at(-1)[4] - save.rows[0][4] : '?'} sheet with ${most(save, 5)} note on the way, carry on has ${most(carry, 6)} notes in flight to one agent, find has ${most(find, 7)} sweep, ${most(find, 8)} lit notes and ${most(find, 6)} note in flight ${Math.round(flight - swept)} ms after the sweep, the frames go from ${rule?.rows[0][9]} to ${rule?.rows.at(-1)[9]} in rule`,
+        pace: whole >= 34000 && whole <= 44000 && back.rows.length > 25 && glide.every((v) => v <= 0 && v >= -0.034 * STORY) && back.rows.at(-1)[1] < 400 && Math.abs(took(back, save) - 2400) < 500 && save.rows[0][1] < 400,
+        paceText: `a whole loop in ${secs(whole)}, the return in ${secs(took(back, save))} in ${back?.rows.length} steps of at most ${Math.max(0, ...glide.map((v) => -v)).toFixed(0)} ms of the story`,
+        calm: [calm(carry, 16200, 18800), calm(rule, 34000, 37500)],
       };
     };
     const first = await lap(0);
-    const day = first.ok ? first : await lap(1);
-    check('the demo day plays by itself in about 30 seconds, rests for about 5 seconds, returns in about 2 seconds with no jump and plays again', day.ok, first.ok ? day.text : `${day.text}, after a first lap with ${first.text}`);
-    check('no frame is drawn while the full picture rests', day.still.length === 2 && day.still[0] === day.still[1], `${day.still[1] - day.still[0]} draws in 3 seconds of the rest`);
-    check('nothing else on the page moves while the demo plays, rests and returns', places.length >= 4 && new Set(places).size === 1, [...new Set(places)].join(' | '));
+    const day = first.pace ? first : await lap(1);
+    const lanes = await page.evaluate(() => {
+      const el = document.querySelector('[aria-roledescription=space]');
+      return [Number(el.dataset.through), Number(el.dataset.lanes)];
+    });
+    check('within one loop the four lines appear in the order save, carry on, find and rule, each for at least 6 seconds, and the demo names the present moment in an attribute', day.lines, day.linesText);
+    check('one note enters the memory in save, at least three notes leave together to one agent in carry on, a sweep and lit notes exist only in find before one note leaves, and the frame stands only from rule on with every lane through the frame', day.kinds && lanes[0] === lanes[1] && lanes[1] === 3, `${day.kindsText}, ${lanes[0]} of ${lanes[1]} lanes through the frame`);
+    check('the loop takes between 34 and 44 seconds, glides back in steps of at most 3.4 percent of the story and plays a second time', day.pace, first.pace ? day.paceText : `${day.paceText}, after a first lap with ${first.paceText}`);
+    check('no frame is drawn in the calm after a moment', day.calm.every((v) => v === 0), `${day.calm.join(' and ')} draws in the calm after carry on and after rule`);
+    check('nothing else on the page moves while the demo plays, rests and returns', places.length >= 7 && new Set(places).size === 1, [...new Set(places)].join(' | '));
 
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(800);
@@ -1206,7 +1290,7 @@ async function loop(b, site) {
     await centre(page);
     await page.waitForTimeout(1200);
     away.push(await state());
-    check('no frame is drawn while the demo is out of view and the day goes on from the same minute afterwards', away[1].minute === away[0].minute && away[1].draws === away[0].draws && away[2].minute > away[1].minute && away[2].minute < away[1].minute + 60 && away[2].draws > away[1].draws, away.map((v) => `${clock(START + v.minute)} with ${v.draws} draws`).join(', '));
+    check('no frame is drawn while the demo is out of view and the loop goes on from the same place afterwards', away[1].time === away[0].time && away[1].draws === away[0].draws && away[2].time > away[1].time && away[2].time < away[1].time + 3000, away.map((v) => `${secs(v.time)} with ${v.draws} draws`).join(', '));
 
     const hide = (hidden) =>
       page.evaluate((v) => {
@@ -1221,9 +1305,9 @@ async function loop(b, site) {
     await hide(false);
     await page.waitForTimeout(1200);
     dark.push(await state());
-    check('no frame is drawn while the tab is hidden and the day goes on from the same minute afterwards', dark[1].minute === dark[0].minute && dark[1].draws === dark[0].draws && dark[2].minute > dark[1].minute && dark[2].minute < dark[1].minute + 60 && dark[2].draws > dark[1].draws, dark.map((v) => `${clock(START + v.minute)} with ${v.draws} draws`).join(', '));
+    check('no frame is drawn while the tab is hidden and the loop goes on from the same place afterwards', dark[1].time === dark[0].time && dark[1].draws === dark[0].draws && dark[2].time > dark[1].time && dark[2].time < dark[1].time + 3000, dark.map((v) => `${secs(v.time)} with ${v.draws} draws`).join(', '));
 
-    await waitFor(async () => (await phase(page)) === 'play' && (await space(page)).blue >= 2 && (await readout(page)) < END - 150, 45000, 100);
+    await waitFor(async () => (await phase(page)) === 'carry on' && (await readout(page)) > 16000 && (await readout(page)) < 17500, 60000, 40);
     let over = null;
     for (const s of (await paint(page)).spots.slice(0, 8)) {
       await page.mouse.move(s.x, s.y);
@@ -1238,12 +1322,12 @@ async function loop(b, site) {
     await page.mouse.move(2, 2);
     await page.waitForTimeout(900);
     read.push(await state());
-    check('the day waits while the pointer rests on a note, the one line of words stays, and the day goes on afterwards', !!over && words.length > 3 && read[1].told === over && read[1].minute === read[0].minute && read[2].minute > read[1].minute, `${words}, ${read.map((v) => clock(START + v.minute)).join(' then ')}`);
+    check('the loop waits while the pointer rests on a note, the headline stays, and the loop goes on afterwards', !!over && words.length > 3 && read[1].told === over && read[1].time === read[0].time && read[2].time > read[1].time, `${words}, ${read.map((v) => secs(v.time)).join(' then ')}`);
 
     const scene = await box(page, '[aria-roledescription=space]');
-    await page.mouse.move(scene.x + scene.width * 0.8, scene.y + scene.height * 0.92);
+    await page.mouse.move(scene.x + scene.width * 0.8, scene.y + scene.height * 0.8);
     await page.mouse.down();
-    for (let n = 1; n <= 6; n++) await page.mouse.move(scene.x + scene.width * (0.8 - n * 0.03), scene.y + scene.height * 0.92);
+    for (let n = 1; n <= 6; n++) await page.mouse.move(scene.x + scene.width * (0.8 - n * 0.03), scene.y + scene.height * 0.8);
     await page.waitForTimeout(300);
     const turn = [await state()];
     await page.waitForTimeout(1500);
@@ -1252,7 +1336,7 @@ async function loop(b, site) {
     await page.mouse.move(2, 2);
     await page.waitForTimeout(900);
     turn.push(await state());
-    check('the day waits while a visitor turns the scene and goes on afterwards', turn[1].minute === turn[0].minute && turn[2].minute > turn[1].minute, turn.map((v) => clock(START + v.minute)).join(' then '));
+    check('the loop waits while a visitor turns the scene and goes on afterwards', turn[1].time === turn[0].time && turn[2].time > turn[1].time, turn.map((v) => secs(v.time)).join(' then '));
 
     const o = await across(page, 1440);
     check('the loop has no console error and nothing wider than the screen', !errors.length && o.ok, errors.join(' | ') || o.text);
@@ -1291,6 +1375,96 @@ async function hues(b, site, scheme, units) {
   } finally {
     await ctx.close();
   }
+}
+
+function gauge() {
+  const m = (window.__m = { frames: [], long: [], commits: [], names: {}, arrived: 0 });
+  const hook = {
+    supportsFiber: true,
+    isDisabled: false,
+    renderers: new Map(),
+    inject(r) {
+      const id = this.renderers.size + 1;
+      this.renderers.set(id, r);
+      m.names[id] = r.rendererPackageName ?? '';
+      return id;
+    },
+    checkDCE() {},
+    onCommitFiberUnmount() {},
+    onPostCommitFiberRoot() {},
+    setStrictMode() {},
+    onCommitFiberRoot(id, root) {
+      const demo = document.querySelector('[data-site=demo]');
+      const walk = (next, prev, inside) => {
+        let hit = false;
+        const mine = inside || (!!demo && !!next.child && next.child.stateNode === demo);
+        if (mine && typeof next.type === 'function' && next.flags & 1) hit = true;
+        if (!prev || next.child !== prev.child) for (let c = next.child; c; c = c.sibling) if (walk(c, c.alternate, mine)) hit = true;
+        return hit;
+      };
+      let mine = m.names[id] !== 'react-dom';
+      try {
+        if (!mine) mine = walk(root.current, root.current.alternate, false);
+      } catch {
+        mine = false;
+      }
+      if (mine) m.commits.push(performance.now());
+    },
+  };
+  Object.defineProperty(window, '__REACT_DEVTOOLS_GLOBAL_HOOK__', { value: hook, configurable: true, writable: true });
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) m.long.push([e.startTime, e.duration]);
+    }).observe({ type: 'longtask', buffered: true });
+  } catch {
+    m.long = null;
+  }
+  const tick = (now) => {
+    m.frames.push(now);
+    if (!m.arrived && document.querySelector('[aria-roledescription=space][data-ready="1"]')) m.arrived = now;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+async function timed(b, site, { w, h, dpr, rate }) {
+  const { ctx, page } = await context(b, { w, h, scheme: 'dark', dpr });
+  try {
+    await ctx.addInitScript(gauge);
+    if (rate > 1) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate });
+    await page.goto(site.url);
+    await ready(page);
+    await centre(page);
+    await page.mouse.move(2, 2);
+    await waitFor(async () => (await phase(page)) === 'carry on', 60000, 40);
+    const from = await page.evaluate(() => performance.now());
+    for (const name of ['find', 'rule', 'back', 'save', 'carry on']) await waitFor(async () => (await phase(page)) === name, 60000, 40);
+    return await page.evaluate((t0) => {
+      const m = window.__m;
+      const t1 = performance.now();
+      const frames = m.frames.filter((t) => t >= t0 && t <= t1);
+      const gaps = frames.slice(1).map((t, i) => t - frames[i]).sort((a, z) => a - z);
+      const long = (m.long ?? []).filter(([t]) => t >= Math.max(t0, m.arrived) && t <= t1).map((v) => v[1]);
+      return { seconds: (t1 - t0) / 1000, frames: frames.length, p95: gaps[Math.floor(gaps.length * 0.95)] ?? Infinity, worst: gaps.at(-1) ?? Infinity, long: Math.max(0, ...long), tasks: long.length, commits: m.commits.filter((t) => t >= t0 && t <= t1).length / ((t1 - t0) / 1000) };
+    }, from);
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function fluid(b, site) {
+  const best = async (shape, good) => {
+    const runs = [];
+    for (let n = 0; n < 3 && !runs.some(good); n++) runs.push(await timed(b, site, shape));
+    return { runs, got: runs.find(good) ?? runs.reduce((a, v) => (v.p95 < a.p95 ? v : a), runs[0]) };
+  };
+  const text = (runs) => runs.map((v) => `${v.p95.toFixed(1)} ms at the 95th percentile, ${v.worst.toFixed(0)} ms at worst, ${v.tasks} long tasks of at most ${v.long.toFixed(0)} ms and ${v.commits.toFixed(1)} commits a second in ${v.frames} frames`).join(' | ');
+  const phone = await best({ w: 390, h: 664, dpr: 1, rate: 4 }, (v) => v.frames > 600 && v.p95 < 34 && v.long <= 50);
+  check('with the processor slowed four times at 390x664 the 95th percentile of the gaps between frames over one loop is under 34 ms and no task is longer than 50 ms once the scene has arrived', phone.runs.some((v) => v.frames > 600 && v.p95 < 34 && v.long <= 50), text(phone.runs));
+  const desk = await best({ w: 1440, h: 900, dpr: 2, rate: 1 }, (v) => v.frames > 600 && v.p95 < 17);
+  check('at 1440x900 with a pixel ratio of 2 the 95th percentile of the gaps between frames over one loop is under 17 ms', desk.runs.some((v) => v.frames > 600 && v.p95 < 17), text(desk.runs));
+  const all = [...phone.runs, ...desk.runs];
+  check('the demo makes at most 2 React commits a second while the loop plays', all.every((v) => v.commits <= 2) && all.every((v) => v.frames > 100), all.map((v) => v.commits.toFixed(2)).join(' and '));
 }
 
 async function chance(b, site, seed, changes, scheme = 'dark') {
@@ -2328,6 +2502,7 @@ try {
     await arrival(b, plain);
     await loop(b, plain);
   });
+  await run('smooth walk', () => fluid(b, plain));
   await run('random typing walk', () => random(b, plain));
   await run('switch point walk', () => fit(b, plain));
   await run('first pair walk', () => pair(b, plain));
