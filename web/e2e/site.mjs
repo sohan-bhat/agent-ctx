@@ -1400,7 +1400,7 @@ async function pair(b, site) {
       await new Promise((done) => setTimeout(done, 5000));
       await route.continue().catch(() => {});
     });
-    await slow.page.goto(site.url);
+    await slow.page.goto(site.url, { waitUntil: 'commit' });
     await slow.page.waitForSelector('[data-site=typed]', { state: 'attached' });
     await watch(slow.page);
     await ready(slow.page);
