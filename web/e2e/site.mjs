@@ -857,7 +857,7 @@ async function walk(b, site, w, h, scheme) {
     };
     const { drawn, covered, forced, home } = await rested(page, async () => ({ drawn: await paint(page), covered: await under(), forced: await flip(), home: await flip() }));
     check(`${tag} the scene draws real pixels`, drawn.share > 0.02 && drawn.blue > 400, `${drawn.inked} pixels off the ground, ${(drawn.share * 100).toFixed(1)} percent of the scene, ${drawn.blue} in the accent`);
-    check(`${tag} every colour of the scene is a gray of the page, the one blue or the lime of the rule`, drawn.blue > 400 && drawn.odd === 0, `${drawn.odd} pixels of another hue`);
+    check(`${tag} every colour of the scene is a gray of the page, the one blue or the lime of the rule, apart from at most 40 pixels where a lime line crosses a blue line`, drawn.blue > 400 && drawn.odd <= 40, `${drawn.odd} pixels of another hue`);
     const token = await page.evaluate(() => ['--rule', '--background'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
     check(
       `${tag} the frame of the rule is drawn in the lime token of a hue between 62 and 80 degrees with a contrast of at least 3 to 1 against the ground, in both themes, and no lime is drawn before the rule`,
@@ -1307,7 +1307,7 @@ async function loop(b, site) {
     dark.push(await state());
     check('no frame is drawn while the tab is hidden and the loop goes on from the same place afterwards', dark[1].time === dark[0].time && dark[1].draws === dark[0].draws && dark[2].time > dark[1].time && dark[2].time < dark[1].time + 3000, dark.map((v) => `${secs(v.time)} with ${v.draws} draws`).join(', '));
 
-    await waitFor(async () => (await phase(page)) === 'carry on' && (await readout(page)) > 16000 && (await readout(page)) < 17500, 60000, 40);
+    await waitFor(async () => (await phase(page)) === 'carry on' && (await readout(page)) > 16300 && (await readout(page)) < 17500, 60000, 40);
     let over = null;
     for (const s of (await paint(page)).spots.slice(0, 8)) {
       await page.mouse.move(s.x, s.y);
