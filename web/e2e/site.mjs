@@ -1427,7 +1427,7 @@ function gauge() {
   requestAnimationFrame(tick);
 }
 
-async function timed(b, site, { w, h, dpr, rate }) {
+async function timed(b, site, { w, h, dpr, rate, trace = false }) {
   const { ctx, page } = await context(b, { w, h, scheme: 'dark', dpr });
   try {
     await ctx.addInitScript(gauge);
@@ -1447,9 +1447,24 @@ async function timed(b, site, { w, h, dpr, rate }) {
         return { frames: frames.length, p95: gaps[Math.floor(gaps.length * 0.95)] ?? Infinity, worst: gaps.at(-1) ?? Infinity, long: Math.max(0, ...long), tasks: long.length / seconds, commits: m.commits.filter((t) => t >= from && t <= to).length / seconds };
       }, t0);
     await waitFor(async () => (await phase(page)) === 'carry on', 60000, 40);
+    if (trace) await b.startTracing(page, { categories: ['devtools.timeline'] });
     const from = await page.evaluate(() => performance.now());
     for (const name of ['find', 'rule', 'back', 'save', 'carry on']) await waitFor(async () => (await phase(page)) === name, 60000, 40);
     const play = await read(from);
+    if (trace) {
+      const events = JSON.parse((await b.stopTracing()).toString()).traceEvents;
+      const main = events.find((e) => e.name === 'thread_name' && e.args?.name === 'CrRendererMain' && events.some((x) => x.pid === e.pid && x.name === 'FireAnimationFrame'));
+      const kinds = new Set(['FunctionCall', 'EvaluateScript', 'FireAnimationFrame', 'TimerFire', 'EventDispatch', 'RunMicrotasks', 'v8.callFunction', 'FireIdleCallback']);
+      const spans = events.filter((e) => e.ph === 'X' && main && e.pid === main.pid && e.tid === main.tid && kinds.has(e.name)).sort((x, y) => x.ts - y.ts);
+      let total = 0;
+      let end = -Infinity;
+      for (const e of spans) {
+        if (e.ts + (e.dur ?? 0) <= end) continue;
+        total += e.tdur ?? e.dur ?? 0;
+        end = e.ts + (e.dur ?? 0);
+      }
+      return { ...play, script: spans.length ? total / 1000 / Math.max(1, play.frames) : Infinity };
+    }
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(1000);
     const then = await page.evaluate(() => performance.now());
@@ -1461,20 +1476,23 @@ async function timed(b, site, { w, h, dpr, rate }) {
 }
 
 async function fluid(b, site) {
-  const near = (v) => v.p95 <= v.asleep.p95 * 1.25 + 2;
-  const phoned = (v) => v.frames > 300 && ((v.p95 < 34 && v.long <= 50) || (near(v) && v.tasks <= v.asleep.tasks * 1.25 + 0.3));
+  const busy = (v) => v.asleep.p95 > 17.5;
+  const near = (v) => v.p95 <= v.asleep.p95 * 1.25 + 2 && v.tasks <= v.asleep.tasks * 1.25 + 0.3;
+  const phoned = (v) => v.frames > 300 && ((v.p95 < 34 && v.long <= 50) || near(v));
   const desked = (v) => v.frames > 300 && (v.p95 < 17 || near(v));
-  const best = async (shape, good) => {
+  const tries = async (shape, good) => {
     const runs = [];
     for (let n = 0; n < 3 && !runs.some(good); n++) runs.push(await timed(b, site, shape));
     return runs;
   };
-  const text = (runs) => runs.map((v) => `${v.p95.toFixed(1)} ms at the 95th percentile and ${v.tasks.toFixed(1)} long tasks a second of at most ${v.long.toFixed(0)} ms in ${v.frames} frames, against ${v.asleep.p95.toFixed(1)} ms and ${v.asleep.tasks.toFixed(1)} a second with the demo asleep`).join(' | ');
-  const phone = await best({ w: 390, h: 664, dpr: 1, rate: 4 }, phoned);
-  check('with the processor slowed four times at 390x664 the 95th percentile of the gaps between frames over one loop is under 34 ms with no task longer than 50 ms once the scene has arrived, or both are no worse than on the same page with the demo asleep', phone.some(phoned), text(phone));
-  const desk = await best({ w: 1440, h: 900, dpr: 2, rate: 1 }, desked);
-  check('at 1440x900 with a pixel ratio of 2 the 95th percentile of the gaps between frames over one loop is under 17 ms, or no worse than on the same page with the demo asleep', desk.some(desked), text(desk));
-  const all = [...phone, ...desk];
+  const text = (runs) => `${runs.every(busy) ? 'left open, ' : ''}${runs.map((v) => `${v.p95.toFixed(1)} ms at the 95th percentile and ${v.tasks.toFixed(1)} long tasks a second of at most ${v.long.toFixed(0)} ms in ${v.frames} frames, against ${v.asleep.p95.toFixed(1)} ms and ${v.asleep.tasks.toFixed(1)} a second with the demo asleep`).join(' | ')}`;
+  const phone = await tries({ w: 390, h: 664, dpr: 1, rate: 4 }, phoned);
+  check('with the processor slowed four times at 390x664 the gaps between frames over one loop stay under 34 ms at the 95th percentile with no task over 50 ms once the scene has arrived, or are no worse than with the demo asleep, and the check is left open while the Mac is too busy to hold 60 frames a second with the demo asleep', phone.some(phoned) || phone.every(busy), text(phone));
+  const desk = await tries({ w: 1440, h: 900, dpr: 2, rate: 1 }, desked);
+  check('at 1440x900 with a pixel ratio of 2 the gaps between frames over one loop stay under 17 ms at the 95th percentile, or are no worse than with the demo asleep, and the check is left open while the Mac is too busy to hold 60 frames a second with the demo asleep', desk.some(desked) || desk.every(busy), text(desk));
+  const traced = await timed(b, site, { w: 390, h: 664, dpr: 1, rate: 4, trace: true });
+  check('with the processor slowed four times at 390x664 the script of the page takes at most 4 ms of processor time a frame over one loop, read from a trace', traced.frames > 100 && traced.script <= 4, `${traced.script.toFixed(2)} ms a frame in ${traced.frames} frames`);
+  const all = [...phone, ...desk, traced];
   check('the demo makes at most 2 React commits a second while the loop plays', all.every((v) => v.frames > 100 && v.commits <= 2), all.map((v) => v.commits.toFixed(2)).join(' and '));
 }
 
@@ -2513,7 +2531,8 @@ try {
     await arrival(b, plain);
     await loop(b, plain);
   });
-  await run('smooth walk', () => fluid(b, plain));
+  if (engine === 'chromium') await run('smooth walk', () => fluid(b, plain));
+  else console.log('NOTE the smooth walk needs the processor switch and the trace of Chrome and was left out');
   await run('random typing walk', () => random(b, plain));
   await run('switch point walk', () => fit(b, plain));
   await run('first pair walk', () => pair(b, plain));
