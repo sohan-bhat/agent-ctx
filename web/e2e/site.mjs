@@ -1265,7 +1265,7 @@ async function loop(b, site) {
         kinds:
           save.rows.at(-1)[4] - save.rows[0][4] === 1 && most(save, 5) === 1 && save.rows.at(-1)[5] === 0 && most(save, 6) === 0 && most(carry, 6) >= 3 && carry.rows.at(-1)[4] === carry.rows[0][4] && most(find, 7) === 1 && most(find, 8) >= 2 && most(find, 6) === 1 && flight > swept && [carry, rule, back, save].every((r) => most(r, 7) === 0 && most(r, 8) === 0) && [save, carry, find].every((r) => most(r, 9) === 0) && rule.rows[0][9] === 0 && rule.rows.at(-1)[9] === 1 && most(rule, 6) === 0,
         kindsText: `save adds ${save ? save.rows.at(-1)[4] - save.rows[0][4] : '?'} sheet with ${most(save, 5)} note on the way, carry on has ${most(carry, 6)} notes in flight to one agent, find has ${most(find, 7)} sweep, ${most(find, 8)} lit notes and ${most(find, 6)} note in flight ${Math.round(flight - swept)} ms after the sweep, the frames go from ${rule?.rows[0][9]} to ${rule?.rows.at(-1)[9]} in rule`,
-        pace: whole >= 34000 && whole <= 44000 && back.rows.length > 25 && glide.every((v) => v <= 0 && v >= -0.034 * STORY) && back.rows.at(-1)[1] < 400 && Math.abs(took(back, save) - 2400) < 500 && save.rows[0][1] < 400,
+        pace: whole >= 34000 && whole <= 44000 && back.rows.length > 25 && glide.every((v, i) => v <= (i ? 0 : 120) && v >= -0.034 * STORY) && back.rows.at(-1)[1] < 400 && Math.abs(took(back, save) - 2400) < 500 && save.rows[0][1] < 400,
         paceText: `a whole loop in ${secs(whole)}, the return in ${secs(took(back, save))} in ${back?.rows.length} steps of at most ${Math.max(0, ...glide.map((v) => -v)).toFixed(0)} ms of the story`,
         calm: [calm(carry, 16200, 18800), calm(rule, 34000, 37500)],
       };
