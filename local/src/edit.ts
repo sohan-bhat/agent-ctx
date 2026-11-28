@@ -25,9 +25,26 @@ const TOKEN = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
 const PLAINKEY = /^[A-Za-z0-9_][\w .@/+-]*$/;
 const MARKS = /^(---|\.\.\.)([ \t]|$)/;
 const BARE = /[^\s,\]}#]+(?: \d{2}:[^\s,\]}#]+)?/y;
-const FORMS = /^(true|false|[+-]?(inf|nan)|0x[0-9A-Fa-f_]+|0o[0-7_]+|0b[01_]+|[+-]?\d[\d_]*(\.\d[\d_]*)?([eE][+-]?\d[\d_]*)?|\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:\d{2})?)?|\d{2}:\d{2}(:\d{2}(\.\d+)?)?)$/;
+const FORMS = /^(true|false|[+-]?(inf|nan)|0x[0-9A-Fa-f](_?[0-9A-Fa-f])*|0o[0-7](_?[0-7])*|0b[01](_?[01])*|[+-]?(0|[1-9](_?\d)*)(\.\d(_?\d)*)?([eE][+-]?\d(_?\d)*)?|\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})?)?|\d{2}:\d{2}:\d{2}(\.\d+)?)$/;
 
 export class Odd extends Error {}
+
+interface Shelf { kind: 'table'; how: 'root' | 'head' | 'soft' | 'dots' | 'fixed'; keys: Map<string, Room> }
+type Room = Shelf | { kind: 'list'; items: Shelf[] } | { kind: 'leaf' };
+
+const room = (how: Shelf['how']): Shelf => ({ kind: 'table', how, keys: new Map() });
+
+function dated(text: string): boolean {
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  const time = /(?:^|[Tt ])(\d{2}):(\d{2}):(\d{2})/.exec(text);
+  const zone = time ? /[+-](\d{2}):(\d{2})$/.exec(text) : null;
+  if (day) {
+    const [year, month, date] = day.slice(1).map(Number);
+    if (month < 1 || month > 12 || date < 1 || date > new Date(Date.UTC(year, month, 0)).getUTCDate()) return false;
+  }
+  if (time && (Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3]) > 59)) return false;
+  return !zone || (Number(zone[1]) < 24 && Number(zone[2]) < 60);
+}
 
 export const isObj = (value: unknown): value is Obj => typeof value === 'object' && value !== null && !Array.isArray(value);
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -224,11 +241,16 @@ export function peek(text: string, path: Step[]): unknown {
   return items.length === path.length ? plain(path.length ? items[items.length - 1].node : study(text)) : undefined;
 }
 
-function add(text: string, box: Node, label: string, value: unknown, nl: string, unit: string): string {
+function add(text: string, box: Node, label: string, value: unknown, nl: string, unit: string, first: boolean): string {
   const close = box.to - 1;
   const last = box.items.at(-1);
   const edge = head(text, close);
   const draw = (lead: string): string => JSON.stringify(value, null, unit).split('\n').join(nl + lead);
+  const one = box.items[0];
+  if (first && one) {
+    const own = blank(text.slice(head(text, one.at), one.at));
+    return own ? `${text.slice(0, head(text, one.at))}${pad(text, one.at)}${label}${draw(pad(text, one.at))},${nl}${text.slice(head(text, one.at))}` : `${text.slice(0, one.at)}${label}${JSON.stringify(value)}, ${text.slice(one.at)}`;
+  }
   if (blank(text.slice(edge, close))) {
     const lead = last && blank(text.slice(head(text, last.at), last.at)) ? pad(text, last.at) : pad(text, box.from) + unit;
     const row = `${lead}${label}${draw(lead)}${last && last.comma >= 0 ? ',' : ''}${nl}`;
@@ -270,7 +292,7 @@ function drop(text: string, box: Node, at: number): string {
   return rest;
 }
 
-export function put(text: string, path: Step[], value: unknown): string {
+export function put(text: string, path: Step[], value: unknown, first = false): string {
   const { boxes, items } = find(study(text), path);
   const nl = text.includes('\r\n') ? '\r\n' : '\n';
   const unit = /\n([ \t]+)"/.exec(text)?.[1] ?? '  ';
@@ -285,7 +307,7 @@ export function put(text: string, path: Step[], value: unknown): string {
   const step = path[items.length];
   const box = boxes[boxes.length - 1];
   if (path.slice(items.length + 1).some((one) => typeof one === 'number') || (typeof step === 'number' && step !== box.items.length)) throw new Odd(LAYOUT);
-  return proven(text, add(text, box, typeof step === 'number' ? '' : `${JSON.stringify(step)}: `, nest(path.slice(items.length + 1)), nl, unit), path, false, value);
+  return proven(text, add(text, box, typeof step === 'number' ? '' : `${JSON.stringify(step)}: `, nest(path.slice(items.length + 1)), nl, unit, first), path, false, value);
 }
 
 export function pull(text: string, path: Step[], kept: (keys: string[]) => boolean): string {
@@ -294,7 +316,8 @@ export function pull(text: string, path: Step[], kept: (keys: string[]) => boole
   const lone = (box: Node): boolean => box.items.length === 1 && blank(text.slice(box.from + 1, box.items[0].at)) && blank(text.slice(box.items[0].node.to, box.to - 1).replace(',', ''));
   let depth = path.length - 1;
   while (depth > 0 && lone(boxes[depth]) && !kept(path.slice(0, depth).map(String))) depth -= 1;
-  return proven(text, drop(text, boxes[depth], index[depth]), path, true);
+  const box = boxes[depth];
+  return proven(text, depth > 0 && lone(box) ? `${text.slice(0, box.from)}${box.kind === 'a' ? '[]' : '{}'}${text.slice(box.to)}` : drop(text, box, index[depth]), path, true);
 }
 
 function closing(text: string, at: number): number {
@@ -340,6 +363,7 @@ function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; ro
   });
   let at = 0;
   let depth = 0;
+  const anchors = new Set<string>();
   const odd = (): never => {
     throw new Odd(LAYOUT);
   };
@@ -360,8 +384,13 @@ function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; ro
       if (c >= text.length) {
         [r, c] = [r + 1, 0];
         if (r >= rows.length || MARKS.test(rows[r].text)) odd();
-      } else if (text[c] === '\\' && mark === '"') c += 2;
-      else if (text[c] !== mark) c += 1;
+      } else if (text[c] === '\\' && mark === '"') {
+        const next = text[c + 1];
+        const size = next === 'x' ? 2 : next === 'u' ? 4 : next === 'U' ? 8 : 0;
+        if (size && !new RegExp(`^[0-9a-fA-F]{${size}}$`).test(text.slice(c + 2, c + 2 + size))) odd();
+        if (next !== undefined && !size && !'0abt\tnvfre "/\\N_LP'.includes(next)) odd();
+        c += next === undefined ? 1 : 2 + size;
+      } else if (text[c] !== mark) c += 1;
       else if (mark === "'" && text[c + 1] === "'") c += 2;
       else return [r, c + 1];
     }
@@ -426,6 +455,7 @@ function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; ro
       while (wide(text[i])) i += 1;
       const prop = /^[&!][^ \t]*/.exec(text.slice(i))?.[0];
       if (!prop) break;
+      if (prop[0] === '&') anchors.add(prop.slice(1));
       mark += `${prop} `;
       i += prop.length;
     }
@@ -438,7 +468,8 @@ function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; ro
       at = row + 1;
       skip();
       const next = rows[at];
-      const node = next && next.dent > dent ? block(next.dent) : next && beside && next.dent === dent && dash(next.body) ? seq(dent) : null;
+      const deeper = next && next.dent > dent ? next : null;
+      const node = deeper ? (deeper.tab ? odd() : dash(deeper.body) || keyed(deeper.body) ? block(deeper.dent) : value(at, deeper.dent, dent, false)) : next && beside && next.dent === dent && dash(next.body) ? seq(dent) : null;
       if (!node) return leaf(row + 1, i, null, null);
       node.mark = mark + node.mark;
       return node;
@@ -448,11 +479,18 @@ function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; ro
       if (!top || (top[2] && top[4])) return odd();
       let deep = top[3] ? dent + Number(top[3]) : -1;
       let last = row + 1;
+      let lead = 0;
       let k = row + 1;
       for (; k < rows.length; k += 1) {
-        if (blank(rows[k].text)) continue;
-        if (deep < 0 && rows[k].dent > dent) deep = rows[k].dent;
-        if (deep < 0 || rows[k].dent < deep) break;
+        const line = rows[k];
+        if (blank(line.text)) {
+          if (deep < 0) lead = line.text.includes('\t') ? odd() : Math.max(lead, line.text.length);
+          else if (line.dent < deep && line.text.length > line.dent) odd();
+          else if (line.text.length > deep) last = k + 1;
+          continue;
+        }
+        if (deep < 0 && line.dent > dent) deep = lead > line.dent ? odd() : line.dent;
+        if (deep < 0 || line.dent < deep) break;
         last = k + 1;
       }
       const keep = (top[2] || top[4]) === '+';
@@ -472,11 +510,12 @@ function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; ro
       tailed(pos.r, pos.c);
       return leaf(pos.r + 1, pos.r === row ? pos.c : -1, ['flow', held], held);
     }
-    if (rest[0] === '*') return /^\*[^ \t]+[ \t]*(#.*)?$/.test(rest) ? leaf(row + 1, text.length, ['alias', bare(rest)], undefined) : odd();
+    if (rest[0] === '*') return /^\*[^ \t]+[ \t]*(#.*)?$/.test(rest) && anchors.has(bare(rest).slice(1)) ? leaf(row + 1, text.length, ['alias', bare(rest)], undefined) : odd();
     const first = bare(rest);
     const parts = [first];
     let end = row + 1;
-    if (/:[ \t]|:$/.test(first) || dash(first) || first.startsWith('? ')) odd();
+    let shut = /[ \t]#/.test(rest);
+    if (/:[ \t]|:$/.test(first) || dash(first) || first.startsWith('? ') || /^[%@`,\]}]/.test(rest)) odd();
     for (let k = row + 1; k < rows.length; k += 1) {
       const line = rows[k];
       if (blank(line.text)) {
@@ -485,7 +524,8 @@ function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; ro
       }
       if (line.dent <= dent || line.body[0] === '#') break;
       const more = bare(line.body);
-      if (line.tab || /:[ \t]|:$/.test(more)) odd();
+      if (shut || line.tab || /:[ \t]|:$/.test(more)) odd();
+      shut = /[ \t]#/.test(line.body);
       parts.push(more);
       end = k + 1;
     }
@@ -571,7 +611,7 @@ function bed(text: string, top: string): Bed {
   if (pairs.some((one) => !one.quoted && !PLAINKEY.test(one.key)) || hits.length > 1 || hits.some((one) => one.quoted || one.node.mark)) throw new Odd(LAYOUT);
   const pair = hits[0] ?? null;
   const node = pair?.node;
-  const empty = node?.kind === 'leaf' && node.stop >= 0 && (node.value === null || (isObj(node.value) && !Object.keys(node.value).length));
+  const empty = node?.kind === 'leaf' && node.row === pair?.row && node.stop >= 0 && (node.value === null || (isObj(node.value) && !Object.keys(node.value).length));
   if (node && node.kind !== 'map' && !empty) throw new Odd(LAYOUT);
   const kids = node?.kind === 'map' ? node.pairs : [];
   if (kids.some((kid) => !kid.quoted && !PLAINKEY.test(kid.key))) throw new Odd(LAYOUT);
@@ -681,17 +721,24 @@ export function tabled(text: string): Stmt[] {
   const bad = (): never => {
     throw new Odd(TABLED);
   };
+  const plain = (c: string, long: boolean): boolean => {
+    const code = c.charCodeAt(0);
+    return c === '\t' || (long && (c === '\n' || (c === '\r' && text[i + 1] === '\n'))) || (code >= 32 && code !== 127);
+  };
+  const remark = (): void => {
+    while (i < text.length && text[i] !== '\n' && !(text[i] === '\r' && text[i + 1] === '\n')) i = plain(text[i], false) ? i + 1 : bad();
+  };
   const gap = (lines: boolean): void => {
     for (;;) {
       const c = text[i];
-      if (c === ' ' || c === '\t' || (lines && (c === '\n' || c === '\r'))) i += 1;
-      else if (lines && c === '#') i = text.indexOf('\n', i) < 0 ? text.length : text.indexOf('\n', i);
+      if (c === ' ' || c === '\t' || (lines && (c === '\n' || (c === '\r' && text[i + 1] === '\n')))) i += 1;
+      else if (lines && c === '#') remark();
       else return;
     }
   };
   const close = (): number => {
     gap(false);
-    if (text[i] === '#') i = text.indexOf('\n', i) < 0 ? text.length : text.indexOf('\n', i);
+    if (text[i] === '#') remark();
     if (text[i] === '\r') i += 1;
     if (i < text.length && text[i] !== '\n') bad();
     i = Math.min(i + 1, text.length);
@@ -700,7 +747,7 @@ export function tabled(text: string): Stmt[] {
   const word = (): string => {
     const mark = text[i];
     const long = text.startsWith(mark.repeat(3), i);
-    const codes: Record<string, string> = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', e: '\u001b', '"': '"', '\\': '\\' };
+    const codes: Record<string, string> = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', '"': '"', '\\': '\\' };
     let out = '';
     i += long ? 3 : 1;
     if (long && text[i] === '\r') i += 1;
@@ -715,12 +762,13 @@ export function tabled(text: string): Stmt[] {
         return out + (long ? mark.repeat(run - 3) : '');
       }
       if (c !== '\\' || mark !== '"') {
+        if (!plain(c, long)) bad();
         out += c;
         i += 1;
         continue;
       }
       const next = text[i + 1] ?? '';
-      const size = next === 'u' ? 4 : next === 'U' ? 8 : next === 'x' ? 2 : 0;
+      const size = next === 'u' ? 4 : next === 'U' ? 8 : 0;
       const hex = text.slice(i + 2, i + 2 + size);
       if (Object.hasOwn(codes, next)) {
         out += codes[next];
@@ -760,19 +808,20 @@ export function tabled(text: string): Stmt[] {
     if (c !== '[' && c !== '{') {
       BARE.lastIndex = i;
       const found = BARE.exec(text)?.[0] ?? '';
-      if (!FORMS.test(found)) bad();
+      if (!FORMS.test(found) || !dated(found)) bad();
       i += found.length;
       return { from, to: i, value: { raw: found }, items: [], pairs: [] };
     }
     if ((depth += 1) > LEVELS) throw new Odd(DEEP);
     const end = c === '[' ? ']' : '}';
+    const list = c === '[';
     const items: Val[] = [];
     const pairs: { path: string[]; value: Val }[] = [];
     i += 1;
     for (;;) {
-      gap(true);
-      if (text[i] === end) break;
-      if (c === '[') items.push(value());
+      gap(list);
+      if (text[i] === end && (list || !pairs.length)) break;
+      if (list) items.push(value());
       else {
         const keys = path();
         if (text[i] !== '=') bad();
@@ -780,9 +829,10 @@ export function tabled(text: string): Stmt[] {
         gap(false);
         pairs.push({ path: keys, value: value() });
       }
-      gap(true);
+      gap(list);
       if (text[i] === ',') i += 1;
       else if (text[i] !== end) bad();
+      else if (!list) break;
     }
     i += 1;
     depth -= 1;
@@ -793,7 +843,7 @@ export function tabled(text: string): Stmt[] {
   const out: Stmt[] = [];
   for (;;) {
     gap(true);
-    if (i >= text.length) return out;
+    if (i >= text.length) return settle(out, text);
     const from = head(text, i);
     if (text[i] !== '[') {
       const keys = path();
@@ -811,6 +861,60 @@ export function tabled(text: string): Stmt[] {
     i += array ? 2 : 1;
     out.push({ from, to: close(), head: true, array, path: keys, value: null });
   }
+}
+
+function settle(rows: Stmt[], text: string): Stmt[] {
+  const bad = (): never => {
+    throw new Odd(TABLED);
+  };
+  const step = (from: Shelf, key: string, make: 'soft' | 'dots'): Shelf => {
+    const next = from.keys.get(key);
+    if (!next) {
+      const made = room(make);
+      from.keys.set(key, made);
+      return made;
+    }
+    if (next.kind === 'list') return next.items[next.items.length - 1];
+    return next.kind === 'leaf' || next.how === 'fixed' ? bad() : next;
+  };
+  const shape = (value: Val): Room => {
+    if (text[value.from] === '[') value.items.forEach(shape);
+    if (text[value.from] !== '{') return { kind: 'leaf' };
+    const made = room('fixed');
+    for (const pair of value.pairs) fill(made, pair.path, pair.value);
+    return made;
+  };
+  const fill = (into: Shelf, path: string[], value: Val): void => {
+    let at = into;
+    for (const key of path.slice(0, -1)) {
+      const next = at.keys.get(key);
+      if (next && (next.kind !== 'table' || next.how !== 'dots')) bad();
+      at = step(at, key, 'dots');
+    }
+    if (at.keys.has(path[path.length - 1])) bad();
+    at.keys.set(path[path.length - 1], shape(value));
+  };
+  const root = room('root');
+  let now = root;
+  for (const row of rows) {
+    if (!row.head) {
+      if (row.value) fill(now, row.path, row.value);
+      continue;
+    }
+    let at = root;
+    for (const key of row.path.slice(0, -1)) at = step(at, key, 'soft');
+    const last = row.path[row.path.length - 1];
+    const was = at.keys.get(last);
+    now = room('head');
+    if (row.array && was?.kind === 'list') was.items.push(now);
+    else if (row.array && !was) at.keys.set(last, { kind: 'list', items: [now] });
+    else if (!row.array && !was) at.keys.set(last, now);
+    else if (!row.array && was?.kind === 'table' && was.how === 'soft') {
+      was.how = 'head';
+      now = was;
+    } else bad();
+  }
+  return rows;
 }
 
 export function lined(text: string): { hush: boolean[]; at: (Stmt | undefined)[] } {
@@ -899,8 +1003,11 @@ export function enlist(text: string, list: string, name: string, fields: [string
     if (!todo.length) return null;
     for (const spot of todo) out = out.slice(0, spot.at.from) + want.get(spot.key) + out.slice(spot.at.to);
   } else if (r.root?.value) {
-    if (r.root.value.items.length) throw new Odd(`has ${list} in a form unsafe for a text edit`);
-    out = `${text.slice(0, r.root.value.from + 1)}{ ${fields.map(([key, value]) => `${key} = ${value}`).join(', ')} }${text.slice(r.root.value.from + 1)}`;
+    const items = r.root.value.items;
+    const table = `{ ${fields.map(([key, value]) => `${key} = ${value}`).join(', ')} }`;
+    const last = items.at(-1);
+    if (items.some((item) => text[item.from] !== '{')) throw new Odd(`has ${list} in a form unsafe for a text edit`);
+    out = last ? `${text.slice(0, last.to)}, ${table}${text.slice(last.to)}` : `${text.slice(0, r.root.value.from + 1)}${table}${text.slice(r.root.value.from + 1)}`;
   } else {
     const rows = [`[[${list}]]`, ...fields.map(([key, value]) => `${key} = ${value}`)].map((row) => row + cr);
     out = `${text}${text === '' || text.endsWith('\n') ? '' : `${cr}\n`}${blank(text) ? '' : `${cr}\n`}${rows.join('\n')}\n`;
@@ -920,10 +1027,25 @@ export function delist(text: string, list: string, name: string): string | null 
     const prev = head(text, from - 1);
     return [from > 0 && blank(text.slice(prev, from)) ? prev : from, part[part.length - 1].to];
   });
-  if (seat.item) {
-    const after = /^\s*,[ \t]*/.exec(text.slice(seat.item.to))?.[0].length ?? 0;
-    const before = after ? 0 : /,\s*$/.exec(text.slice(0, seat.item.from))?.[0].length ?? 0;
-    cuts.push([seat.item.from - before, seat.item.to + after]);
+  if (seat.item && r.root?.value) {
+    const item = seat.item;
+    const items = r.root.value.items;
+    const k = items.indexOf(item);
+    const comma = (from: number, to: number): number => {
+      for (let at = from; at < to; at += 1) {
+        if (text[at] === '#') at = text.indexOf('\n', at) < 0 ? to : text.indexOf('\n', at);
+        else if (text[at] === ',') return at;
+      }
+      return -1;
+    };
+    const after = comma(item.to, items[k + 1]?.from ?? r.root.value.to - 1);
+    const before = after < 0 && k > 0 ? comma(items[k - 1].to, item.from) : -1;
+    const wide = (at: number): number => at + 1 + (/^[ \t]*/.exec(text.slice(at + 1))?.[0].length ?? 0);
+    if (after >= 0 && !text.slice(item.to, after).includes('#')) cuts.push([item.from, wide(after)]);
+    else if (after >= 0) cuts.push([item.from, item.to], [after, wide(after)]);
+    else if (before >= 0 && !text.slice(before, item.from).includes('#')) cuts.push([before, item.to]);
+    else if (before >= 0) cuts.push([before, before + 1], [item.from, item.to]);
+    else cuts.push([item.from, item.to]);
   }
   let out = text;
   for (const [from, to] of cuts.sort((x, y) => y[0] - x[0])) out = out.slice(0, from) + out.slice(to);
