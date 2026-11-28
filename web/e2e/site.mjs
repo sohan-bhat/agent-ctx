@@ -1851,8 +1851,8 @@ async function intro(b, site, away) {
     const after = await moved();
     check('while the logo draws the page does not scroll by a wheel turn or by the keys Space, PageDown, End and ArrowDown, and after the drawing each of those scrolls the page', one.held && before.every((v) => v === 0) && after.every((v) => v > 0), `${acts.map((v) => v[0]).join(', ')} moved the page by ${before.join(', ')} px and then by ${after.join(', ')} px`);
     check(
-      'every other part reaches full opacity within 0.3 s after the end of the drawing by a fade of the opacity alone, the lock ends in the same moment, no part changes place or size and the scene waits for the end of the fade',
-      fade.took > 0 && fade.took <= 300 && fade.mid > 0 && fade.early === 0 && fade.parts > 5 && fade.plan.length === fade.parts && new Set(fade.plan).size === 1 && /^opacity (1\d\d|2\d\d)$/.test(fade.plan[0]) && fade.free === true && fade.boxes === 1 && fade.shown === fade.parts && fade.mode === null,
+      'every other part reaches full opacity between 0.3 and 0.45 s after the end of the drawing by a fade of the opacity alone, the lock ends in the same moment, no part changes place or size and the scene waits for the end of the fade',
+      fade.took >= 300 && fade.took <= 450 && fade.mid > 0 && fade.early === 0 && fade.parts > 5 && fade.plan.length === fade.parts && new Set(fade.plan).size === 1 && /^opacity 3[4-8]\d$/.test(fade.plan[0]) && fade.free === true && fade.boxes === 1 && fade.shown === fade.parts && fade.mode === null,
       `full after ${Math.round(fade.took)} ms with ${fade.mid} of ${fade.frames} frames in between and the scene asked for in ${fade.early} of those, ${fade.plan.length} transitions of ${[...new Set(fade.plan)].join(' and ') || 'nothing'} ms, ${fade.boxes} sets of boxes, page ${fade.free ? 'free' : 'locked'} at the start of the fade`,
     );
     check('while the logo draws the Tab key reaches no part, and after the fade the first Tab reaches the link to the demo as on main', one.held && tabs.every((v) => v === 'BODY') && first === 'A #space', `${tabs.join(' and ')} while drawing, then ${first}`);
