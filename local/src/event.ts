@@ -1,6 +1,6 @@
 import { read as readFd } from 'node:fs';
 import type { EventArgs, Part } from '../../service/src/engine.ts';
-import { blank, fits, hears, read, repeats, write, type Host } from './hook.ts';
+import { blank, fits, hears, read, repeats, root, write, type Host } from './hook.ts';
 
 const WAIT = 1000;
 const GIVE_UP = 3000;
@@ -72,6 +72,7 @@ async function run(): Promise<string> {
   if (!host || !fits(host, process.env)) return '';
   const a = read(host, await input(), option('--event'));
   if (!a?.event) return '';
+  a.cwd ??= root(host, process.env);
   const event = a.event;
   const [{ clean, stripOwn, stripPrivate }, { fitEvent }, { caller, local, open, who }] = await Promise.all([import('../../core/src/index.ts'), import('../../service/src/limits.ts'), import('./db.ts')]);
   const db = open(WAIT);

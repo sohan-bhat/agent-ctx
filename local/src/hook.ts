@@ -1,4 +1,4 @@
-export type Host = 'claude-code' | 'codex' | 'cursor' | 'gemini' | 'antigravity';
+export type Host = 'claude-code' | 'codex' | 'cursor' | 'gemini' | 'antigravity' | 'devin' | 'droid';
 
 export interface EventArgs { host?: string; event?: string; session?: string; cwd?: string; prompt?: string; tool?: string; file?: string; command?: string; message?: string; summary?: string; reason?: string; source?: string; model?: string }
 
@@ -26,6 +26,8 @@ const BASE: Record<Host, Take> = {
   cursor: { session: 'conversation_id|session_id', cwd: 'cwd|workspace_roots.0', model: 'model' },
   gemini: SESSION,
   antigravity: { session: 'conversationId', cwd: 'workspacePaths.0', model: 'modelName' },
+  devin: SESSION,
+  droid: SESSION,
 };
 
 const RULES: Record<Host, Record<string, Rule>> = {
@@ -62,6 +64,16 @@ const RULES: Record<Host, Record<string, Rule>> = {
     Stop: { as: 'Stop' },
     StopFailure: { as: 'StopFailure', take: { reason: 'terminationReason' } },
   },
+  devin: {
+    UserPromptSubmit: PROMPT,
+    PostToolUse: tools({ exec: RUN }),
+    Stop: { as: 'Stop' },
+  },
+  droid: {
+    UserPromptSubmit: PROMPT,
+    PostToolUse: tools({ Create: FILE, Edit: FILE, Execute: RUN }),
+    Stop: { as: 'Stop' },
+  },
 };
 
 const HEARD: Record<Host, readonly string[]> = {
@@ -70,16 +82,21 @@ const HEARD: Record<Host, readonly string[]> = {
   cursor: ['SessionStart', 'PostToolUse'],
   gemini: ['UserPromptSubmit'],
   antigravity: ['UserPromptSubmit'],
+  devin: ['UserPromptSubmit'],
+  droid: ['UserPromptSubmit'],
 };
 
 const SIGNS: Record<string, readonly string[]> = {
   cursor: ['CURSOR_VERSION', 'CURSOR_PROJECT_DIR', 'CURSOR_USER_EMAIL'],
   devin: ['DEVIN_PROJECT_DIR'],
+  droid: ['FACTORY_PROJECT_DIR', 'DROID_PROJECT_DIR'],
   grok: ['GROK_HOOK_EVENT', 'GROK_HOOK_NAME', 'GROK_SESSION_ID', 'GROK_WORKSPACE_ROOT'],
   muse: ['MUSE_SESSION_ID', 'MUSE_THREAD_ID'],
 };
 
-export const LIMIT: Record<Host, number> = { 'claude-code': 10000, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500 };
+const ROOTS: Partial<Record<Host, string>> = { devin: 'DEVIN_PROJECT_DIR' };
+
+export const LIMIT: Record<Host, number> = { 'claude-code': 10000, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500 };
 
 function own<T>(table: Record<string, T>, key: string | undefined): T | undefined {
   return key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined;
@@ -106,6 +123,11 @@ export function fits(host: Host, env: Record<string, string | undefined>): boole
   const set = (name: string) => env[name] !== undefined;
   if (host === 'cursor' && !set('CURSOR_VERSION')) return false;
   return !Object.entries(SIGNS).some(([product, names]) => product !== host && names.some(set));
+}
+
+export function root(host: Host, env: Record<string, string | undefined>): string | undefined {
+  const name = own(ROOTS, host);
+  return name ? env[name] || undefined : undefined;
 }
 
 export function repeats(host: Host): boolean {
@@ -163,6 +185,6 @@ export function write(host: Host, event: string, text: string): string {
   if (host === 'antigravity') return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: body } }] });
   const native = Object.keys(rules).find((key) => rules[key]?.as === name) ?? name;
   const framed = JSON.stringify({ hookSpecificOutput: { hookEventName: native, additionalContext: body } });
-  if (host === 'gemini') return framed;
+  if (host === 'gemini' || host === 'devin') return framed;
   return bare.startsWith('{') && bare.endsWith('}') ? framed : body;
 }
