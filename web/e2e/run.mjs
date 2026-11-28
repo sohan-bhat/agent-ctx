@@ -456,6 +456,34 @@ async function ink(page) {
   }, shot.toString('base64'));
 }
 
+async function limed(page) {
+  const box = await page.locator('[aria-roledescription=space]').boundingBox();
+  const hide = await page.addStyleTag({ content: '[data-label], [data-told] { visibility: hidden !important; }' });
+  const shot = await page.screenshot({ clip: box });
+  await hide.evaluate((el) => el.remove());
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const hue = (r, g, b) => {
+      const max = Math.max(r, g, b);
+      const spread = max - Math.min(r, g, b);
+      return spread ? (max === r ? ((g - b) / spread + 6) % 6 : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4) * 60 : -1;
+    };
+    const token = getComputedStyle(document.documentElement).getPropertyValue('--rule').trim();
+    const want = hue(...[1, 3, 5].map((i) => parseInt(token.slice(i, i + 2), 16)));
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 20 && Math.abs(hue(d[i], d[i + 1], d[i + 2]) - want) <= 14) n++;
+    return { n, token, want };
+  }, shot.toString('base64'));
+}
+
 async function theme(b, url, w, h) {
   const tag = `${w}x${h}`;
   const { ctx, page, errors, touch } = await context(b, { w, h, scheme: 'light', signedIn: true, flags: { quiet: '1' } });
@@ -463,6 +491,21 @@ async function theme(b, url, w, h) {
     await page.goto(url);
     await ready(page);
     await page.waitForTimeout(800);
+    const kept = await page.evaluate(() => {
+      const el = document.querySelector('[aria-roledescription=space]');
+      return { stacks: Number(el.dataset.stacks), frames: Number(el.dataset.frames), plates: [...el.querySelectorAll('[data-label=plate]')].map((e) => e.textContent), names: [...document.querySelectorAll('[aria-label=Projects] [role=radio]')].map((e) => e.textContent), sliders: document.querySelectorAll('[data-slot=slider]').length };
+    });
+    const pale = await limed(page);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForTimeout(900);
+    const deep = await limed(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.waitForTimeout(900);
+    check(
+      `${tag} the space view keeps one stack for each shown project with the name of that project and the time slider, and draws the frames of the rules in the lime token in both themes`,
+      kept.stacks === kept.plates.length && kept.stacks === (w < 600 ? 1 : 3) && kept.plates.every((n) => kept.names.includes(n)) && kept.sliders === 1 && kept.frames >= 1 && pale.n > 100 && deep.n > 100 && pale.token !== deep.token && [pale, deep].every((v) => v.want >= 62 && v.want <= 80),
+      `${kept.stacks} stacks named ${kept.plates.join(', ')}, ${kept.sliders} slider, ${kept.frames} frames, ${pale.n} pixels in ${pale.token} and ${deep.n} pixels in ${deep.token}`,
+    );
     const opened = await openByPress(page, touch);
     await page.waitForTimeout(700);
     const sheets0 = (await space(page)).sheets;
