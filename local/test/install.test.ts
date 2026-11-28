@@ -377,12 +377,14 @@ describe('claude-desktop', () => {
 
   test('claude-desktop keeps extra keys of a stdio entry and replaces an entry of another kind', (t) => {
     const p = make(t);
-    put(join(p.home, DESKTOP), { mcpServers: { 'agent-ctx': { command: 'node', args: ['/old/agent-ctx.js'], env: { LEVEL: 'debug' } } } });
+    put(join(p.home, DESKTOP), { mcpServers: { 'agent-ctx': { command: 'node', args: ['/old/agent-ctx.js', 'mcp', '--agent', 'claude-desktop'], env: { LEVEL: 'debug' } } } });
     connect('claude-desktop', p);
     assert.deepEqual(look(join(p.home, DESKTOP)), { mcpServers: { 'agent-ctx': { command: NODE, args: [APP, 'mcp', '--agent', 'claude-desktop'], env: { LEVEL: 'debug' } } } });
-    put(join(p.home, DESKTOP), { mcpServers: { 'agent-ctx': { type: 'http', url: 'https://agent-ctx.invalid/mcp' } } });
-    connect('claude-desktop', p);
-    check(p, desktopKit.ours(p));
+    const remote = { mcpServers: { 'agent-ctx': { type: 'http', url: 'https://agent-ctx.invalid/mcp' } } };
+    put(join(p.home, DESKTOP), remote);
+    assert.match(connect('claude-desktop', p)[0].what, / has a connection named agent-ctx to another place and was left alone\. To connect by hand, add /);
+    assert.match(disconnect('claude-desktop', p)[0].what, / has a connection named agent-ctx to another place and was left alone\. To disconnect by hand, /);
+    assert.deepEqual(look(join(p.home, DESKTOP)), remote);
   });
 });
 
@@ -538,7 +540,13 @@ describe('codex', () => {
   test('codex replaces a table of another kind and keeps the line ends of the file', (t) => {
     const p = make(t);
     const head = 'model = "o5"\r\n';
-    put(join(p.home, CONFIG), `${head}\r\n[mcp_servers.agent-ctx]\r\nurl = "https://agent-ctx.invalid/mcp"\r\n\r\n[mcp_servers.agent-ctx.http_headers]\r\nKind = "plain"\r\n`);
+    const remote = `${head}\r\n[mcp_servers.agent-ctx]\r\nurl = "https://agent-ctx.invalid/mcp"\r\n\r\n[mcp_servers.agent-ctx.http_headers]\r\nKind = "plain"\r\n`;
+    put(join(p.home, CONFIG), remote);
+    assert.match(connect('codex', p)[0].what, / has a connection named agent-ctx to another place and was left alone\. To connect by hand, add the table /);
+    assert.match(disconnect('codex', p)[0].what, / has a connection named agent-ctx to another place and was left alone\. To disconnect by hand, /);
+    assert.equal(text(join(p.home, CONFIG)), remote);
+    const old = `${head}\r\n[mcp_servers.agent-ctx]\r\ncommand = "node"\r\nargs = ["/old/agent-ctx.js", "mcp", "--agent", "codex"]\r\n`;
+    put(join(p.home, CONFIG), old);
     connect('codex', p);
     assert.equal(text(join(p.home, CONFIG)), `${head}\r\n${table(p).replaceAll('\n', '\r\n')}`);
     disconnect('codex', p);
@@ -558,7 +566,7 @@ describe('codex', () => {
 
   test('codex leaves a table with values over several lines alone', (t) => {
     const p = make(t);
-    const body = '[mcp_servers.agent-ctx]\ncommand = "node"\nargs = [\n  "/old/agent-ctx.js",\n]\n';
+    const body = '[mcp_servers.agent-ctx]\ncommand = "node"\nargs = [\n  "/old/agent-ctx.js",\n  "mcp",\n  "--agent",\n  "codex",\n]\n';
     put(join(p.home, CONFIG), body);
     const [change] = plan('codex', p);
     assert.equal(change.after, body);
@@ -636,7 +644,7 @@ describe('antigravity', () => {
 
   test('antigravity replaces a hook of the same name and keeps extra keys of a stdio entry', (t) => {
     const p = make(t);
-    put(join(p.home, MCP), { mcpServers: { 'agent-ctx': { command: 'node', args: ['/old/agent-ctx.js'], timeoutSeconds: 600 } } });
+    put(join(p.home, MCP), { mcpServers: { 'agent-ctx': { command: 'node', args: ['/old/agent-ctx.js', 'mcp', '--agent', 'antigravity'], timeoutSeconds: 600 } } });
     put(join(p.home, STEPS), { 'agent-ctx': { enabled: false, SessionStart: [{ type: 'command', command: 'node /old/hook.mjs --agent antigravity --event SessionStart' }] }, reminder: { PreInvocation: [{ type: 'command', command: './scripts/reminder.sh' }] } });
     connect('antigravity', p);
     assert.deepEqual(look(join(p.home, MCP)), { mcpServers: { 'agent-ctx': { ...(agyServer(p) as object), timeoutSeconds: 600 } } });
@@ -724,7 +732,7 @@ describe('muse', () => {
 
   test('muse keeps extra keys of a stdio entry and writes the entry as optional', (t) => {
     const p = make(t);
-    put(join(p.home, MUSE), { schema_version: 1, mcp_servers: { 'agent-ctx': { transport: 'stdio', command: 'node', args: ['/old/agent-ctx.js'], env: { LEVEL: 'debug' }, mode: 'required' } } });
+    put(join(p.home, MUSE), { schema_version: 1, mcp_servers: { 'agent-ctx': { transport: 'stdio', command: 'node', args: ['/old/agent-ctx.js', 'mcp', '--agent', 'muse'], env: { LEVEL: 'debug' }, mode: 'required' } } });
     connect('muse', p);
     assert.deepEqual(look(join(p.home, MUSE)), { schema_version: 1, mcp_servers: { 'agent-ctx': { ...(museServer(p) as object), env: { LEVEL: 'debug' } } } });
     assert.equal(fs.existsSync(join(p.home, '.muse')), false);
@@ -819,7 +827,9 @@ describe('plain entries', () => {
       const remote = { mcpServers: { 'agent-ctx': { type: 'http', url: 'https://agent-ctx.invalid/mcp' } } };
       put(join(p.home, file), remote);
       assert.match(connect(agent, p)[0].what, / has a connection named agent-ctx to another place and was left alone\. To connect by hand, add /);
-      assert.deepEqual([look(join(p.home, file)), unplan(agent, p).filter((one) => one.file === join(p.home, file))], [remote, []], agent);
+      const left = unplan(agent, p).filter((one) => one.file === join(p.home, file));
+      assert.deepEqual([look(join(p.home, file)), left.length, left[0]?.after === left[0]?.before], [remote, 1, true], agent);
+      assert.match(left[0].what, / has a connection named agent-ctx to another place and was left alone\. To disconnect by hand, /);
     }
   });
 
@@ -1150,7 +1160,7 @@ describe('vibe', () => {
   });
 
   test('vibe leaves a list in one line and a plain table alone and says how to add the server', (t) => {
-    for (const body of ['mcp_servers = [{ name = "fetch_server", transport = "stdio", command = "uvx" }]\n', '[mcp_servers]\nfetch = "uvx"\n', '[mcp_servers.fetch]\ncommand = "uvx"\n', `${vibeTable({ home: '', app: '/a', node: '/n', platform: 'darwin' })}\n${vibeTable({ home: '', app: '/b', node: '/n', platform: 'darwin' })}`]) {
+    for (const body of ['mcp_servers = ["fetch_server"]\n', '[mcp_servers]\nfetch = "uvx"\n', '[mcp_servers.fetch]\ncommand = "uvx"\n', `${vibeTable({ home: '', app: '/a', node: '/n', platform: 'darwin' })}\n${vibeTable({ home: '', app: '/b', node: '/n', platform: 'darwin' })}`]) {
       const p = make(t);
       put(join(p.home, VIBE), body);
       const [change] = plan('vibe', p);
@@ -1425,12 +1435,14 @@ describe('files', () => {
       ['cursor', '.cursor/mcp.json', { mcpServers: { '8080': FILES, files: FILES } }, true],
       ['claude-desktop', DESKTOP, '{"serial": 1234567890123456, "ratio": 0.12345678901234567890, "note": "12345678901234567890"}\n', false],
     ];
-    for (const [agent, file, value, left] of rows) {
+    for (const [agent, file, value] of rows) {
       const p = make(t);
       put(join(p.home, file), value);
       const change = plan(agent, p).find((one) => one.file === join(p.home, file));
-      assert.equal(change?.after === change?.before, left, file);
-      assert.equal(/ has numbers unsafe for a rewrite and was left alone\. To connect by hand, add /.test(change?.what ?? ''), left, change?.what);
+      const first = text(join(p.home, file));
+      assert.notEqual(change?.after, change?.before, file);
+      assert.equal(/ was left alone\./.test(change?.what ?? ''), false, change?.what);
+      for (const part of first.match(/-?\d[\d.eE+]*|"\d+"/g) ?? []) assert.equal(change?.after?.includes(part), true, part);
     }
   });
 

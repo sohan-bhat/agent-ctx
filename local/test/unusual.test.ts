@@ -36,7 +36,7 @@ const LEFT = new Set([
   't04-dotted-root', 't07-plain-table', 't07b-stray-subtable', 't08-ours-no-command-http', 't09-two-ours', 't10c-bom', 't22-latin1',
   't19-unicode-hash', 't25-invalid-toml-open-string', 't26-invalid-toml-junk', 'y28-latin1',
   'devin-hooks-not-object', 'devin-event-not-list', 'droid-settings-has-stop', 'droid-settings-with-comments',
-  'u26-yaml-ours-http', 'u34-toml-root-inline-ours', 'u35-toml-two-ours', 'u44-zed-other-command', 'u45-yaml-other-command', 'u46-toml-other-command',
+  'u11-next-on-close-line', 'u26-yaml-ours-http', 'u33-toml-ours-multiline-args', 'u34-toml-root-inline-ours', 'u35-toml-two-ours', 'u44-zed-other-command', 'u45-yaml-other-command', 'u46-toml-other-command',
   'n1f-tab-before-the-indent', 'n1g-leading-row-deeper', 'n3a-percent-value', 'n3b-at-value', 'n3c-backtick-value', 'n3d-bad-escape', 'n3e-unknown-alias',
   'n3f-comment-inside-plain-text', 'n3g-comment-after-first-row', 'y31-bom-one-key', 'n3i-duplicate-key', 'n3j-duplicate-table', 'n3k-leading-zero',
   'n3l-time-without-seconds', 'n3m-inline-table-trailing-comma', 'n3n-escape-e', 'n3o-control-byte', 'n3p-control-byte-in-comment', 'n3q-inline-table-over-two-rows',
@@ -46,7 +46,7 @@ const LEFT = new Set([
   'ob04-existing-other', 'or03-existing-other-command', 'or04-day-outside-the-month', 'or06-inline-table-trailing-comma', 'om04-stamp-two', 'om07-existing-url', 'os06-comments', 'os07-hooks-null',
 ]);
 
-const INSIDE: Record<string, number> = { 'z20c-existing-with-comments-inside': 2, 'y11g-existing-with-comments': 1, 't08e-ours-with-comments': 1, 'u14-comment-between-key-and-value': 1, 'u21-yaml-ours-user-block-scalar': 1 };
+const INSIDE: Record<string, number> = { 'z20c-existing-with-comments-inside': 2, 'y11g-existing-with-comments': 1, 't08e-ours-with-comments': 4, 't08c-ours-name-with-quoted-comment': 1, d8: 1, 'u14-comment-between-key-and-value': 1, 'u21-yaml-ours-user-block-scalar': 1 };
 const BARE = new Set(['[]', '{"o":[]}']);
 
 const real = (change: Change): boolean => !!change.run || change.after !== change.before;
@@ -181,6 +181,7 @@ function prune(tree: Tree, agent: Agent, found: unknown[], parent = ''): Tree | 
   if (!('o' in tree)) return tree;
   const o: [string, Tree][] = [];
   for (const [key, inner] of tree.o) {
+    if ((key === 'mcpServers' || key === 'mcp_servers') && 'k' in inner && inner.k === 'null') continue;
     if (key === NAME && (!parent || parent === 'mcpServers' || parent === 'mcp_servers')) {
       found.push(jsonPlain(inner));
       continue;
@@ -833,8 +834,8 @@ describe('an install by version 0.3.1', () => {
         for (const rel of Object.keys(RELEASE[form].files)) {
           const now = bytes(join(r.home, rel));
           const label = `${form} ${backups} ${rel}`;
-          if (!Object.hasOwn(first, rel)) {
-            assert.equal(now, null, label);
+          if (!Object.hasOwn(first, rel) || (now === null && !backups)) {
+            assert.deepEqual([now, Object.hasOwn(first, rel) ? valueOf(rel, first[rel]) : {}], [null, {}], label);
             continue;
           }
           if (backups) assert.equal(text(now), first[rel], label);
@@ -859,7 +860,7 @@ describe('the eight older agents', () => {
   });
 
   test('the files of the eight older agents keep every byte outside the entry', (t) => {
-    const outs = handled(t, ...olderRows().filter((c) => ['od06-numbers', 'oc02-integer-keys', 'og07-wide-numbers', 'ok07-unicode', 'os08-numbers', 'od05-crlf-tabs'].includes(c.id)));
+    const outs = handled(t, ...['od06-numbers', 'oc02-integer-keys', 'og07-wide-numbers', 'ok07-unicode', 'os08-numbers', 'od05-crlf-tabs'].map((id) => olderRows().find((c) => c.id === id) as Case));
     for (const out of outs) assert.ok(grown(text(out.first), text(out.mid)));
     assert.ok(text(outs[0].mid).includes('"serial": 12345678901234567890, "ratio": 1.0, "exp": 1E+2, "name": "caf\\u00e9 \\/ x"'));
   });

@@ -87,9 +87,9 @@ describe('JSON with comments', () => {
   test('a container from before the entry stays empty and a container made for the entry goes', () => {
     const made = '{\n  "tab_size": 2,\n  "amp.mcpServers": {\n    "agent-ctx": 7\n  }\n}\n';
     assert.equal(pull(made, ['amp.mcpServers', 'agent-ctx'], none), '{\n  "tab_size": 2\n}\n');
-    assert.equal(pull(made, ['amp.mcpServers', 'agent-ctx'], () => true), '{\n  "tab_size": 2,\n  "amp.mcpServers": {\n  }\n}\n');
+    assert.equal(pull(made, ['amp.mcpServers', 'agent-ctx'], () => true), '{\n  "tab_size": 2,\n  "amp.mcpServers": {}\n}\n');
     const deep = '{\n  "mcp": {\n    "servers": {\n      "agent-ctx": 7,\n    },\n  },\n}\n';
-    assert.equal(pull(deep, ['mcp', 'servers', 'agent-ctx'], (keys) => keys.length < 2), '{\n  "mcp": {\n  },\n}\n');
+    assert.equal(pull(deep, ['mcp', 'servers', 'agent-ctx'], (keys) => keys.length < 2), '{\n  "mcp": {},\n}\n');
     assert.equal(pull(deep, ['mcp', 'servers', 'agent-ctx'], none), '{\n}\n');
     assert.equal(pull(deep, ['mcp', 'servers', 'other'], none), deep);
     assert.equal(pull(deep, ['mcp', 'other', 'agent-ctx'], none), deep);
