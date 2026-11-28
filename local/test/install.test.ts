@@ -1199,6 +1199,20 @@ describe('opencode', () => {
     }
   });
 
+  test('opencode with the entry of OpenCode 1 from the vendor command counts as connected and is left to the person at removal', (t) => {
+    const p = make(t);
+    const first = (command: string[]): string => `{\n  "mcp": {\n    // added by opencode mcp add\n    "agent-ctx": { "type": "local", "command": ${JSON.stringify(command)}, "enabled": true },\n  },\n}\n`;
+    put(join(p.home, OPEN), first([p.node, p.app, 'mcp', '--agent', 'opencode']));
+    const before = tree(p.home);
+    assert.deepEqual([plan('opencode', p), connected('opencode', p)], [[], true]);
+    const gone = disconnect('opencode', p);
+    assert.deepEqual(gone.map((change) => [change.what, change.after === change.before]), [[`${join(p.home, OPEN)} has agent-ctx in the entry form of OpenCode 1 and was left alone. To disconnect by hand, remove every agent-ctx entry from the file.`, true]]);
+    assert.deepEqual([tree(p.home), tree(p.home, true)], [before, {}]);
+    put(join(p.home, OPEN), first(['node', '/old/agent-ctx.js', 'mcp', '--agent', 'opencode']));
+    assert.match(plan('opencode', p)[0].what, / has no certain entry form for the OpenCode version on this computer and was left alone\. To connect by hand, type opencode mcp add agent-ctx --global -- /);
+    assert.equal(connected('opencode', p), false);
+  });
+
   test('opencode keeps an empty servers object and the fields a person set on the entry', (t) => {
     const p = make(t);
     const empty = '{\n  "mcp": {\n    "servers": {}\n  }\n}\n';
