@@ -37,7 +37,13 @@ function put(file: string, value: unknown, mode = 0o640): void {
 }
 
 const text = (file: string): string => fs.readFileSync(file, 'utf8');
-const look = (file: string): unknown => (file.endsWith('.toml') ? text(file) : JSON.parse(text(file)));
+const look = (file: string): unknown => {
+  try {
+    return JSON.parse(text(file));
+  } catch {
+    return text(file);
+  }
+};
 const mode = (file: string): number => fs.statSync(file).mode & 0o777;
 const linked = (file: string): boolean => fs.lstatSync(file).isSymbolicLink();
 
@@ -725,6 +731,171 @@ describe('muse', () => {
   });
 });
 
+const launched = (agent: Agent, p: Paths): { command: string; args: string[] } => ({ command: p.node, args: [p.app, 'mcp', '--agent', agent] });
+const drawn = (value: unknown, lead: string): string => JSON.stringify(value, null, 2).split('\n').join(`\n${lead}`);
+
+interface Spec { agent: Agent; file: string; other: Files; lead?: Files; tail?: Files; extra?: Files }
+
+const SPECS: Spec[] = [
+  { agent: 'copilot', file: '.copilot/mcp-config.json', lead: { type: 'local' }, tail: { tools: ['*'] }, other: { type: 'local', command: 'npx', args: ['@playwright/mcp@latest'], env: {}, tools: ['*'] } },
+  { agent: 'kiro', file: '.kiro/settings/mcp.json', tail: { disabled: false }, other: { command: 'uvx', args: ['docs-server@latest'], env: { LOG_LEVEL: 'ERROR' }, disabled: false, autoApprove: ['search'] }, extra: { identityProvider: { issuer: 'https://idp.example.com', clientId: 'kiro-desk' } } },
+  { agent: 'junie', file: '.junie/mcp/mcp.json', other: { command: 'npx', args: ['-y', '@upstash/context7-mcp'], env: { ENV_VAR: 'value' } } },
+  { agent: 'cline', file: '.cline/data/settings/cline_mcp_settings.json', tail: { disabled: false, autoApprove: [] }, other: { command: 'node', args: ['/path/to/server.js'], env: { LEVEL: 'debug' }, disabled: false, autoApprove: [] } },
+  { agent: 'warp', file: '.warp/.mcp.json', other: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/path/to/allowed/files'] } },
+  { agent: 'devin', file: '.config/devin/mcp_config.json', other: { command: 'node', args: ['/path/to/my-server.js'], env: {} } },
+  { agent: 'droid', file: '.factory/mcp.json', lead: { type: 'stdio' }, tail: { disabled: false }, other: { command: 'npx', args: ['-y', '@playwright/mcp@latest'], disabled: false } },
+];
+const TURN_FILE: Partial<Record<Agent, string>> = { devin: '.config/devin/config.json', droid: '.factory/hooks.json' };
+const MATCHER: Partial<Record<Agent, string>> = { devin: '^exec$', droid: 'Create|Edit|Execute' };
+const CHECK = { matcher: 'exec', hooks: [{ type: 'command', command: './scripts/check-command.sh', timeout: 10 }] };
+const REMIND = { matcher: '', hooks: [{ type: 'command', command: './scripts/remind.sh' }] };
+const entryOf = (spec: Spec, p: Paths): Files => ({ ...spec.lead, ...launched(spec.agent, p), ...spec.tail });
+const turnOf = (agent: Agent, lead: string): Record<string, unknown[]> => {
+  const group = { hooks: [{ type: 'command', command: `${lead} --agent ${agent}` }] };
+  return { UserPromptSubmit: [group], PostToolUse: [{ matcher: MATCHER[agent], ...group }], Stop: [group] };
+};
+const turnFile = (agent: Agent, lead: string, more: Files = {}, stop: unknown[] = []): unknown => {
+  const turn = turnOf(agent, lead);
+  const hooks = { ...more, UserPromptSubmit: turn.UserPromptSubmit, PostToolUse: turn.PostToolUse, Stop: [...stop, ...turn.Stop] };
+  return agent === 'devin' ? { hooks } : hooks;
+};
+
+function plainKit(spec: Spec): Kit {
+  const { agent, file } = spec;
+  const turn = TURN_FILE[agent];
+  const kept = agent === 'devin' ? { read_config_from: { cursor: false }, hooks: { PreToolUse: [CHECK], Stop: [REMIND] } } : { hooksDisabled: false, PreToolUse: [CHECK], Stop: [REMIND] };
+  const mixed = (p: Paths): unknown => {
+    const hooks = turnFile(agent, `${p.node} ${beside(p.app)}`, { PreToolUse: [CHECK] }, [REMIND]) as Files;
+    return agent === 'devin' ? { read_config_from: { cursor: false }, ...hooks } : { hooksDisabled: false, ...hooks };
+  };
+  return {
+    agent,
+    seed: { [file]: { ...spec.extra, mcpServers: { files: spec.other } }, ...(turn ? { [turn]: kept } : {}) },
+    broken: { [file]: '{ "mcpServers": {', ...(turn ? { [turn]: '{ "Stop": [' } : {}) },
+    ours: (p, shown = beside(p.app)) => ({ [file]: { mcpServers: { 'agent-ctx': entryOf(spec, p) } }, ...(turn ? { [turn]: turnFile(agent, `${p.node} ${shown}`) } : {}) }),
+    both: (p) => ({ [file]: { ...spec.extra, mcpServers: { files: spec.other, 'agent-ctx': entryOf(spec, p) } }, ...(turn ? { [turn]: mixed(p) } : {}) }),
+  };
+}
+
+const PLAIN = SPECS.map(plainKit);
+const kitOf = (agent: Agent): Kit => PLAIN.find((kit) => kit.agent === agent) as Kit;
+
+for (const kit of PLAIN) describe(kit.agent, () => suite(kit));
+
+describe('plain entries', () => {
+  test('each plain agent writes the entry form of the vendor page and the hook files of Devin and Droid alone', (t) => {
+    const p = make(t);
+    for (const kit of PLAIN) connect(kit.agent, p);
+    const entry = (file: string): unknown => (look(join(p.home, file)) as { mcpServers: Files }).mcpServers['agent-ctx'];
+    const server = { command: NODE, args: [APP, 'mcp', '--agent'] };
+    assert.deepEqual(SPECS.map((spec) => [spec.file, JSON.stringify(entry(spec.file))]), [
+      ['.copilot/mcp-config.json', JSON.stringify({ type: 'local', command: NODE, args: [...server.args, 'copilot'], tools: ['*'] })],
+      ['.kiro/settings/mcp.json', JSON.stringify({ command: NODE, args: [...server.args, 'kiro'], disabled: false })],
+      ['.junie/mcp/mcp.json', JSON.stringify({ command: NODE, args: [...server.args, 'junie'] })],
+      ['.cline/data/settings/cline_mcp_settings.json', JSON.stringify({ command: NODE, args: [...server.args, 'cline'], disabled: false, autoApprove: [] })],
+      ['.warp/.mcp.json', JSON.stringify({ command: NODE, args: [...server.args, 'warp'] })],
+      ['.config/devin/mcp_config.json', JSON.stringify({ command: NODE, args: [...server.args, 'devin'] })],
+      ['.factory/mcp.json', JSON.stringify({ type: 'stdio', command: NODE, args: [...server.args, 'droid'], disabled: false })],
+    ]);
+    assert.deepEqual(Object.keys(tree(p.home)).sort(), [...SPECS.map((spec) => spec.file), '.config/devin/config.json', '.factory/hooks.json'].sort());
+    assert.equal(text(join(p.home, '.factory/hooks.json')), `${JSON.stringify(turnOf('droid', `${NODE} ${beside(APP)}`), null, 2)}\n`);
+    assert.equal(text(join(p.home, '.config/devin/config.json')), `${JSON.stringify({ hooks: turnOf('devin', `${NODE} ${beside(APP)}`) }, null, 2)}\n`);
+  });
+
+  test('a plain entry keeps the fields a person changed and takes only the command and the arguments', (t) => {
+    const rows: [Agent, string, Files][] = [
+      ['copilot', '.copilot/mcp-config.json', { type: 'stdio', command: 'node', args: ['/old/agent-ctx.js'], env: { LEVEL: 'debug' }, tools: ['recall'] }],
+      ['kiro', '.kiro/settings/mcp.json', { command: 'node', args: ['/old/agent-ctx.js'], disabled: true, autoApprove: ['recall'] }],
+      ['cline', '.cline/data/settings/cline_mcp_settings.json', { command: 'node', args: [], disabled: true, autoApprove: ['recall', 'checkpoint'] }],
+      ['droid', '.factory/mcp.json', { command: 'node', args: ['/old/agent-ctx.js'], disabledTools: ['event'] }],
+    ];
+    for (const [agent, file, now] of rows) {
+      const p = make(t);
+      put(join(p.home, file), { mcpServers: { 'agent-ctx': now } });
+      const [change] = connect(agent, p);
+      assert.equal(change.what, `The server agent-ctx is updated in ${join(p.home, file)} for the program path ${APP}.`);
+      assert.deepEqual(look(join(p.home, file)), { mcpServers: { 'agent-ctx': { ...now, ...launched(agent, p) } } }, agent);
+      assert.deepEqual(plan(agent, p).filter((one) => one.file === join(p.home, file)), [], agent);
+      put(join(p.home, file), { mcpServers: { 'agent-ctx': { type: 'http', url: 'https://agent-ctx.invalid/mcp' } } });
+      connect(agent, p);
+      check(p, { [file]: kitOf(agent).ours(p)[file] });
+    }
+  });
+
+  test('Devin has the settings folder of each platform', (t) => {
+    const p = make(t);
+    const files = (platform: Paths['platform']): string[] => plan('devin', { ...p, platform }).map((change) => change.file);
+    const roam = join(p.home, 'Roam');
+    assert.deepEqual(files('linux'), [join(p.home, '.config/devin/mcp_config.json'), join(p.home, '.config/devin/config.json')]);
+    assert.deepEqual(env('APPDATA', undefined, () => files('win32')), [join(p.home, 'AppData/Roaming/devin/mcp_config.json'), join(p.home, 'AppData/Roaming/devin/config.json')]);
+    assert.deepEqual(env('APPDATA', roam, () => files('win32')), [join(roam, 'devin/mcp_config.json'), join(roam, 'devin/config.json')]);
+    assert.deepEqual(env('APPDATA', roam, () => files('darwin')), files('linux'));
+    fs.mkdirSync(join(roam, 'devin'), { recursive: true });
+    assert.deepEqual(env('APPDATA', roam, () => [detect({ ...p, platform: 'win32' }), detect(p)]), [['devin'], []]);
+  });
+
+  test('every event of the Devin and Droid hooks and every tool of each matcher is read by the hook', (t) => {
+    const p = make(t);
+    const tools: Record<string, string[]> = { devin: ['exec'], droid: ['Create', 'Edit', 'Execute'] };
+    for (const agent of ['devin', 'droid'] as const) {
+      connect(agent, p);
+      const file = look(join(p.home, TURN_FILE[agent] ?? '')) as { hooks?: Record<string, { matcher?: string; hooks: { command: string }[] }[]> };
+      const hooks = file.hooks ?? (file as unknown as NonNullable<typeof file.hooks>);
+      assert.deepEqual(Object.keys(hooks), ['UserPromptSubmit', 'PostToolUse', 'Stop']);
+      const stdin = (event: string, tool: string): string => JSON.stringify({ hook_event_name: event, session_id: 's-1', cwd: '/work/app', prompt: 'Add the gust filter', tool_name: tool, tool_input: { command: 'npm test', file_path: '/work/app/a.ts' } });
+      for (const [event, groups] of Object.entries(hooks)) {
+        assert.deepEqual(groups.map((group) => group.hooks.map((hook) => hook.command)), [[`${NODE} ${beside(APP)} --agent ${agent}`]], event);
+        assert.deepEqual(groups.map((group) => group.matcher), [event === 'PostToolUse' ? MATCHER[agent] : undefined], event);
+        for (const tool of tools[agent]) {
+          assert.equal(new RegExp(agent === 'devin' ? MATCHER.devin ?? '' : `^(${MATCHER.droid})$`).test(tool), true, tool);
+          assert.equal(read(agent, stdin(event, tool))?.host, agent, `${event} ${tool}`);
+        }
+      }
+      for (const tool of ['read', 'Read', 'grep', 'ApplyPatch', 'executor']) assert.equal(read(agent, stdin('PostToolUse', tool)), null, tool);
+    }
+  });
+
+  test('Droid hooks are left alone where an entry would turn off hooks of the person', (t) => {
+    const hooks = (p: Paths): string => join(p.home, '.factory/hooks.json');
+    const hand = / and was left alone\. To connect by hand, add \{"hooks":\[\{"type":"command","command":"[^"]+ --agent droid"\}\]\} under UserPromptSubmit, PostToolUse and Stop\.$/;
+    const older = make(t);
+    put(join(older.home, '.factory/hooks/hooks.json'), { Stop: [REMIND] });
+    const first = connect('droid', older);
+    assert.deepEqual(first.map((change) => change.file), [join(older.home, '.factory/mcp.json'), hooks(older)]);
+    assert.equal(first[1].what.startsWith(`${hooks(older)} is absent while the older file ${join(older.home, '.factory/hooks/hooks.json')} is in use and was left alone.`), true, first[1].what);
+    assert.match(first[1].what, hand);
+    assert.deepEqual([first[1].before, first[1].after, fs.existsSync(hooks(older)), connected('droid', older)], [null, null, false, false]);
+    const rows: [unknown, unknown, string][] = [
+      [{ hooks: { UserPromptSubmit: [REMIND] } }, undefined, 'has priority over the hooks for UserPromptSubmit in '],
+      [{ model: 'm', hooks: { Stop: [], PostToolUse: [CHECK] } }, { PreToolUse: [CHECK] }, 'has priority over the hooks for PostToolUse and Stop in '],
+      ['{ "hooks": { // mine\n } }', { Stop: [REMIND] }, 'lies beside '],
+    ];
+    for (const [settings, now, why] of rows) {
+      const p = make(t);
+      put(join(p.home, '.factory/settings.json'), settings);
+      if (now) put(hooks(p), now);
+      const before = tree(p.home);
+      const changes = connect('droid', p);
+      assert.equal(changes[1].what.startsWith(`${hooks(p)} ${why}${join(p.home, '.factory/settings.json')}`), true, changes[1].what);
+      assert.match(changes[1].what, hand);
+      assert.deepEqual(tree(p.home), { ...before, '.factory/mcp.json': text(join(p.home, '.factory/mcp.json')) });
+      disconnect('droid', p);
+      assert.deepEqual(tree(p.home), before);
+    }
+    const free: [unknown, unknown][] = [[{ hooks: { PreToolUse: [CHECK] } }, undefined], [{ hooks: { Stop: [REMIND] } }, { UserPromptSubmit: [], PostToolUse: [], Stop: [] }], ['{ "model": "m", // mine\n }', undefined]];
+    for (const [settings, now] of free) {
+      const p = make(t);
+      put(join(p.home, '.factory/settings.json'), settings);
+      if (now) put(hooks(p), now);
+      connect('droid', p);
+      assert.deepEqual(look(hooks(p)), turnFile('droid', `${NODE} ${beside(APP)}`));
+      assert.deepEqual([plan('droid', p), connected('droid', p)], [[], true]);
+    }
+  });
+});
+
+const LATER: Kit[] = [...PLAIN];
+
 describe('files', () => {
   test('apply stops before any write when a file changed after the plan', (t) => {
     const p = make(t);
@@ -835,7 +1006,7 @@ describe('files', () => {
 
   test('every line for a person is one line without the banned words and marks', (t) => {
     const lines: string[] = [];
-    for (const kit of [desktopKit, cursorKit, geminiKit, codexKit, antigravityKit, grokKit, museKit]) {
+    for (const kit of [desktopKit, cursorKit, geminiKit, codexKit, antigravityKit, grokKit, museKit, ...LATER]) {
       const p = make(t);
       for (const [file, value] of Object.entries(kit.broken)) put(join(p.home, file), value);
       lines.push(...plan(kit.agent, p).map((change) => change.what), ...unplan(kit.agent, p).map((change) => change.what));
@@ -845,7 +1016,7 @@ describe('files', () => {
       lines.push(...disconnect(kit.agent, q).map((change) => change.what), ...connect(kit.agent, make(t)).map((change) => change.what));
     }
     lines.push(...plan('claude-code', make(t)).map((change) => change.what), ...unplan('claude-code', make(t)).map((change) => change.what));
-    assert.equal(lines.length > 30, true);
+    assert.equal(lines.length > 100, true, String(lines.length));
     for (const line of lines) {
       assert.doesNotMatch(line, /\n|\b(it|its|itself|them|they|this|that|those)\b|[\u2013\u2014;()]| - /i, line);
       assert.match(line, /\.$/, line);
@@ -870,7 +1041,7 @@ describe('guard', () => {
     env('APPDATA', undefined, () => {
       for (const seeded of [false, true]) {
         for (const platform of ['darwin', 'linux', 'win32'] as const) {
-          for (const kit of [desktopKit, cursorKit, geminiKit, codexKit, antigravityKit, grokKit, museKit]) {
+          for (const kit of [desktopKit, cursorKit, geminiKit, codexKit, antigravityKit, grokKit, museKit, ...LATER]) {
             const q = { ...p, platform };
             if (seeded) seed(kit, q);
             detect(q);
