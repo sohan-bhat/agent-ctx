@@ -136,7 +136,27 @@ const START = [0, 1].map((name) => ({
   shown: units(name),
   back: false,
   face: false,
+  first: true,
 }));
+const ASKED = new Map<string, Promise<void>>();
+const ask = ({ family, weight, file }: typeof SERIF) => {
+  const before = ASKED.get(family);
+  if (before) return before;
+  const face = new FontFace(family, `url(${file}) format("woff2")`, {
+    weight: String(weight),
+  });
+  const asked = face.load().then(
+    () => {
+      document.fonts.add(face);
+      READY.add(family);
+    },
+    () => undefined,
+  );
+  ASKED.set(family, asked);
+  return asked;
+};
+const EARLY = Promise.all(START.map((at) => ask(TYPED[at.name].face)));
+let worn: Set<string> | null = null;
 const PILL = "h-11 rounded-full px-5 text-[0.9375rem]";
 
 const FAQ = [
@@ -310,6 +330,7 @@ function step(spots: typeof START, spot: number) {
     shown: 1,
     back: false,
     face: READY.has(TYPED[name].face.family),
+    first: false,
   };
 }
 
@@ -368,6 +389,7 @@ const arrival = performance.getEntriesByType("navigation")[0] as
 if (!calm.matches && !location.hash && arrival?.type !== "back_forward")
   page.dataset.intro = "hide";
 const isRested = () => isDrawn() && !page.dataset.intro;
+const isSeen = () => page.dataset.intro !== "hide";
 drawing.addEventListener("change", () => {
   if (page.dataset.intro !== "hide") return;
   page.dataset.intro = "fade";
@@ -475,6 +497,8 @@ function Mark({ of, dark }: { of: typeof SPARK; dark: boolean }) {
 function Typed() {
   const dark = useSyncExternalStore(watch, isDark);
   const rested = useSyncExternalStore(watchDrawn, isRested);
+  const seen = useSyncExternalStore(watchDrawn, isSeen);
+  if (seen) worn ??= new Set(READY);
   const [, setFaces] = useState(0);
   const reduced = useReduced();
   const hidden = useSyncExternalStore(watchHidden, isHidden);
@@ -507,21 +531,10 @@ function Typed() {
     let live = true;
     const text = getComputedStyle(document.body);
     const faces = () => {
-      for (const { family, weight, file } of new Set(
-        TYPED.map((agent) => agent.face),
-      )) {
-        const face = new FontFace(family, `url(${file}) format("woff2")`, {
-          weight: String(weight),
+      for (const agent of TYPED)
+        ask(agent.face).then(() => {
+          if (live) setFaces((count) => count + 1);
         });
-        face.load().then(
-          () => {
-            document.fonts.add(face);
-            READY.add(family);
-            if (live) setFaces((count) => count + 1);
-          },
-          () => undefined,
-        );
-      }
     };
     const later = () =>
       requestAnimationFrame(() => requestAnimationFrame(faces));
@@ -541,7 +554,11 @@ function Typed() {
       {LEADS.map((lead, spot) => {
         const at = spots[spot];
         const { name, mark, face } = TYPED[at.name];
-        const worn = reduced ? READY.has(face.family) : at.face;
+        const dressed = reduced
+          ? READY.has(face.family)
+          : at.first
+            ? !!worn?.has(face.family)
+            : at.face;
         return (
           <span
             key={lead}
@@ -556,7 +573,7 @@ function Typed() {
                 <span
                   data-site="unit"
                   style={
-                    worn
+                    dressed
                       ? {
                           fontFamily: `"${face.family}", var(--font-sans)`,
                           fontWeight: face.weight,
@@ -842,8 +859,15 @@ function Site() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Site />
-  </StrictMode>,
-);
+const mount = () =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <Site />
+    </StrictMode>,
+  );
+if (page.dataset.intro) mount();
+else
+  Promise.race([
+    EARLY,
+    new Promise((done) => window.setTimeout(done, 100)),
+  ]).then(mount);
