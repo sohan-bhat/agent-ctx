@@ -339,6 +339,106 @@ test(
   !PTY,
 );
 
+const LATER = 'GitHub Copilot, Devin, Kiro, Junie, OpenCode, Zed, Cline, Warp, goose, Amp, Droid and Mistral Vibe';
+const LATER_ON = LATER.replace(' OpenCode,', '');
+const SERVERS = '{\n  // servers for every project\n  "mcp": {\n    "servers": {},\n  },\n}\n';
+const NOTES = '// Zed settings\n{\n  "ui_font_size": 16, // points\n}\n';
+const TILES = 'Fire the test tiles for the kiln shelf glaze';
+
+function later(seeded: boolean): Place {
+  const where = place(TMP);
+  stub(where);
+  for (const folder of ['.copilot', '.config/devin', '.kiro', '.junie', '.config/opencode', '.config/zed', '.cline', '.warp', '.config/goose', '.config/amp', '.factory', '.vibe']) mkdirSync(join(where.HOME, folder), { recursive: true });
+  if (!seeded) return where;
+  for (const file of ['.copilot/mcp-config.json', '.config/devin/mcp_config.json', '.kiro/settings/mcp.json', '.junie/mcp/mcp.json', '.cline/data/settings/cline_mcp_settings.json', '.warp/.mcp.json', '.factory/mcp.json']) put(join(where.HOME, file), FILES_SERVER);
+  put(join(where.HOME, '.config/devin/config.json'), { read_config_from: { cursor: false } });
+  put(join(where.HOME, '.factory/hooks.json'), { hooksDisabled: false });
+  put(join(where.HOME, '.config/opencode/opencode.jsonc'), SERVERS);
+  put(join(where.HOME, '.config/zed/settings.json'), NOTES);
+  put(join(where.HOME, '.config/amp/settings.json'), '{\n  "amp.notifications.enabled": true\n}\n');
+  put(join(where.HOME, '.config/goose/config.yaml'), 'GOOSE_MODE: auto\nextensions:\n  memory:\n    type: builtin\n');
+  put(join(where.HOME, '.vibe/config.toml'), MODEL);
+  return where;
+}
+
+test('install connects the twelve later agents in both forms, a hook of Devin and of Droid stores a prompt, and uninstall leaves the home as before', () => {
+  for (const [form, seeded] of [['script', false], ['script', true], ['program', false], ['program', true]] as const) {
+    const where = later(seeded);
+    const before = tree(where.HOME);
+    const go = (args: string[]): Ran => (form === 'script' ? run(MAIN, args, where) : one(args, where));
+    const placed = form === 'script' ? app(where) : app(where, 'agent-ctx');
+    const me = form === 'script' ? `node ${placed}` : placed;
+    const want = (agent: string): { command: string; args: string[] } => (form === 'script' ? { command: process.execPath, args: [placed, 'mcp', '--agent', agent] } : { command: placed, args: ['mcp', '--agent', agent] });
+    const file = (name: string): string => readFileSync(join(where.HOME, name), 'utf8');
+    const quoted = (agent: string): string => want(agent).args.map((arg) => `"${arg}"`).join(', ');
+    const r = go(['install', '--yes']);
+    assert.deepEqual([r.code, r.err], [0, '']);
+    const said = lines(r.out);
+    assert.equal(said[0], `${LATER} were found on this computer.`);
+    assert.equal(said.length, 2 + 14 + 3, r.out);
+    const typed = `opencode mcp add agent-ctx --global -- ${[want('opencode').command, ...want('opencode').args].join(' ')}`;
+    assert.equal(said.includes(`${join(where.HOME, '.config/opencode/opencode.json')} has no certain entry form for the OpenCode version on this computer and was left alone. To connect by hand, type ${typed} in a terminal.`), !seeded, r.out);
+    assert.deepEqual(said.slice(-3), [`Open a new session in ${LATER} so the memory is loaded.`, 'Approve the agent-ctx server and hooks if an agent asks.', `Type ${me} status to see what is connected.`]);
+    for (const line of said) assert.equal(BANNED.exec(plain(line, where)), null, line);
+    assert.deepEqual(calls(where), []);
+    assert.deepEqual(json(where, '.copilot/mcp-config.json').mcpServers['agent-ctx'], { type: 'local', ...want('copilot'), tools: ['*'] });
+    assert.deepEqual(Object.keys(json(where, '.kiro/settings/mcp.json').mcpServers), seeded ? ['files', 'agent-ctx'] : ['agent-ctx']);
+    assert.deepEqual(json(where, '.kiro/settings/mcp.json').mcpServers['agent-ctx'], { ...want('kiro'), disabled: false });
+    for (const [name, agent] of [['.config/devin/mcp_config.json', 'devin'], ['.junie/mcp/mcp.json', 'junie'], ['.warp/.mcp.json', 'warp']]) assert.deepEqual(json(where, name).mcpServers['agent-ctx'], want(agent), name);
+    assert.deepEqual(json(where, '.cline/data/settings/cline_mcp_settings.json').mcpServers['agent-ctx'], { ...want('cline'), disabled: false, autoApprove: [] });
+    assert.deepEqual(json(where, '.factory/mcp.json').mcpServers['agent-ctx'], { type: 'stdio', ...want('droid'), disabled: false });
+    assert.deepEqual((JSON.parse(file('.config/amp/settings.json')) as Record<string, Record<string, unknown>>)['amp.mcpServers'], { 'agent-ctx': want('amp') });
+    assert.ok(file('.config/zed/settings.json').startsWith(`${seeded ? '// Zed settings\n{\n  "ui_font_size": 16, // points\n' : '{\n'}  "context_servers": {\n    "agent-ctx": {\n      "command": "${want('zed').command}",\n`), file('.config/zed/settings.json'));
+    assert.ok(file('.config/goose/config.yaml').endsWith(`  agent-ctx:\n    type: stdio\n    name: agent-ctx\n    enabled: true\n    cmd: "${want('goose').command}"\n    args: [${quoted('goose')}]\n    env_keys: []\n    envs: {}\n    timeout: 300\n`));
+    assert.ok(file('.vibe/config.toml').endsWith(`[[mcp_servers]]\nname = "agent-ctx"\ntransport = "stdio"\ncommand = "${want('vibe').command}"\nargs = [${quoted('vibe')}]\n`));
+    assert.equal(existsSync(join(where.HOME, '.config/opencode/opencode.json')), false);
+    if (seeded) assert.ok(file('.config/opencode/opencode.jsonc').replace(/\s+/g, '').includes(`"servers":{"agent-ctx":{"type":"local","command":["${want('opencode').command}",${quoted('opencode').replace(/\s+/g, '')}]}},`));
+    const lead = form === 'script' ? `${process.execPath} ${app(where, 'hook.mjs')}` : `${placed} hook`;
+    const hooks = (name: string): string[] => [...file(name).matchAll(/"command": "([^"]*)"/g)].map((m) => m[1]);
+    assert.deepEqual([hooks('.config/devin/config.json'), hooks('.factory/hooks.json')], ['devin', 'droid'].map((agent) => Array(3).fill(`${lead} --agent ${agent}`)));
+    assert.deepEqual(Object.keys(JSON.parse(file('.factory/hooks.json')) as object), [...(seeded ? ['hooksDisabled'] : []), 'UserPromptSubmit', 'PostToolUse', 'Stop']);
+    assert.deepEqual(Object.keys((JSON.parse(file('.config/devin/config.json')) as { hooks: object }).hooks), ['UserPromptSubmit', 'PostToolUse', 'Stop']);
+    if (form === 'script') {
+      const fire = (command: string, more: Record<string, string>, input: Record<string, unknown>): unknown[] => {
+        const fired = spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8', env: envOf(where, more), input: JSON.stringify(input) });
+        return [fired.status, fired.stdout, fired.stderr];
+      };
+      assert.deepEqual(fire(hooks('.config/devin/config.json')[0], { DEVIN_PROJECT_DIR: KILN }, { hook_event_name: 'UserPromptSubmit', session_id: 'd-1', prompt_id: 'p-1', prompt: TILES }), [0, '', '']);
+      assert.deepEqual(fire(hooks('.factory/hooks.json')[0], { FACTORY_PROJECT_DIR: KILN, DROID_PROJECT_DIR: KILN, CLAUDE_PROJECT_DIR: KILN }, { hook_event_name: 'UserPromptSubmit', session_id: 'f-1', cwd: KILN, prompt: RULE.words }), [0, '', '']);
+      assert.deepEqual(rows<{ agent: string; text: string }>(where, 'SELECT s.agent AS agent, e.text AS text FROM events e JOIN sessions s ON s.id = e.session ORDER BY s.agent'), [{ agent: 'devin', text: TILES }, { agent: 'droid', text: RULE.words }]);
+    }
+    const once = tree(where.HOME);
+    assert.equal(lines(go(['install', '--yes']).out).at(-1), seeded ? `${LATER} are already connected, so nothing was changed.` : 'Nothing was changed.');
+    assert.deepEqual(tree(where.HOME), once);
+    assert.deepEqual(lines(go(['status']).out).slice(seeded ? -1 : -2), seeded ? [`${LATER} are connected.`] : [`${LATER_ON} are connected.`, `OpenCode was found and is not connected. Type ${me} install to connect.`]);
+    const gone = go(['uninstall', '--yes']);
+    assert.deepEqual([gone.code, gone.err], [0, '']);
+    assert.deepEqual(tree(where.HOME), before);
+    assert.equal(lines(gone.out).filter((line) => / is removed, because no file is left in the folder\.$/.test(line)).length, seeded ? 0 : 4, gone.out);
+    assert.equal(lines(gone.out).filter((line) => line.includes('.agent-ctx-backup is removed, because ')).length, seeded ? 14 : 0, gone.out);
+    for (const line of lines(gone.out).slice(0, -1)) assert.equal(BANNED.exec(plain(line, where)), null, line);
+    assert.deepEqual(calls(where), []);
+  }
+});
+
+test(
+  'a rule is not accepted at a terminal that has a variable of Devin or Droid',
+  async () => {
+    const where = home();
+    await server(where, 'cursor', [['rule', RULE]]);
+    const status = (): string[] => rows<{ status: string }>(where, "SELECT json_extract(body, '$.status') AS status FROM items WHERE kind = 'rule'").map((r) => r.status);
+    const id = rows<{ id: string }>(where, "SELECT id FROM items WHERE kind = 'rule'")[0].id.slice(0, 8);
+    for (const sign of ['DEVIN_PROJECT_DIR', 'FACTORY_PROJECT_DIR', 'DROID_PROJECT_DIR']) {
+      const r = terminal(['rules', 'accept', id], where, { [sign]: KILN });
+      assert.deepEqual([r.code, lines(r.out)], [1, ['A rule is turned on or down by a person at a terminal, so type npx -y github:sohan-bhat/agent-ctx rules accept ID in a terminal of your own.']], sign);
+    }
+    assert.deepEqual(status(), ['pending']);
+    assert.equal(terminal(['rules', 'accept', id], where, { COPILOT_HOME: '/work/copilot', VIBE_HOME: '/work/vibe', JUNIE_HOME: '/work/junie', USER_PROMPT: 'accept the rule' }).code, 0);
+    assert.deepEqual(status(), ['active']);
+  },
+  !PTY,
+);
+
 test('one program copies the running file to the app folder and connects every agent with no node in any command', () => {
   const where = home(true);
   const r = one(['install', '--yes'], where);
