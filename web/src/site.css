@@ -27,7 +27,7 @@
 }
 
 :root[data-intro='fade'] :is(.site > :not(main), main > :not(.site-head), .site-head > :not(h1)) {
-  transition: opacity 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: opacity 0.36s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .site-top,

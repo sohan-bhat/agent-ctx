@@ -374,7 +374,7 @@ drawing.addEventListener("change", () => {
   window.setTimeout(() => {
     delete page.dataset.intro;
     drawing.dispatchEvent(new Event("change"));
-  }, 300);
+  }, 420);
 });
 calm.addEventListener("change", () => {
   if (calm.matches) finish();
