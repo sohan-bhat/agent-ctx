@@ -40810,7 +40810,7 @@ import fs from "node:fs";
 import { dirname, isAbsolute, join as join2, posix, relative, win32 } from "node:path";
 function strict(text3) {
   const doc = loose(text3);
-  if (doc === void 0) throw new Odd("is not strict JSON");
+  if (doc === void 0) throw new Odd(STRICT);
   if (!isObj(doc)) throw new Odd(LAYOUT);
   const wide = text3.replace(/"(?:[^"\\]|\\.)*"/g, "").match(/(?<![\d.eE+-])-?\d{16,}(?![\d.eE])/g) ?? [];
   if (risky(doc) || wide.some((digits) => !Number.isSafeInteger(Number(digits)))) throw new Odd(NUMBERS);
@@ -40957,7 +40957,7 @@ function wire(doc, target, on, mine2, file3) {
     const servers = doc[under] === void 0 ? {} : doc[under];
     if (!isObj(servers) || target.stamp && Object.hasOwn(doc, target.stamp) && doc[target.stamp] !== 1) throw new Odd(LAYOUT);
     const now = Object.hasOwn(servers, NAME) ? servers[NAME] : void 0;
-    const want = !on ? void 0 : isObj(now) && typeof now.command === "string" ? { ...now, ...target.server } : target.fresh ?? target.server;
+    const want = !on ? void 0 : isObj(now) && typeof now.command === "string" ? { ...now, ...target.server } : target.server;
     if (!same3(now, want)) {
       const rest = on ? { ...servers, [NAME]: want } : drop2(servers, NAME);
       next = Object.keys(rest).length || had(under) ? { ...next, [under]: rest } : drop2(next, under);
@@ -41007,7 +41007,7 @@ function wire(doc, target, on, mine2, file3) {
 }
 function json2(target, p, on, apps) {
   const hand = [
-    target.server ? `add "${NAME}": ${JSON.stringify(target.fresh ?? target.server)} under ${target.under ?? SERVERS}` : "",
+    target.server ? `add "${NAME}": ${JSON.stringify(target.server)} under ${target.under ?? SERVERS}` : "",
     target.block ? `add "${NAME}": ${JSON.stringify(target.block)} at the top level` : "",
     target.hooks ? `add ${JSON.stringify(target.hooks.entry)} under ${target.hooks.root ? "" : "hooks for "}${list2(target.hooks.events)}` : ""
   ].filter(Boolean).join(" and ");
@@ -41158,7 +41158,7 @@ function toml(target, p, on, command2, args2, array2 = false) {
 `}${fresh2.join("\n")}
 ` }];
 }
-function noted(target, path, server, fresh2, p, on, typed2 = "") {
+function noted(target, path, server, fresh2, p, on, typed2 = "", exact = false) {
   const hand = typed2 || `add "${NAME}": ${JSON.stringify(fresh2)} under ${path.join(".")}`;
   const things = `the server ${NAME}`;
   const whole = [...path, NAME];
@@ -41167,6 +41167,7 @@ function noted(target, path, server, fresh2, p, on, typed2 = "") {
   const before = read2(file3);
   if (before === null) return on ? [{ file: file3, what: say(file3, things, "created", p.app), before, after: print(whole.reduceRight((inner, key2) => ({ [key2]: inner }), fresh2), null) }] : [];
   try {
+    if (exact && !isObj(loose(before))) throw new Odd(loose(before) === void 0 ? STRICT : LAYOUT);
     const now = peek(before, whole);
     if (!on) {
       if (now === void 0) return [];
@@ -41266,7 +41267,7 @@ function later(agent, p, on) {
   }
   const { at: at2, lead: lead2, tail } = PLAIN2[agent];
   const file3 = join2(folder2, ...at2);
-  const edits = json2({ file: file3, server, fresh: { ...lead2, ...server, ...tail } }, p, on, [p.app]);
+  const edits = noted(file3, [SERVERS], server, { ...lead2, ...server, ...tail }, p, on, "", true);
   for (let dir = dirname(file3); !on && dir !== folder2; dir = dirname(dir)) {
     const empty = tidy(dir, edits);
     if (!empty.length) break;
@@ -41375,7 +41376,7 @@ function apply(changes2) {
   }
   for (const { file: file3, folder: folder2 } of changes2) if (folder2 && fs.existsSync(file3) && !fs.readdirSync(file3).length) fs.rmdirSync(file3);
 }
-var NAME, BACKUP, HOOK, SERVERS, LIST, KEPT2, TURN, MARK2, LINK, LISTED, VERSION2, OLDER, GROWN, NUMBERS, PLAIN2, risky, same3, read2, drop2, list2, idle, ours, quote3;
+var NAME, BACKUP, HOOK, SERVERS, LIST, KEPT2, TURN, MARK2, LINK, LISTED, VERSION2, OLDER, GROWN, NUMBERS, STRICT, PLAIN2, risky, same3, read2, drop2, list2, idle, ours, quote3;
 var init_install = __esm({
   "local/src/install.ts"() {
     "use strict";
@@ -41395,6 +41396,7 @@ var init_install = __esm({
     OLDER = `has ${NAME} in the entry form of OpenCode 1`;
     GROWN = "extensions";
     NUMBERS = "has numbers unsafe for a rewrite";
+    STRICT = "is not strict JSON";
     PLAIN2 = {
       copilot: { at: ["mcp-config.json"], lead: { type: "local" }, tail: { tools: ["*"] } },
       devin: { at: ["mcp_config.json"] },
