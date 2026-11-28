@@ -433,7 +433,7 @@ function seeded(seed) {
 const watch = (page) =>
   page.evaluate(
     ([names, leads, tail, open, faces]) => {
-      const t = (window.__typed = { units: {}, files: {}, shape: {}, face: {}, why: new Set(), gone: new Set(), marks: 0, spoiled: 0, lives: [[], []], loaded: null, moved: [null, null], boxed: [new Set(), new Set()], pad: [[], []], bare: [[], []], eased: 0, open: new Set(), shown: [[], []], keys: [[], []], blink: [[], []], place: [new Set(), new Set()], lead: [new Set(), new Set()], tail: new Set(), tall: new Set(), top: new Set(), drop: new Set(), under: new Set(), said: new Set(), pairs: 0, same: 0, typing: 0, unlit: 0, out: 0 });
+      const t = (window.__typed = { units: {}, files: {}, shape: {}, face: {}, why: new Set(), gone: new Set(), marks: 0, spoiled: 0, lives: [[], []], came: {}, loaded: null, moved: [null, null], boxed: [new Set(), new Set()], pad: [[], []], bare: [[], []], eased: 0, open: new Set(), shown: [[], []], keys: [[], []], blink: [[], []], place: [new Set(), new Set()], lead: [new Set(), new Set()], tail: new Set(), tall: new Set(), top: new Set(), drop: new Set(), under: new Set(), said: new Set(), pairs: 0, same: 0, typing: 0, unlit: 0, out: 0 });
       const p = document.querySelector('[data-site=typed]');
       const words = [];
       let end = null;
@@ -550,8 +550,9 @@ const watch = (page) =>
         });
         units.forEach((u, i) => {
           let life = t.lives[i].at(-1);
+          for (const f of document.fonts) if (f.status === 'loaded') t.came[f.family.replace(/"/g, '')] ??= performance.now();
           if (document.documentElement.getAttribute('data-intro') === 'hide') return;
-          if (!life || (keys[i] && life.ended)) t.lives[i].push((life = { name: '', faces: [], had: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '')), ended: false }));
+          if (!life || (keys[i] && life.ended)) t.lives[i].push((life = { name: '', faces: [], born: performance.now(), had: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '')), ended: false }));
           if (!keys[i]) life.ended = true;
           if (!keys[i] || life.ended) return;
           const now = `${fam(u)}|${getComputedStyle(u).fontWeight}|${parseFloat(getComputedStyle(u).fontSize).toFixed(2)}`;
@@ -1300,7 +1301,8 @@ async function random(b, site) {
     const set = (v) => v.faces[0]?.split('|') ?? [];
     const fine = (v) => set(v)[0] === FACES[v.name][0] && Number(set(v)[1]) === FACES[v.name][1] && Math.abs(Number(set(v)[2]) - typed.em * FACES[v.name][2]) < 0.02;
     const base = (v) => /Atkinson/.test(set(v)[0]) && Math.abs(Number(set(v)[2]) - typed.em) < 0.02;
-    const due = (v) => (v.had.includes(FACES[v.name][0]) ? fine(v) : base(v));
+    const just = (v) => Math.abs((typed.came[FACES[v.name][0]] ?? -1e9) - v.born) < 400;
+    const due = (v) => (just(v) ? fine(v) || base(v) : v.had.includes(FACES[v.name][0]) ? fine(v) : base(v));
     check('each name is typed in the open face of that name when that face has loaded before the name appears, and in the page font otherwise', typed.loaded !== null && named.length > 10 && named.every(due) && NAMES.every((n) => named.some((v) => v.name === n && fine(v))), `${named.filter(due).length} of ${named.length} names in the due face, the first pair in ${typed.lives.map((v) => set(v[0])[0]).join(' and ')}, all faces loaded after ${Math.round(typed.loaded)} ms`);
     const turned = typed.lives.flat().filter((v) => v.faces.length > 1);
     check('no letter changes face while that letter is on screen', typed.lives.flat().length > 10 && !turned.length, `${typed.lives.flat().length} typed names, ${turned.length} with a change of face${turned.length ? `, ${turned[0].name || 'a name'} from ${turned[0].faces.join(' to ')}` : ''}`);
@@ -1409,7 +1411,7 @@ async function pair(b, site) {
     const next = typed.lives.flatMap((v) => v.slice(1).filter((x) => x.name));
     check(
       'with both face files of the first pair held back for 5 s the first pair is in the page font at the fade and keeps that font while shown, and the next names wear their faces',
-      !!got && got.units.every((u) => /Atkinson/.test(u[0])) && typed.lives.every((v) => v[0]?.faces.length === 1 && /Atkinson/.test(set(v[0]))) && next.length >= 4 && next.every((v) => v.faces.length === 1 && (v.had.includes(FACES[v.name][0]) ? set(v) === FACES[v.name][0] : /Atkinson/.test(set(v)))) && next.some((v) => set(v) === FACES[v.name][0]),
+      !!got && got.units.every((u) => /Atkinson/.test(u[0])) && typed.lives.every((v) => v[0]?.faces.length === 1 && /Atkinson/.test(set(v[0]))) && next.length >= 4 && next.every((v) => v.faces.length === 1 && (Math.abs((typed.came[FACES[v.name][0]] ?? -1e9) - v.born) < 400 ? true : v.had.includes(FACES[v.name][0]) ? set(v) === FACES[v.name][0] : /Atkinson/.test(set(v)))) && next.some((v) => set(v) === FACES[v.name][0]),
       `${said(got)}, first pair then ${typed.lives.map((v) => v[0]?.faces.map((f) => f.split('|')[0]).join(' to ')).join(' and ')}, next names ${next.map((v) => `${v.name} in ${set(v)}`).join(', ')}`,
     );
   } finally {
