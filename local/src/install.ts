@@ -28,6 +28,7 @@ const MARK = /"agent-ctx"\s*:|hook\.mjs\\?"? --agent |agent-ctx\\?"? hook --agen
 const LINK = 'is a link to a place outside the home folder';
 const LISTED = `has ${LIST} in a form unsafe for a text edit`;
 const VERSION = 'has no certain entry form for the OpenCode version on this computer';
+const OLDER = `has ${NAME} in the entry form of OpenCode 1`;
 const GROWN = 'extensions';
 const NUMBERS = 'has numbers unsafe for a rewrite';
 const PLAIN: Record<Plain, { at: string[]; lead?: Obj; tail?: Obj }> = {
@@ -532,11 +533,13 @@ function later(agent: Later, p: Paths, on: boolean): Change[] {
     const path = agent === 'amp' ? ['amp.mcpServers'] : ['mcp', 'servers'];
     const typed = agent === 'amp' ? '' : `type opencode mcp add ${NAME} --global -- ${[command, ...args].map((part) => word(part, p)).join(' ')} in a terminal`;
     const hand = typed || `add "${NAME}": ${JSON.stringify(fresh)} under ${path.join('.')}`;
-    if (!on) return there.flatMap((file) => noted(file, path, entry, fresh, p, false, typed));
+    const older = (file: string): unknown => (agent === 'amp' ? undefined : dig(relaxed(load(file, p)), 'mcp', NAME, 'command'));
+    if (!on) return there.flatMap((file) => (Array.isArray(older(file)) ? [alone(file, load(file, p), OLDER, false, hand)] : noted(file, path, entry, fresh, p, false, typed)));
     if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, hand)];
     const servers = there.length ? dig(relaxed(load(there[0], p)), ...path) : undefined;
     const sure = agent === 'amp' || (isObj(servers) && !['type', 'command', 'url'].some((key) => Object.hasOwn(servers, key)));
-    return sure ? noted(there[0] ?? files[0], path, entry, fresh, p, true, typed) : [alone(there[0] ?? files[0], there.length ? load(there[0], p) : null, VERSION, true, hand)];
+    if (sure) return noted(there[0] ?? files[0], path, entry, fresh, p, true, typed);
+    return there.length && same(older(there[0]), entry.command) ? [] : [alone(there[0] ?? files[0], there.length ? load(there[0], p) : null, VERSION, true, hand)];
   }
   const { at, lead, tail } = PLAIN[agent];
   const file = join(folder, ...at);
