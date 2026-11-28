@@ -14,7 +14,6 @@ type Obj = Record<string, unknown>;
 type Mine = (value: unknown) => boolean;
 type Verb = 'created' | 'added' | 'updated' | 'removed' | 'gone';
 interface Hooks { events: string[]; nested: boolean; version: boolean; entry: Obj; groups?: Record<string, Obj[]>; root?: boolean }
-interface Target { file: string; server?: Obj; hooks?: Hooks; block?: Obj; under?: string; stamp?: string }
 interface Part { path: string[]; array: boolean; from: number; to: number }
 interface Pair { name: string; full: string[]; value: string; held: string[] | null }
 interface Mind { made: (keys: string[]) => boolean; sure: boolean }
@@ -46,7 +45,7 @@ const LOCKED = 'is read only for this account';
 const TWIN = 'has a second name on this disk';
 const FOREIGN = `has a connection named ${NAME} to another place`;
 const LIMIT = 4 * 1024 * 1024;
-const NUMBERS = 'has numbers unsafe for a rewrite';
+const OLD = { strict: true, legacy: true };
 const PLAIN: Record<Plain, { at: string[]; lead?: Obj; tail?: Obj }> = {
   copilot: { at: ['mcp-config.json'], lead: { type: 'local' }, tail: { tools: ['*'] } },
   devin: { at: ['mcp_config.json'] },
@@ -57,26 +56,12 @@ const PLAIN: Record<Plain, { at: string[]; lead?: Obj; tail?: Obj }> = {
   droid: { at: ['mcp.json'], lead: { type: 'stdio' }, tail: { disabled: false } },
 };
 
-const risky = (value: unknown): boolean =>
-  typeof value === 'number' ? !Number.isFinite(value)
-  : Array.isArray(value) ? value.some(risky)
-  : isObj(value) && Object.entries(value).some(([name, inner]) => /^(0|[1-9]\d*)$/.test(name) || risky(inner));
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const read = (file: string): string | null => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
-const drop = (doc: Obj, key: string): Obj => Object.fromEntries(Object.entries(doc).filter(([name]) => name !== key));
 const list = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const idle = (line: string): boolean => /^(#.*)?$/.test(line.trim());
 const ours = (path: string[]): boolean => path[0] === LIST && path[1] === NAME;
 const quote = (text: string): string => JSON.stringify(text).replace(/\u007f/g, '\\u007f');
-
-function strict(text: string): Obj {
-  const doc = loose(text);
-  if (doc === undefined) throw new Odd(STRICT);
-  if (!isObj(doc)) throw new Odd(LAYOUT);
-  const wide = text.replace(/"(?:[^"\\]|\\.)*"/g, '').match(/(?<![\d.eE+-])-?\d{16,}(?![\d.eE])/g) ?? [];
-  if (risky(doc) || wide.some((digits) => !Number.isSafeInteger(Number(digits)))) throw new Odd(NUMBERS);
-  return doc;
-}
 
 function dig(value: unknown, ...keys: string[]): unknown {
   let at = value;
@@ -172,20 +157,6 @@ function owned(p: Paths, apps: string[]): Mine {
     const text = dig(value, 'command');
     return typeof text === 'string' && text.includes(' --agent ') && marks.some((mark) => text.includes(mark));
   };
-}
-
-function earlier(file: string): { backed: boolean; had: (...path: string[]) => boolean } {
-  const text = read(file + BACKUP);
-  const doc = loose(text) ?? relaxed(text);
-  const had = (...path: string[]): boolean => {
-    let at = doc;
-    for (const key of path) {
-      if (!isObj(at) || !Object.hasOwn(at, key)) return false;
-      at = at[key];
-    }
-    return true;
-  };
-  return { backed: text !== null, had };
 }
 
 function print(doc: Obj, before: string | null): string {
@@ -423,97 +394,46 @@ function turns(hooks: Hooks, mine: Mine, strict: boolean): Craft {
   };
 }
 
-function strip(items: unknown[], nested: boolean, mine: Mine): { kept: unknown[]; at: number } {
-  const kept: unknown[] = [];
-  let at = -1;
-  for (const item of items) {
-    const inner = nested ? dig(item, 'hooks') : undefined;
-    const rest = Array.isArray(inner) ? inner.filter((hook) => !mine(hook)) : [];
-    const hit = Array.isArray(inner) ? rest.length < inner.length : !nested && mine(item);
-    if (hit && at < 0) at = kept.length;
-    if (!hit) kept.push(item);
-    else if (rest.length && isObj(item)) kept.push({ ...item, hooks: rest });
-  }
-  return { kept, at };
-}
-
-function wire(doc: Obj, target: Target, on: boolean, mine: Mine, file: string): { doc: Obj; parts: string[]; old: boolean } {
-  const { backed, had } = earlier(file);
-  const parts: string[] = [];
-  let next = doc;
-  let old = false;
-  const stamped = (mark: string, body: string): void => {
-    if (on && !Object.hasOwn(next, mark)) next = { [mark]: 1, ...next };
-    if (!on && next[mark] === 1 && !had(mark) && (backed || !Object.hasOwn(next, body))) next = drop(next, mark);
+function block(value: Obj, agent: Agent): Craft {
+  const names = [`the ${NAME} hooks for ${list(Object.keys(value))}`];
+  const commands = (node: unknown): string[] => (Array.isArray(node) ? node.flatMap(commands) : isObj(node) ? Object.entries(node).flatMap(([key, inner]) => (key === 'command' && typeof inner === 'string' ? [inner] : commands(inner))) : []);
+  const now = (text: string): unknown => {
+    exact(text);
+    const had = peek(text, [NAME]);
+    const runs = commands(had);
+    if (had !== undefined && !(isObj(had) && runs.length && runs.every((one) => one.includes(` --agent ${agent}`)))) throw new Odd(UNSAFE);
+    return had;
   };
-  if (target.server) {
-    const under = target.under ?? SERVERS;
-    const servers = doc[under] === undefined ? {} : doc[under];
-    if (!isObj(servers) || (target.stamp && Object.hasOwn(doc, target.stamp) && doc[target.stamp] !== 1)) throw new Odd(LAYOUT);
-    const now = Object.hasOwn(servers, NAME) ? servers[NAME] : undefined;
-    const want = !on ? undefined : isObj(now) && typeof now.command === 'string' ? { ...now, ...target.server } : target.server;
-    if (!same(now, want)) {
-      const rest = on ? { ...servers, [NAME]: want } : drop(servers, NAME);
-      next = Object.keys(rest).length || had(under) ? { ...next, [under]: rest } : drop(next, under);
-      if (target.stamp) stamped(target.stamp, under);
-      parts.push(`the server ${NAME}`);
-      old = now !== undefined;
-    }
-  }
-  if (target.block) {
-    const now = Object.hasOwn(doc, NAME) ? doc[NAME] : undefined;
-    if (!same(now, on ? target.block : undefined)) {
-      next = on ? { ...next, [NAME]: target.block } : drop(next, NAME);
-      parts.push(`the ${NAME} hooks for ${list(Object.keys(target.block))}`);
-      old = now !== undefined;
-    }
-  }
-  if (target.hooks) {
-    const { events, nested, version, entry, groups, root } = target.hooks;
-    const fresh = (event: string): unknown[] => groups?.[event] ?? [entry];
-    const hooks = root ? doc : doc.hooks === undefined ? {} : doc.hooks;
-    const above = root ? [] : ['hooks'];
-    if (!isObj(hooks)) throw new Odd(LAYOUT);
-    const out: [string, unknown][] = [];
-    let hit = false;
-    for (const [event, items] of Object.entries(hooks)) {
-      const wanted = on && events.includes(event);
-      if (!Array.isArray(items)) {
-        if (wanted) throw new Odd(LAYOUT);
-        out.push([event, items]);
-        continue;
-      }
-      const { kept, at } = strip(items, nested, mine);
-      hit ||= at >= 0;
-      if (wanted) kept.splice(at < 0 ? kept.length : at, 0, ...fresh(event));
-      if (kept.length || at < 0 || had(...above, event)) out.push([event, kept]);
-    }
-    if (on) out.push(...events.filter((event) => !Object.hasOwn(hooks, event)).map((event): [string, unknown] => [event, fresh(event)]));
-    const rest = Object.fromEntries(out);
-    if ((on || hit) && !same(hooks, rest)) {
-      next = root ? rest : out.length || had('hooks') ? { ...next, hooks: rest } : drop(next, 'hooks');
-      if (version) stamped('version', 'hooks');
-      parts.push(`the ${NAME} hooks for ${list(events)}`);
-      old ||= hit;
-    }
-  }
-  return { doc: next, parts, old };
+  return {
+    like: squeezed,
+    has,
+    add(text) {
+      if (text === null || hollow(text)) return { text: (text?.startsWith(BOM) ? BOM : '') + print({ [NAME]: value }, null), had: false, made: [], names };
+      const had = now(text);
+      return same(had, value) ? null : { text: put(text, [NAME], value), had: had !== undefined, made: [], names };
+    },
+    cut: (text) => (hollow(text) || now(text) === undefined ? null : { text: pull(text, [NAME], () => true), names }),
+  };
 }
 
-function json(target: Target, p: Paths, on: boolean, apps: string[]): Change[] {
-  const hand = [
-    target.server ? `add "${NAME}": ${JSON.stringify(target.server)} under ${target.under ?? SERVERS}` : '',
-    target.block ? `add "${NAME}": ${JSON.stringify(target.block)} at the top level` : '',
-    target.hooks ? `add ${JSON.stringify(target.hooks.entry)} under ${target.hooks.root ? '' : 'hooks for '}${list(target.hooks.events)}` : '',
-  ].filter(Boolean).join(' and ');
-  return guarded(target.file, p, on, hand, (file, before) => {
-    if (before === null && !on) return [];
-    const { doc, parts, old } = wire(before === null ? {} : strict(before), target, on, owned(p, apps), file);
-    if (!parts.length) return [];
-    const gone = !on && !Object.keys(doc).length && !fs.existsSync(file + BACKUP);
-    const verb = before === null ? 'created' : gone ? 'gone' : !on ? 'removed' : old ? 'updated' : 'added';
-    return [{ file, what: say(file, parts.join(' and '), verb, p.app), before, after: gone ? null : print(doc, before), copy: on && !old }];
-  });
+function both(one: Craft, two: Craft): Craft {
+  return {
+    like: one.like,
+    has: one.has,
+    add(text, known) {
+      const first = one.add(text, known);
+      const next = two.add(first?.text ?? text, known);
+      const last = next ?? first;
+      if (!last) return null;
+      return { text: last.text, had: !!(first?.had || next?.had), made: [...(first?.made ?? []), ...(next?.made ?? [])], names: [...(first?.names ?? []), ...(next?.names ?? [])] };
+    },
+    cut(text, known) {
+      const first = one.cut(text, known);
+      const next = two.cut(first?.text ?? text, known);
+      const last = next ?? first;
+      return last && { text: last.text, names: [...(first?.names ?? []), ...(next?.names ?? [])] };
+    },
+  };
 }
 
 function survey(text: string) {
@@ -560,6 +480,7 @@ function toml(target: string, p: Paths, on: boolean, command: string, args: stri
     if (clash) return [alone(file, before, UNSAFE, on, hand)];
     const body = main ? pairs(main) : [];
     const values = (name: string): (string[] | null)[] => body.flatMap((pair) => (pair?.name === name ? [pair.held] : []));
+    if (main && !local({ command: values('command')[0]?.[0], args: values('args')[0] })) return [alone(file, before, FOREIGN, on, hand)];
     if (!on) {
       const text = cut();
       const gone = text.trim() === '' && !fs.existsSync(file + BACKUP);
@@ -569,7 +490,7 @@ function toml(target: string, p: Paths, on: boolean, command: string, args: stri
     const cr = before.includes('\r\n') ? '\r' : '';
     const fresh = rows.map((row) => row + cr);
     const change = (after: string): Change[] => [{ file, what: say(file, things, mine.length ? 'updated' : 'added', p.app), before, after, copy: !mine.length }];
-    if (main && values('command').length) {
+    if (main) {
       const from = main.from + 1;
       const old = lines.slice(from, end(main));
       if (!old.every((line, n) => body[n] || (idle(line) && !hush[from + n]))) return [alone(file, before, UNSAFE, on, hand)];
@@ -649,27 +570,33 @@ function plugin(p: Paths, on: boolean): Change[] {
   return [{ file: '', what, before: null, after: null, run }];
 }
 
-function direct(p: Paths, on: boolean): Change[] {
-  const now = dig(loose(load(join(p.home, '.claude.json'), p)), 'mcpServers', NAME);
+function direct(p: Paths, on: boolean, quiet = false): Change[] {
+  const listing = join(p.home, '.claude.json');
+  const text = load(listing, p);
+  const now = dig(loose(text), 'mcpServers', NAME);
   const [command, args] = launch(p, 'claude-code');
+  const add = ['add', '--scope', 'user', NAME, '--', command, ...args];
+  const foreign = now !== undefined && !local(now);
+  if (foreign && (on || quiet)) return quiet ? [] : [alone(listing, text, FOREIGN, true, `type claude mcp ${add.map((part) => word(part, p)).join(' ')} in a terminal once the other connection is removed`)];
   const fine = on && same(dig(now, 'command'), command) && same(dig(now, 'args'), args);
-  const calls = [...(!fine && (on ? now !== undefined : former(now).length) ? [['remove', NAME, '--scope', 'user']] : []), ...(on && !fine ? [['add', '--scope', 'user', NAME, '--', command, ...args]] : [])];
+  const calls = foreign ? [] : [...(!fine && (on ? now !== undefined : former(now).length) ? [['remove', NAME, '--scope', 'user']] : []), ...(on && !fine ? [add] : [])];
   const runs = calls.map((rest): Change => {
     const run = ['claude', 'mcp', ...rest];
     const what = `The server ${NAME} is ${rest[0] === 'add' ? 'added to' : 'removed from'} Claude Code with the command ${run.map((part) => word(part, p)).join(' ')}.`;
     return { file: '', what, before: null, after: null, run };
   });
-  const text = line(p, 'claude-code');
-  const groups = Object.fromEntries(Object.entries(PLUGIN.hooks as Record<string, Obj[]>).map(([event, all]) => [event, all.map((group) => ({ ...group, hooks: (group.hooks as Obj[]).map((hook) => ({ ...hook, command: text })) }))]));
-  const hooks: Hooks = { events: Object.keys(groups), nested: true, version: false, entry: { hooks: [{ type: 'command', command: text }] }, groups };
-  return [...runs, ...json({ file: join(p.home, '.claude', 'settings.json'), hooks }, p, on, [p.app, ...former(now)])];
+  const hook = line(p, 'claude-code');
+  const groups = Object.fromEntries(Object.entries(PLUGIN.hooks as Record<string, Obj[]>).map(([event, all]) => [event, all.map((group) => ({ ...group, hooks: (group.hooks as Obj[]).map((one) => ({ ...one, command: hook })) }))]));
+  const hooks: Hooks = { events: Object.keys(groups), nested: true, version: false, entry: { hooks: [{ type: 'command', command: hook }] }, groups };
+  const notes = foreign ? [alone(listing, text, FOREIGN, false, '')] : [];
+  return [...runs, ...notes, ...fit(join(p.home, '.claude', 'settings.json'), p, on, hooked(hooks), turns(hooks, owned(p, [p.app, ...former(now)]), true), true)];
 }
 
 function claude(p: Paths, on: boolean): Change[] {
   if (!on) return [...plugin(p, false), ...direct(p, false)];
-  if (p.node) return [...plugin(p, true), ...direct(p, false)];
+  if (p.node) return [...plugin(p, true), ...direct(p, false, true)];
   if (plugin(p, true).length) return direct(p, true);
-  return [{ file: '', what: `The plugin ${NAME} is already installed in Claude Code and stays the one connection.`, before: null, after: null }, ...direct(p, false)];
+  return [{ file: '', what: `The plugin ${NAME} is already installed in Claude Code and stays the one connection.`, before: null, after: null }, ...direct(p, false, true)];
 }
 
 function later(agent: Later, p: Paths, on: boolean): Change[] {
@@ -731,22 +658,27 @@ function changes(agent: Agent, p: Paths, on: boolean): Change[] {
   if (Object.hasOwn(folders(p), agent)) return later(agent as Later, p, on);
   const [command, args] = launch(p, agent);
   const server: Obj = { command, args };
-  if (agent === 'claude-desktop') return json({ file: desktop(p), server }, p, on, [p.app]);
+  if (agent === 'claude-desktop') return noted(desktop(p), [SERVERS], server, server, p, on, OLD);
   if (agent === 'grok') return toml(join(p.home, '.grok', 'config.toml'), p, on, command, args);
-  if (agent === 'muse') return json({ file: join(p.home, '.config', 'muse', 'settings.json'), server: { transport: 'stdio', ...server, mode: 'optional' }, under: 'mcp_servers', stamp: 'schema_version' }, p, on, [p.app]);
+  if (agent === 'muse') {
+    const entry: Obj = { transport: 'stdio', ...server, mode: 'optional' };
+    return noted(join(p.home, '.config', 'muse', 'settings.json'), [LIST], entry, entry, p, on, { ...OLD, stamp: 'schema_version' });
+  }
   const folder = agent === 'antigravity' ? join(p.home, '.gemini', 'config') : join(p.home, `.${agent}`);
   const run: Obj = { type: 'command', command: line(p, agent) };
   if (agent === 'antigravity') {
     const at = (event: string): Obj => ({ ...run, command: `${run.command} --event ${event}` });
-    const block: Obj = { PreInvocation: [at('PreInvocation')], PostToolUse: [{ matcher: KEPT, hooks: [at('PostToolUse')] }], Stop: [at('Stop')] };
-    const edits = [...json({ file: join(folder, 'mcp_config.json'), server }, p, on, [p.app]), ...json({ file: join(folder, 'hooks.json'), block }, p, on, [p.app])];
+    const value: Obj = { PreInvocation: [at('PreInvocation')], PostToolUse: [{ matcher: KEPT, hooks: [at('PostToolUse')] }], Stop: [at('Stop')] };
+    const hand = `add "${NAME}": ${JSON.stringify(value)} at the top level`;
+    const edits = [...noted(join(folder, 'mcp_config.json'), [SERVERS], server, server, p, on, OLD), ...fit(join(folder, 'hooks.json'), p, on, hand, block(value, agent), true)];
     return on ? edits : [...edits, ...tidy(folder, edits)];
   }
   if (agent === 'cursor') {
     const file = join(folder, 'mcp.json');
-    const apps = [p.app, ...former(dig(loose(load(file, p)), 'mcpServers', NAME))];
+    const apps = [p.app, ...former(dig(loose(load(file, p)), SERVERS, NAME))];
     const hooks: Hooks = { events: ['sessionStart', 'beforeSubmitPrompt', 'postToolUse', 'afterAgentResponse', 'stop'], nested: false, version: true, entry: { command: run.command } };
-    return [...json({ file, server: { type: 'stdio', ...server } }, p, on, apps), ...json({ file: join(folder, 'hooks.json'), hooks }, p, on, apps)];
+    const entry: Obj = { type: 'stdio', ...server };
+    return [...noted(file, [SERVERS], entry, entry, p, on, OLD), ...fit(join(folder, 'hooks.json'), p, on, hooked(hooks), turns(hooks, owned(p, apps), true), true)];
   }
   if (agent === 'codex') {
     const file = join(folder, 'config.toml');
@@ -761,12 +693,13 @@ function changes(agent: Agent, p: Paths, on: boolean): Change[] {
     };
     const apps = [p.app, ...former({ command: value('command')[0], args: value('args') })];
     const hooks: Hooks = { events: ['UserPromptSubmit', 'PostToolUse', 'Stop'], nested: true, version: false, entry: { hooks: [run] } };
-    return [...toml(file, p, on, command, args), ...json({ file: join(folder, 'hooks.json'), hooks }, p, on, apps)];
+    return [...toml(file, p, on, command, args), ...fit(join(folder, 'hooks.json'), p, on, hooked(hooks), turns(hooks, owned(p, apps), true), true)];
   }
   const file = join(folder, 'settings.json');
-  const apps = [p.app, ...former(dig(loose(load(file, p)), 'mcpServers', NAME))];
+  const apps = [p.app, ...former(dig(loose(load(file, p)), SERVERS, NAME))];
   const hooks: Hooks = { events: ['BeforeAgent', 'AfterTool', 'AfterAgent'], nested: true, version: false, entry: { hooks: [{ name: NAME, ...run }] } };
-  return json({ file, server, hooks }, p, on, apps);
+  const hand = `add "${NAME}": ${JSON.stringify(server)} under ${SERVERS} and ${hooked(hooks)}`;
+  return fit(file, p, on, hand, both(entry([SERVERS], server, server, true), turns(hooks, owned(p, apps), true)), true);
 }
 
 export function detect(p: Paths): Agent[] {
