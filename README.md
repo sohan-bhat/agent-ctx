@@ -45,6 +45,24 @@ No mirror exists until you turn one on. The line above keeps a copy of the memor
 
 The memory is the one file `~/.agent-ctx/memory.db`. Prompts, the working folder, edited file paths, commands and the last reply are saved with secrets removed. File contents and tool output are never saved.
 
+## Measured
+
+Every number below was measured on 2026-11-28 with version 0.3.1 on a laptop with an Intel Core i7 8750H that was busy with other work. The command in each row measures the number again on your computer.
+
+| What | Result | Command |
+|---|---|---|
+| A second session of Claude Code that got only the word continue | did step 2 of a job of 3 steps, from 1 stored handoff | `node local/e2e.mjs 2` |
+| A rule proposed by an agent | changed nothing while pending, and was followed after `rules accept` at a terminal | `node local/e2e.mjs 3` |
+| Notes written by 3 hook lanes and 2 open servers at the same moment | 150 of 150 stored | `node local/e2e.mjs 5` |
+| Memory file with 500 notes | 416 KB | `node local/e2e.mjs speed` |
+| Memory handed to a new session at the first prompt, out of those 500 notes | 1,565 characters, roughly 400 tokens at four characters per token | `node local/e2e.mjs speed` |
+| Memory handed over for one question in a later prompt | 586 characters | `node local/e2e.mjs speed` |
+| Wait added to a first prompt | 103 ms as the median of 12 runs | `node local/e2e.mjs speed` |
+| Wait added after a finished tool call | 105 ms as the median of 12 runs | `node local/e2e.mjs speed` |
+| Left in the home folder after uninstall | the memory file alone | `node local/e2e.mjs 6` |
+
+The rows 2 and 3 start the real Claude Code program with the model haiku, and the six runs behind them cost 0.02 dollars together. The rows 5, 6 and speed were measured with the compiled program from the curl line, which the commands use with `E2E_PROGRAM=~/.agent-ctx/app/agent-ctx` in front. The other agents are not yet measured with their real programs.
+
 ## Hosted mode
 
 The folder service contains an optional Cloudflare Worker with one private store per person, for a memory shared across computers. The folder web is the page of that mode, and service/plugins contains the JSON only plugins.
