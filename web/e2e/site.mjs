@@ -1252,7 +1252,7 @@ async function loop(b, site) {
       const whole = took(carry, again);
       const shown = [carry, find, rule, save].map((r) => r?.rows.at(-1)[11].trim() ?? '');
       const long = [took(carry, find), took(find, rule), took(rule, back), took(save, again)];
-      const glide = steps(back?.rows ?? []);
+      const glide = steps([...(rule?.rows.slice(-1) ?? []), ...(back?.rows ?? [])]);
       const calm = (run, from, to) => {
         const rows = (run?.rows ?? []).filter((r) => r[1] >= from && r[1] <= to);
         return rows.length > 20 ? rows.at(-1)[3] - rows[0][3] : -1;
