@@ -1,0 +1,475 @@
+export type Tree = { o: [string, Tree][] } | { a: Tree[] } | { n: string } | { s: string } | { k: string };
+
+const BOM = String.fromCharCode(0xfeff);
+
+function fail(what: string, at: number): never {
+  throw new Error(`${what} at ${at}`);
+}
+
+export function jsonTree(source: string, relaxed: boolean): { tree: Tree; notes: string[] } {
+  const text = source.startsWith(BOM) ? source.slice(1) : source;
+  const notes: string[] = [];
+  let i = 0;
+  const space = (): void => {
+    for (;;) {
+      const c = text[i];
+      if (c === ' ' || c === '\t' || c === '\n' || c === '\r') i += 1;
+      else if (relaxed && text.startsWith('//', i)) {
+        const end = text.indexOf('\n', i);
+        const stop = end < 0 ? text.length : end;
+        notes.push(text.slice(i, stop).replace(/\r$/, ''));
+        i = stop;
+      } else if (relaxed && text.startsWith('/*', i)) {
+        const end = text.indexOf('*/', i + 2);
+        if (end < 0) fail('open comment', i);
+        notes.push(text.slice(i, end + 2));
+        i = end + 2;
+      } else return;
+    }
+  };
+  const word = (): string => {
+    const from = i;
+    i += 1;
+    for (;;) {
+      const c = text[i];
+      if (c === undefined || c < ' ') fail('open string', i);
+      if (c === '"') break;
+      if (c === '\\') {
+        const next = text[i + 1] ?? '';
+        if ('"\\/bfnrt'.includes(next) && next) i += 2;
+        else if (next === 'u' && /^[0-9a-fA-F]{4}$/.test(text.slice(i + 2, i + 6))) i += 6;
+        else fail('bad escape', i);
+      } else i += 1;
+    }
+    i += 1;
+    return JSON.parse(text.slice(from, i)) as string;
+  };
+  const value = (): Tree => {
+    space();
+    const c = text[i];
+    if (c === '{' || c === '[') {
+      const list = c === '[';
+      const close = list ? ']' : '}';
+      const o: [string, Tree][] = [];
+      const a: Tree[] = [];
+      i += 1;
+      space();
+      while (text[i] !== close) {
+        if (list) a.push(value());
+        else {
+          if (text[i] !== '"') fail('key expected', i);
+          const key = word();
+          space();
+          if (text[i] !== ':') fail('colon expected', i);
+          i += 1;
+          o.push([key, value()]);
+        }
+        space();
+        if (text[i] === ',') {
+          i += 1;
+          space();
+          if (text[i] === close && !relaxed) fail('trailing comma', i);
+        } else if (text[i] !== close) fail('comma expected', i);
+      }
+      i += 1;
+      return list ? { a } : { o };
+    }
+    if (c === '"') return { s: word() };
+    const number = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/.exec(text.slice(i, i + 400));
+    if (number) {
+      i += number[0].length;
+      return { n: number[0] };
+    }
+    for (const name of ['true', 'false', 'null']) {
+      if (text.startsWith(name, i)) {
+        i += name.length;
+        return { k: name };
+      }
+    }
+    return fail('value expected', i);
+  };
+  const tree = value();
+  space();
+  if (i < text.length) fail('text after the document', i);
+  return { tree, notes };
+}
+
+export function jsonCut(tree: Tree, path: string[]): { rest: Tree; found: Tree[] } {
+  if (!('o' in tree)) return { rest: tree, found: [] };
+  if (path.length === 1) return { rest: { o: tree.o.filter(([key]) => key !== path[0]) }, found: tree.o.filter(([key]) => key === path[0]).map(([, inner]) => inner) };
+  const found: Tree[] = [];
+  const o = tree.o.map(([key, inner]): [string, Tree] => {
+    if (key !== path[0]) return [key, inner];
+    const next = jsonCut(inner, path.slice(1));
+    found.push(...next.found);
+    return [key, next.rest];
+  });
+  return { rest: { o }, found };
+}
+
+export function jsonPlain(tree: Tree): unknown {
+  if ('o' in tree) return Object.fromEntries(tree.o.map(([key, inner]) => [key, jsonPlain(inner)]));
+  if ('a' in tree) return tree.a.map(jsonPlain);
+  if ('n' in tree) return Number(tree.n);
+  if ('s' in tree) return tree.s;
+  return tree.k === 'null' ? null : tree.k === 'true';
+}
+
+type Bag = Record<string, unknown>;
+const bag = (): Bag => Object.create(null) as Bag;
+const isBag = (value: unknown): value is Bag => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+class Yaml {
+  rows: string[];
+  at = 0;
+  ended: boolean;
+  names = new Map<string, unknown>();
+
+  constructor(source: string) {
+    const text = source.startsWith(BOM) ? source.slice(1) : source;
+    this.ended = text.endsWith('\n');
+    this.rows = (this.ended ? text.slice(0, -1) : text).split('\n').map((row) => row.replace(/\r$/, ''));
+    if (text === '') this.rows = [];
+  }
+
+  dent(row: number): number {
+    const lead = /^[ \t]*/.exec(this.rows[row])?.[0] ?? '';
+    if (lead.includes('\t') && lead.length < this.rows[row].length) this.bad('tab in the indent');
+    return lead.length;
+  }
+
+  idle(row: number): boolean {
+    const body = this.rows[row].trimStart();
+    return body === '' || body.startsWith('#');
+  }
+
+  skip(): void {
+    while (this.at < this.rows.length && this.idle(this.at)) this.at += 1;
+  }
+
+  bad(what: string): never {
+    throw new Error(`${what} in row ${this.at + 1}`);
+  }
+
+  doc(): unknown {
+    this.skip();
+    if (this.at < this.rows.length && /^---(\s+#.*|\s*)$/.test(this.rows[this.at])) this.at += 1;
+    this.skip();
+    if (this.at >= this.rows.length) return null;
+    const value = this.block(this.dent(this.at));
+    this.skip();
+    if (this.at < this.rows.length) this.bad('text after the document');
+    return value;
+  }
+
+  keyed(body: string): { key: string; rest: string } | null {
+    if (body.startsWith('"') || body.startsWith("'")) {
+      const quote = body[0];
+      let i = 1;
+      while (i < body.length && body[i] !== quote) i += body[i] === '\\' && quote === '"' ? 2 : 1;
+      const after = body.slice(i + 1);
+      if (i >= body.length || !/^\s*:(\s|$)/.test(after)) return null;
+      const key = quote === '"' ? (JSON.parse(body.slice(0, i + 1)) as string) : body.slice(1, i);
+      return { key, rest: after.replace(/^\s*:/, '') };
+    }
+    if (/^[-?:,[\]{}#&*!|>'"%@`]/.test(body) && !/^(<<|-[^\s])/.test(body) && !body.startsWith('<<')) return null;
+    for (let i = 0; i < body.length; i += 1) {
+      if (body[i] === '#' && i > 0 && body[i - 1] === ' ') return null;
+      if (body[i] === ':' && (i + 1 === body.length || body[i + 1] === ' ')) return { key: body.slice(0, i).trimEnd(), rest: body.slice(i + 1) };
+    }
+    return null;
+  }
+
+  block(n: number): unknown {
+    const body = this.rows[this.at].slice(n);
+    if (body.startsWith('\t')) this.bad('tab');
+    if (body === '-' || body.startsWith('- ')) return this.seq(n);
+    if (this.keyed(body)) return this.map(n);
+    return this.bad('no mapping and no sequence');
+  }
+
+  map(n: number): Bag {
+    const out = bag();
+    for (;;) {
+      this.skip();
+      if (this.at >= this.rows.length || this.dent(this.at) < n) return out;
+      if (this.dent(this.at) > n) this.bad('deeper row');
+      const body = this.rows[this.at].slice(n);
+      if (body === '-' || body.startsWith('- ')) return out;
+      const found = this.keyed(body);
+      if (!found) this.bad('key expected');
+      const value = this.inline(found.rest, n, true);
+      if (found.key === '<<') {
+        for (const part of Array.isArray(value) ? value : [value]) {
+          if (!isBag(part)) this.bad('merge of no mapping');
+          for (const [key, inner] of Object.entries(part)) if (!(key in out)) out[key] = inner;
+        }
+      } else {
+        if (found.key in out) this.bad(`second key ${found.key}`);
+        out[found.key] = value;
+      }
+    }
+  }
+
+  seq(n: number): unknown[] {
+    const out: unknown[] = [];
+    for (;;) {
+      this.skip();
+      if (this.at >= this.rows.length || this.dent(this.at) !== n) {
+        if (this.at < this.rows.length && this.dent(this.at) > n) this.bad('deeper row');
+        return out;
+      }
+      const body = this.rows[this.at].slice(n);
+      if (body !== '-' && !body.startsWith('- ')) return out;
+      const rest = body.slice(1);
+      const lead = rest.length - rest.trimStart().length;
+      const inner = rest.trimStart();
+      if (inner === '' || inner.startsWith('#')) {
+        this.at += 1;
+        out.push(this.child(n, false));
+      } else if (inner === '-' || inner.startsWith('- ') || this.keyed(inner)) {
+        this.rows[this.at] = ' '.repeat(n + 1 + lead) + inner;
+        out.push(this.block(n + 1 + lead));
+      } else out.push(this.inline(rest, n, false));
+    }
+  }
+
+  child(n: number, same: boolean): unknown {
+    this.skip();
+    if (this.at >= this.rows.length) return null;
+    const dent = this.dent(this.at);
+    const body = this.rows[this.at].trimStart();
+    if (dent > n) return this.block(dent);
+    if (same && dent === n && (body === '-' || body.startsWith('- '))) return this.seq(n);
+    return null;
+  }
+
+  inline(text: string, n: number, same: boolean): unknown {
+    let rest = text.trimStart();
+    let name = '';
+    for (;;) {
+      const mark = /^([&!])(\S*)(\s+|$)/.exec(rest);
+      if (!mark) break;
+      if (mark[1] === '&') name = mark[2];
+      rest = rest.slice(mark[0].length);
+    }
+    const keep = <T>(value: T): T => {
+      if (name) this.names.set(name, value);
+      return value;
+    };
+    if (rest === '' || rest.startsWith('#')) {
+      this.at += 1;
+      return keep(this.child(n, same));
+    }
+    if (rest[0] === '|' || rest[0] === '>') return keep(this.text(rest, n));
+    const col = this.rows[this.at].length - rest.length;
+    if (rest[0] === '"' || rest[0] === "'") {
+      const [value, end] = this.quoted(col);
+      this.tail(end);
+      return keep(value);
+    }
+    if (rest[0] === '[' || rest[0] === '{') {
+      const [value, end] = this.flow(col);
+      this.tail(end);
+      return keep(value);
+    }
+    if (rest[0] === '*') {
+      const alias = /^\*(\S+)\s*(#.*)?$/.exec(rest);
+      if (!alias || !this.names.has(alias[1])) this.bad('unknown alias');
+      this.at += 1;
+      return this.names.get((alias as RegExpExecArray)[1]);
+    }
+    return keep(this.plain(rest, n));
+  }
+
+  tail(col: number): void {
+    const after = this.rows[this.at].slice(col);
+    if (!/^\s*$/.test(after) && !/^\s+#/.test(after)) this.bad('text after a value');
+    this.at += 1;
+  }
+
+  bare(text: string): string {
+    const at = text.search(/\s#/);
+    return (at < 0 ? text : text.slice(0, at)).trim();
+  }
+
+  plain(first: string, n: number): string | null {
+    const parts = [this.bare(first)];
+    this.at += 1;
+    let gap = 0;
+    while (this.at < this.rows.length) {
+      const body = this.rows[this.at].trim();
+      if (body === '') {
+        gap += 1;
+        this.at += 1;
+        continue;
+      }
+      if (this.dent(this.at) <= n || body.startsWith('#')) break;
+      const more = this.bare(body);
+      if (/:(\s|$)/.test(more) || more.startsWith('- ')) this.bad('mapping inside a plain text');
+      parts.push(gap ? '\n'.repeat(gap) : ' ', more);
+      gap = 0;
+      this.at += 1;
+    }
+    this.at -= gap;
+    const value = parts.join('');
+    return value === '~' || value === 'null' ? null : value;
+  }
+
+  quoted(col: number): [string, number] {
+    const quote = this.rows[this.at][col];
+    let out = '';
+    let i = col + 1;
+    for (;;) {
+      const row = this.rows[this.at];
+      if (i >= row.length) {
+        let gap = 0;
+        for (this.at += 1; this.at < this.rows.length && this.rows[this.at].trim() === ''; this.at += 1) gap += 1;
+        if (this.at >= this.rows.length) this.bad('open quote');
+        out = out.replace(/[ \t]+$/, '') + (gap ? '\n'.repeat(gap) : ' ');
+        i = this.dent(this.at);
+        continue;
+      }
+      const c = row[i];
+      if (c === quote) {
+        if (quote === "'" && row[i + 1] === "'") {
+          out += "'";
+          i += 2;
+          continue;
+        }
+        return [out, i + 1];
+      }
+      if (c === '\\' && quote === '"') {
+        const next = row[i + 1];
+        if (next === undefined) {
+          this.at += 1;
+          if (this.at >= this.rows.length) this.bad('open quote');
+          i = this.dent(this.at);
+          continue;
+        }
+        const map: Record<string, string> = { n: '\n', t: '\t', r: '\r', '0': '\0', '"': '"', '\\': '\\', '/': '/', ' ': ' ', e: '\u001b', b: '\b', f: '\f' };
+        if (next === 'u' || next === 'x') {
+          const size = next === 'u' ? 4 : 2;
+          out += String.fromCharCode(parseInt(row.slice(i + 2, i + 2 + size), 16));
+          i += 2 + size;
+        } else if (next in map) {
+          out += map[next];
+          i += 2;
+        } else this.bad('bad escape');
+        continue;
+      }
+      out += c;
+      i += 1;
+    }
+  }
+
+  flow(col: number): [unknown, number] {
+    let i = col;
+    const hop = (): void => {
+      for (;;) {
+        const row = this.rows[this.at];
+        while (i < row.length && (row[i] === ' ' || row[i] === '\t')) i += 1;
+        if (i < row.length && !(row[i] === '#' && (i === 0 || row[i - 1] === ' '))) return;
+        this.at += 1;
+        if (this.at >= this.rows.length) this.bad('open bracket');
+        i = 0;
+      }
+    };
+    const word = (): unknown => {
+      const row = this.rows[this.at];
+      if (row[i] === '"' || row[i] === "'") {
+        const [value, end] = this.quoted(i);
+        i = end;
+        return value;
+      }
+      let end = i;
+      while (end < row.length && !',]}'.includes(row[end]) && !(row[end] === ':' && (end + 1 === row.length || ' ,]}'.includes(row[end + 1]))) && !(row[end] === '#' && row[end - 1] === ' ')) end += 1;
+      const value = row.slice(i, end).trim();
+      i = end;
+      return value === '' || value === '~' || value === 'null' ? null : value;
+    };
+    const value = (): unknown => {
+      hop();
+      const open = this.rows[this.at][i];
+      if (open !== '[' && open !== '{') return word();
+      const list = open === '[';
+      const close = list ? ']' : '}';
+      const items: unknown[] = [];
+      const pairs = bag();
+      i += 1;
+      for (;;) {
+        hop();
+        if (this.rows[this.at][i] === close) break;
+        const head = value();
+        hop();
+        if (list) items.push(head);
+        else {
+          if (this.rows[this.at][i] === ':') {
+            i += 1;
+            pairs[String(head)] = value();
+            hop();
+          } else pairs[String(head)] = null;
+        }
+        if (this.rows[this.at][i] === ',') i += 1;
+        else if (this.rows[this.at][i] !== close) this.bad('comma expected');
+      }
+      i += 1;
+      return list ? items : pairs;
+    };
+    return [value(), i];
+  }
+
+  text(head: string, n: number): string {
+    const found = /^([|>])([+-]?)([1-9]?)([+-]?)\s*(#.*)?$/.exec(head);
+    if (!found) this.bad('bad block text');
+    const [, style, a, digit, b] = found as RegExpExecArray;
+    const chomp = a || b;
+    this.at += 1;
+    let deep = digit ? Math.max(n, 0) + Number(digit) : -1;
+    const rows: string[] = [];
+    let last = this.at;
+    while (this.at < this.rows.length) {
+      const row = this.rows[this.at];
+      if (row.trim() === '') rows.push(deep >= 0 && row.length > deep ? row.slice(deep) : '');
+      else {
+        const dent = this.dent(this.at);
+        if (deep < 0) {
+          if (dent <= n) break;
+          deep = dent;
+        }
+        if (dent < deep) break;
+        rows.push(row.slice(deep));
+        last = this.at + 1;
+      }
+      this.at += 1;
+    }
+    const used = rows.length;
+    let blank = 0;
+    while (rows.length && rows[rows.length - 1].trim() === '') {
+      rows.pop();
+      blank += 1;
+    }
+    const whole = this.ended || last < this.rows.length || blank > 0;
+    void used;
+    let body = '';
+    if (style === '|') body = rows.join('\n');
+    else {
+      for (let k = 0; k < rows.length; k += 1) {
+        const row = rows[k];
+        if (k === 0) body = row;
+        else if (row === '') body += '\n';
+        else if (rows[k - 1] === '') body += row;
+        else if (row.startsWith(' ') || rows[k - 1].startsWith(' ')) body += `\n${row}`;
+        else body += ` ${row}`;
+      }
+    }
+    if (!rows.length) return chomp === '+' ? '\n'.repeat(blank) : '';
+    if (chomp === '-') return body;
+    if (chomp === '+') return body + (whole ? '\n' : '') + '\n'.repeat(Math.max(0, blank - (this.ended || last + blank < this.rows.length ? 0 : 1)));
+    return body + (whole ? '\n' : '');
+  }
+}
+
+export function yamlValue(source: string): unknown {
+  return new Yaml(source).doc();
+}
