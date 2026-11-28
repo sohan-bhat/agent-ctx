@@ -60,8 +60,8 @@ function read(host, stdin, event) {
   const pick2 = rule.by ? own(rule.cases ?? {}, at(from, rule.by)) : void 0;
   if (rule.by && !pick2 && !rule.open) return null;
   const out = { host, event: pick2?.as ?? rule.as };
-  for (const take2 of [BASE[host], rule.take, pick2?.take]) {
-    for (const [field3, paths2] of Object.entries(take2 ?? {})) {
+  for (const take3 of [BASE[host], rule.take, pick2?.take]) {
+    for (const [field3, paths2] of Object.entries(take3 ?? {})) {
       const v = at(from, paths2);
       if (v !== void 0) out[field3] = v;
     }
@@ -11682,8 +11682,8 @@ var init_he = __esm({
           case "invalid_union":
             return "\u05E7\u05DC\u05D8 \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF";
           case "invalid_element": {
-            const place3 = withDefinite(issue2.origin ?? "array");
-            return `\u05E2\u05E8\u05DA \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF \u05D1${place3}`;
+            const place4 = withDefinite(issue2.origin ?? "array");
+            return `\u05E2\u05E8\u05DA \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF \u05D1${place4}`;
           }
           default:
             return `\u05E7\u05DC\u05D8 \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF`;
@@ -40629,7 +40629,31 @@ function peek(text3, path) {
   walk(plain3, root2, path);
   return path.reduce((at2, key2) => isObj(at2) && Object.hasOwn(at2, key2) ? at2[key2] : void 0, doc);
 }
+function graft(doc, path, value) {
+  if (!path.length) return value;
+  const at2 = isObj(doc) ? doc : {};
+  return { ...at2, [path[0]]: graft(at2[path[0]], path.slice(1), value) };
+}
+function prune(doc, path, kept, depth = 1) {
+  const rest = Object.fromEntries(Object.entries(doc).filter(([key2]) => key2 !== path[depth - 1]));
+  const inner = doc[path[depth - 1]];
+  if (depth === path.length || !isObj(inner)) return rest;
+  const next = prune(inner, path, kept, depth + 1);
+  return Object.keys(next).length || kept(path.slice(0, depth)) ? { ...doc, [path[depth - 1]]: next } : rest;
+}
+function proven(text3, want) {
+  if (!same2(relaxed(text3), want)) throw new Odd(LAYOUT);
+  return text3;
+}
 function put(text3, path, value) {
+  return proven(place(text3, path, value), graft(parse3(text3).doc, path, value));
+}
+function pull(text3, path, kept) {
+  const doc = parse3(text3).doc;
+  const there = path.reduce((at2, key2) => isObj(at2) && Object.hasOwn(at2, key2) ? at2[key2] : void 0, doc) !== void 0;
+  return proven(take(text3, path, kept), there ? prune(doc, path, kept) : doc);
+}
+function place(text3, path, value) {
   const { plain: plain3, root: root2 } = parse3(text3);
   const { boxes, slots } = walk(plain3, root2, path);
   const nl = text3.includes("\r\n") ? "\r\n" : "\n";
@@ -40657,7 +40681,7 @@ function put(text3, path, value) {
   const flat2 = `${name}: ${JSON.stringify(whole)}`;
   return into.tail < 0 ? `${text3.slice(0, last.to)}, ${flat2}${text3.slice(last.to)}` : `${text3.slice(0, into.tail + 1)} ${flat2},${text3.slice(into.tail + 1)}`;
 }
-function pull(text3, path, kept) {
+function take(text3, path, kept) {
   const { plain: plain3, root: root2 } = parse3(text3);
   const { boxes, slots } = walk(plain3, root2, path);
   if (slots.length < path.length) return text3;
@@ -40753,6 +40777,13 @@ function mine(s, name) {
   return { from, to, sub, odd, fields };
 }
 function plant(text3, top, name, fields, vital) {
+  const out = grow(text3, top, name, fields, vital);
+  if (out === null) return null;
+  const back = out.had ? text3 : uproot(out.text, top, name, tops(text3, top));
+  if (grow(out.text, top, name, fields, vital) !== null || back?.trimEnd() !== text3.trimEnd()) throw new Odd(LAYOUT);
+  return out;
+}
+function grow(text3, top, name, fields, vital) {
   const s = sheet(text3, top);
   const cr = text3.includes("\r\n") ? "\r" : "";
   const own3 = s.top < 0 ? null : mine(s, name);
@@ -41143,20 +41174,25 @@ function toml(target, p, on, command2, args2, array2 = false) {
   const cr = before.includes("\r\n") ? "\r" : "";
   const fresh2 = rows.map((row) => row + cr);
   const what = say(file3, things, mine2.length ? "updated" : "added", p.app);
+  const made = (after2) => {
+    const back = survey(after2, array2);
+    const now = (back.main ? back.pairs(back.main) : []).flatMap((pair) => pair?.name === "command" || pair?.name === "args" ? [strings3(pair.value)] : []);
+    return array2 && (back.clash || !same3(now, [[command2], args2])) ? [alone(file3, before, LISTED, on, hand)] : [{ file: file3, what, before, after: after2 }];
+  };
   if (main && values("command").length) {
     const from = main.from + 1;
     const old = lines2.slice(from, end2(main));
     if (!old.every((line3, at2) => body2[at2] || idle(line3))) return [alone(file3, before, UNSAFE, on, hand)];
     const set2 = rows.slice(1).map((row) => row.split(" = ")[0]);
     const rest = old.filter((_line, at2) => !set2.includes(body2[at2]?.name ?? ""));
-    return [{ file: file3, what, before, after: [...lines2.slice(0, from), ...fresh2.slice(1), ...rest, ...lines2.slice(end2(main))].join("\n") }];
+    return made([...lines2.slice(0, from), ...fresh2.slice(1), ...rest, ...lines2.slice(end2(main))].join("\n"));
   }
   const text3 = cut3();
   const gap2 = text3 === "" || text3.endsWith("\n") ? "" : `${cr}
 `;
-  return [{ file: file3, what, before, after: `${text3}${gap2}${text3.trim() === "" ? "" : `${cr}
+  return made(`${text3}${gap2}${text3.trim() === "" ? "" : `${cr}
 `}${fresh2.join("\n")}
-` }];
+`);
 }
 function noted(target, path, server, fresh2, p, on, typed2 = "", exact = false) {
   const hand = typed2 || `add "${NAME}": ${JSON.stringify(fresh2)} under ${path.join(".")}`;
@@ -41851,7 +41887,7 @@ function noteId(text3) {
   const h = createHash("sha256").update(text3).digest("hex");
   return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-");
 }
-async function take(engine, state, root2) {
+async function take2(engine, state, root2) {
   const now = Date.now();
   const store = engine.store;
   const logs = foreign(root2, state.device, store.meta(READ, {}));
@@ -41938,7 +41974,7 @@ async function steps(call, state) {
   if (!isFolder(root2)) throw new Failed(`The mirror folder ${root2} is missing, so nothing was synced.`);
   const name = remote(root2);
   if (name) pull2(root2, name);
-  const plan2 = await call((engine) => take(engine, state, root2));
+  const plan2 = await call((engine) => take2(engine, state, root2));
   const undo = write2(root2, plan2.files);
   try {
     if (name) push(root2, name);
@@ -42031,7 +42067,7 @@ function github(target, io) {
   };
   return { folder: target, make, lines: [`A private repository named ${REPO} is made in your GitHub account, or used again when one exists.`, `The repository is cloned to ${target}, and each sync is pushed to that repository.`] };
 }
-function place(target, io) {
+function place2(target, io) {
   const written = "The folders log and pages and the file README.md are written there at each sync, and the memory file stays on this computer.";
   if (target === "github") return github(join3(folder(), "mirror"), io);
   if (target === "icloud") {
@@ -42062,7 +42098,7 @@ function refused(dir) {
   return other === void 0 ? null : `The folder ${dir} holds other files such as ${other.replace(/[^\w.-]+/g, "").slice(0, 40)}, so no mirror was turned on there. A mirror needs an empty folder or a folder that already holds a mirror.`;
 }
 async function turn(target, io, renew, lines2) {
-  const where2 = place(target, io);
+  const where2 = place2(target, io);
   if (!where2) return null;
   const no = refused(where2.folder);
   if (no) {
@@ -45502,7 +45538,7 @@ function program2(p) {
   const missing = FILES.filter((name) => !fs4.existsSync(source(name)));
   return { to, missing, stale: missing.length ? [] : FILES.filter((name) => !same5(name)) };
 }
-function place2(to, names) {
+function place3(to, names) {
   fs4.mkdirSync(dirname4(to), { recursive: true, mode: 448 });
   fs4.mkdirSync(to, { recursive: true, mode: 448 });
   for (const name of names) {
@@ -45568,7 +45604,7 @@ async function install(yes) {
   say3(...copy.stale.length ? [`The program is copied to ${copy.to}.`] : [], ...edits.map((change) => change.what), ...notes);
   if (!await agreed(yes)) return 0;
   const written = write3(() => {
-    place2(copy.to, copy.stale);
+    place3(copy.to, copy.stale);
     apply(edits);
   });
   if (!written) return 1;
@@ -45726,7 +45762,7 @@ async function run3(args2) {
   if (command2 === void 0 || command2 === "install") return install(has("--yes"));
   if (command2 === "uninstall") return uninstall(has("--yes"));
   if (command2 === "status") return status2();
-  if (command2 === "page") return (await Promise.resolve().then(() => (init_page(), page_exports))).page({ paths, program: program2, place: place2, signs: SIGNS2 });
+  if (command2 === "page") return (await Promise.resolve().then(() => (init_page(), page_exports))).page({ paths, program: program2, place: place3, signs: SIGNS2 });
   if (command2 === "rules") return rules(args2.slice(args2.indexOf("rules") + 1).filter((arg) => !arg.startsWith("-")));
   if (command2 === "mirror" || command2 === "sync" || command2 === "restore") return command(command2, args2.slice(args2.indexOf(command2) + 1).filter((arg) => !arg.startsWith("-")), { say: say3, me: typed(), agreed: () => agreed(has("--yes")) });
   process.stderr.write(`${[`No command named ${command2.replace(/[^\w.-]+/g, "").slice(0, 40)} exists in this version.`, ...about()].join("\n")}
