@@ -778,6 +778,7 @@ function Demo() {
     const name = momentAt(at);
     if (name === last.current) return;
     last.current = name;
+    el.dataset.moment = name;
     setMoment(name);
   }, []);
   const play = useMemo(
@@ -793,20 +794,8 @@ function Demo() {
     [awake, reduced, onPlace],
   );
   const onReady = useCallback(() => setHere(true), []);
-  const scroll = (e: WheelEvent) => {
-    if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
-  };
-  const shown: Moment = reduced ? "still" : moment;
-  return (
-    <div
-      ref={frame}
-      className="site-demo"
-      data-site="demo"
-      data-wait={wait || undefined}
-      data-moment={shown}
-      data-time={reduced ? STORY_END - STORY_START : undefined}
-      onWheelCapture={scroll}
-    >
+  const space = useMemo(
+    () => (
       <Space
         wait={wait}
         projects={STORY_PROJECTS}
@@ -822,6 +811,24 @@ function Demo() {
         onReady={onReady}
         play={play}
       />
+    ),
+    [wait, play, onReady],
+  );
+  const scroll = (e: WheelEvent) => {
+    if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
+  };
+  const shown: Moment = reduced ? "still" : moment;
+  return (
+    <div
+      ref={frame}
+      className="site-demo"
+      data-site="demo"
+      data-wait={wait || undefined}
+      data-moment={shown}
+      data-time={reduced ? STORY_END - STORY_START : undefined}
+      onWheelCapture={scroll}
+    >
+      {space}
       <p key={shown} className="site-moment" data-site="moment" aria-hidden>
         {LINES[shown]}
       </p>
