@@ -12,7 +12,11 @@ type System = Paths['platform'];
 interface Row { owner: string; files: string[]; cell: string }
 
 const TMP = mkdtempSync(join(tmpdir(), 'agent-ctx-setup-'));
-const NAMES: Record<Agent, string> = { 'claude-code': 'Claude Code', cursor: 'Cursor', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', muse: 'Muse Code', 'claude-desktop': 'the Claude desktop app' };
+const NAMES: Record<Agent, string> = {
+  'claude-code': 'Claude Code', cursor: 'Cursor', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', muse: 'Muse Code',
+  copilot: 'GitHub Copilot', devin: 'Devin', kiro: 'Kiro', junie: 'Junie', opencode: 'OpenCode', zed: 'Zed', cline: 'Cline', warp: 'Warp', goose: 'goose', amp: 'Amp', droid: 'Droid', vibe: 'Mistral Vibe',
+  'claude-desktop': 'the Claude desktop app',
+};
 const FORMS: Record<Form, string> = { curl: 'agent-ctx', npx: 'agent-ctx.mjs' };
 const SYSTEMS: Record<System, string> = { darwin: 'macOS', linux: 'Linux', win32: 'Windows' };
 const MEMORY = '~/.agent-ctx';
@@ -51,16 +55,17 @@ function table(text: string): Row[] {
 }
 
 function fits(owner: string, name: string, form: Form, system: System): boolean {
-  if (!owner.startsWith(lead(name))) return false;
+  if (!owner.startsWith(lead(name)) && !owner.startsWith(name)) return false;
   const rest = owner.slice(name.length);
-  return rest === '' || rest === ` after the ${form} line` || rest === ` on ${SYSTEMS[system]}`;
+  return rest === '' || rest === ` after the ${form} line` || (rest.startsWith(' on ') && rest.slice(4).split(' and ').includes(SYSTEMS[system]));
 }
 
 function wanted(after: string): { keys: string[]; events: string[] } {
-  if (after.startsWith('[')) return { keys: [after.split('\n')[0]], events: [] };
+  if (!after.startsWith('{')) return { keys: [after.split('\n')[0].replace(/:$/, '')], events: [] };
   const body = JSON.parse(after) as Record<string, Record<string, unknown> | number>;
-  const hooks = body.hooks ?? body['agent-ctx'] ?? {};
-  return { keys: Object.keys(body).filter((key) => key !== 'hooks'), events: Object.keys(hooks) };
+  const bare = Object.values(body).every(Array.isArray);
+  const hooks = bare ? body : body.hooks ?? body['agent-ctx'] ?? {};
+  return { keys: bare ? [] : Object.keys(body).filter((key) => key !== 'hooks'), events: Object.keys(hooks) };
 }
 
 test('the setup document has the install lines of the README, the version of package.json and the Node of the engines field', () => {
@@ -112,7 +117,7 @@ test('the setup document names every agent that the program prints and every fil
           const changes = plan(agent, { home: where.HOME, app: join(where.HOME, '.agent-ctx', 'app', FORMS[form]), node: form === 'npx' ? '/opt/node/bin/node' : '', platform });
           assert.deepEqual(mine.flatMap((row) => row.files), changes.filter((change) => change.file).map((change) => shown(change.file)), label);
           assert.deepEqual(mine.flatMap((row) => spans(row.cell).filter((span) => span.startsWith('claude '))), changes.flatMap((change) => (change.run ? [shown(change.run.join(' '))] : [])), label);
-          for (const change of changes.filter((change) => change.file)) {
+          for (const change of changes.filter((change) => change.file && change.after !== null)) {
             const cell = mine.find((row) => row.files.includes(shown(change.file)))?.cell ?? '';
             const { keys, events } = wanted(change.after ?? '');
             for (const key of keys) assert.ok(spans(cell).some((span) => span.includes(key)), `${label} lacks ${key}`);
@@ -125,7 +130,7 @@ test('the setup document names every agent that the program prints and every fil
     if (kept === undefined) delete process.env.APPDATA;
     else process.env.APPDATA = kept;
   }
-  for (const row of rows.filter((row) => !/^The (program|memory)\b/.test(row.owner))) assert.ok(Object.values(NAMES).some((name) => row.owner.startsWith(lead(name))), row.owner);
+  for (const row of rows.filter((row) => !/^The (program|memory)\b/.test(row.owner))) assert.ok(Object.values(NAMES).some((name) => row.owner.startsWith(lead(name)) || row.owner.startsWith(name)), row.owner);
 });
 
 test('the setup document names the program files, the status command, the mirror forms and the leftovers of a real run in both forms', async () => {

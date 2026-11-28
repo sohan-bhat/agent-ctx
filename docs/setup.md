@@ -12,7 +12,7 @@ agent-ctx is one memory on a person's computer, shared by the coding agents of t
 
 2. Run the line. Every supported agent with settings in the home folder is connected, and each change is printed as one line.
 
-3. Read the printed lines before you go on. After `No agent was found on this computer, so nothing was changed.` stop and give the person the list of supported agents from the next line. A line that ends with `so nothing was installed.` contains the cause of a failed first install line, and the second install line is the way on from there. A line that ends with `so type the next line in a terminal.` is followed by one command of Claude Code, so run that command or hand that command to the person. A line with `and was left alone.` contains the path of a settings file that was not changed and the entry to add by hand.
+3. Read the printed lines before you go on. After `No agent was found on this computer, so nothing was changed.` stop and give the person the list of supported agents from the next line. A line that ends with `so nothing was installed.` contains the cause of a failed first install line, and the second install line is the way on from there. A line that ends with `so type the next line in a terminal.` is followed by one command of Claude Code, so run that command or hand that command to the person. A line with `and was left alone.` contains the path of a settings file that was not changed and the entry to add by hand, or for OpenCode the command to type.
 
 4. Check the result with the status command, in the first form below after the first install line and in the second form after the second install line.
 
@@ -44,6 +44,24 @@ In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set
 | Antigravity | `~/.gemini/config/hooks.json` | The entry `agent-ctx` with hooks for `PreInvocation`, `PostToolUse` and `Stop` |
 | Grok Build | `~/.grok/config.toml` | The table `[mcp_servers.agent-ctx]` |
 | Muse Code | `~/.config/muse/settings.json` | The server `agent-ctx` under `mcp_servers` and `"schema_version": 1` where that key is missing |
+| GitHub Copilot | `~/.copilot/mcp-config.json` | The server `agent-ctx` under `mcpServers` |
+| Devin on macOS and Linux | `~/.config/devin/mcp_config.json` | The server `agent-ctx` under `mcpServers` |
+| Devin on macOS and Linux | `~/.config/devin/config.json` | The agent-ctx hooks for `UserPromptSubmit`, `PostToolUse` and `Stop` |
+| Devin on Windows | `%APPDATA%\devin\mcp_config.json` | The server `agent-ctx` under `mcpServers` |
+| Devin on Windows | `%APPDATA%\devin\config.json` | The agent-ctx hooks for `UserPromptSubmit`, `PostToolUse` and `Stop` |
+| Kiro | `~/.kiro/settings/mcp.json` | The server `agent-ctx` under `mcpServers` |
+| Junie | `~/.junie/mcp/mcp.json` | The server `agent-ctx` under `mcpServers` |
+| OpenCode | `~/.config/opencode/opencode.json` | The server `agent-ctx` under `mcp.servers`, in a file that already has `mcp.servers`. A file named `opencode.jsonc` is used in the same way. Without `mcp.servers` nothing is written, and one printed line contains the command `opencode mcp add` to type |
+| Zed on macOS and Linux | `~/.config/zed/settings.json` | The server `agent-ctx` under `context_servers`, with every comment kept |
+| Zed on Windows | `%APPDATA%\Zed\settings.json` | The server `agent-ctx` under `context_servers`, with every comment kept |
+| Cline | `~/.cline/data/settings/cline_mcp_settings.json` | The server `agent-ctx` under `mcpServers` |
+| Warp | `~/.warp/.mcp.json` | The server `agent-ctx` under `mcpServers` |
+| goose on macOS and Linux | `~/.config/goose/config.yaml` | The extension `agent-ctx` under `extensions` |
+| goose on Windows | `%APPDATA%\Block\goose\config\config.yaml` | The extension `agent-ctx` under `extensions` |
+| Amp | `~/.config/amp/settings.json` | The server `agent-ctx` under `amp.mcpServers`, with every comment kept. A file named `settings.jsonc` is used in the same way |
+| Droid | `~/.factory/mcp.json` | The server `agent-ctx` under `mcpServers` |
+| Droid | `~/.factory/hooks.json` | The agent-ctx hooks for `UserPromptSubmit`, `PostToolUse` and `Stop` |
+| Mistral Vibe | `~/.vibe/config.toml` | One table `[[mcp_servers]]` with the name `agent-ctx` |
 | The Claude desktop app on macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` | The server `agent-ctx` under `mcpServers` |
 | The Claude desktop app on Linux | `~/.config/Claude/claude_desktop_config.json` | The server `agent-ctx` under `mcpServers` |
 | The Claude desktop app on Windows | `%APPDATA%\Claude\claude_desktop_config.json` | The server `agent-ctx` under `mcpServers` |
@@ -64,7 +82,7 @@ Call `rule` when the person states a standing preference, with the rule in `text
 
 Never call `event`, because that tool exists for the hooks alone.
 
-With no call at all, the stored memory of the project arrives through a hook with the first prompt of a session in Claude Code, Codex, Gemini CLI and Antigravity, and stored memory that fits a later prompt arrives with that prompt. In Cursor the same text arrives after the first file edit or shell command that follows a prompt. Grok Build, Muse Code and the Claude desktop app have no hook, so memory arrives there only through `recall`. Through the same hooks, prompts, the working folder, the paths of edited files, commands and the last reply are saved with secrets removed, as far as those fields are present in the hook input of each agent. File contents and tool output are never saved.
+With no call at all, the stored memory of the project arrives through a hook with the first prompt of a session in Claude Code, Codex, Gemini CLI, Antigravity, Devin and Droid, and stored memory that fits a later prompt arrives with that prompt. In Cursor the same text arrives after the first file edit or shell command that follows a prompt. Every other agent in the table gets the server alone and no hook, so memory arrives there only through `recall`. Through the same hooks, prompts, the working folder, the paths of edited files, commands and the last reply are saved with secrets removed, as far as those fields are present in the hook input of each agent. File contents and tool output are never saved.
 
 ## Rules for agents
 
@@ -92,4 +110,4 @@ With `uninstall` every entry of the install and the program folder `~/.agent-ctx
 
 ## Limits
 
-The setup is tested with the real program for Claude Code alone. The support for Cursor, Codex, Gemini CLI, Antigravity, Grok Build, Muse Code and the Claude desktop app is built from the documents of each vendor and is not yet tested with the real programs. The compiled program exists for macOS and Linux on x64 and arm64 processors alone, so Windows and musl systems such as Alpine depend on Node.
+The setup is tested with the real program for Claude Code alone. The support for every other agent in the table is built from the documents of each vendor and is not yet tested with the real programs. The compiled program exists for macOS and Linux on x64 and arm64 processors alone, so Windows and musl systems such as Alpine depend on Node.
