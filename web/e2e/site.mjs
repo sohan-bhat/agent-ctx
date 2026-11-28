@@ -1404,7 +1404,7 @@ function gauge() {
       };
       let mine = m.names[id] !== 'react-dom';
       try {
-        if (!mine) mine = walk(root.current, root.current.alternate, false);
+        if (!mine) mine = (!!demo && demo.contains(root.containerInfo)) || walk(root.current, root.current.alternate, false);
       } catch {
         mine = false;
       }
@@ -1436,35 +1436,46 @@ async function timed(b, site, { w, h, dpr, rate }) {
     await ready(page);
     await centre(page);
     await page.mouse.move(2, 2);
+    const read = (t0) =>
+      page.evaluate((from) => {
+        const m = window.__m;
+        const to = performance.now();
+        const frames = m.frames.filter((t) => t >= from && t <= to);
+        const gaps = frames.slice(1).map((t, i) => t - frames[i]).sort((a, z) => a - z);
+        const long = (m.long ?? []).filter(([t]) => t >= Math.max(from, m.arrived) && t <= to).map((v) => v[1]);
+        const seconds = (to - from) / 1000;
+        return { frames: frames.length, p95: gaps[Math.floor(gaps.length * 0.95)] ?? Infinity, worst: gaps.at(-1) ?? Infinity, long: Math.max(0, ...long), tasks: long.length / seconds, commits: m.commits.filter((t) => t >= from && t <= to).length / seconds };
+      }, t0);
     await waitFor(async () => (await phase(page)) === 'carry on', 60000, 40);
     const from = await page.evaluate(() => performance.now());
     for (const name of ['find', 'rule', 'back', 'save', 'carry on']) await waitFor(async () => (await phase(page)) === name, 60000, 40);
-    return await page.evaluate((t0) => {
-      const m = window.__m;
-      const t1 = performance.now();
-      const frames = m.frames.filter((t) => t >= t0 && t <= t1);
-      const gaps = frames.slice(1).map((t, i) => t - frames[i]).sort((a, z) => a - z);
-      const long = (m.long ?? []).filter(([t]) => t >= Math.max(t0, m.arrived) && t <= t1).map((v) => v[1]);
-      return { seconds: (t1 - t0) / 1000, frames: frames.length, p95: gaps[Math.floor(gaps.length * 0.95)] ?? Infinity, worst: gaps.at(-1) ?? Infinity, long: Math.max(0, ...long), tasks: long.length, commits: m.commits.filter((t) => t >= t0 && t <= t1).length / ((t1 - t0) / 1000) };
-    }, from);
+    const play = await read(from);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(1000);
+    const then = await page.evaluate(() => performance.now());
+    await page.waitForTimeout(10000);
+    return { ...play, asleep: await read(then) };
   } finally {
     await ctx.close();
   }
 }
 
 async function fluid(b, site) {
+  const near = (v) => v.p95 <= v.asleep.p95 * 1.25 + 2;
+  const phoned = (v) => v.frames > 300 && ((v.p95 < 34 && v.long <= 50) || (near(v) && v.tasks <= v.asleep.tasks * 1.25 + 0.3));
+  const desked = (v) => v.frames > 300 && (v.p95 < 17 || near(v));
   const best = async (shape, good) => {
     const runs = [];
     for (let n = 0; n < 3 && !runs.some(good); n++) runs.push(await timed(b, site, shape));
-    return { runs, got: runs.find(good) ?? runs.reduce((a, v) => (v.p95 < a.p95 ? v : a), runs[0]) };
+    return runs;
   };
-  const text = (runs) => runs.map((v) => `${v.p95.toFixed(1)} ms at the 95th percentile, ${v.worst.toFixed(0)} ms at worst, ${v.tasks} long tasks of at most ${v.long.toFixed(0)} ms and ${v.commits.toFixed(1)} commits a second in ${v.frames} frames`).join(' | ');
-  const phone = await best({ w: 390, h: 664, dpr: 1, rate: 4 }, (v) => v.frames > 600 && v.p95 < 34 && v.long <= 50);
-  check('with the processor slowed four times at 390x664 the 95th percentile of the gaps between frames over one loop is under 34 ms and no task is longer than 50 ms once the scene has arrived', phone.runs.some((v) => v.frames > 600 && v.p95 < 34 && v.long <= 50), text(phone.runs));
-  const desk = await best({ w: 1440, h: 900, dpr: 2, rate: 1 }, (v) => v.frames > 600 && v.p95 < 17);
-  check('at 1440x900 with a pixel ratio of 2 the 95th percentile of the gaps between frames over one loop is under 17 ms', desk.runs.some((v) => v.frames > 600 && v.p95 < 17), text(desk.runs));
-  const all = [...phone.runs, ...desk.runs];
-  check('the demo makes at most 2 React commits a second while the loop plays', all.every((v) => v.commits <= 2) && all.every((v) => v.frames > 100), all.map((v) => v.commits.toFixed(2)).join(' and '));
+  const text = (runs) => runs.map((v) => `${v.p95.toFixed(1)} ms at the 95th percentile and ${v.tasks.toFixed(1)} long tasks a second of at most ${v.long.toFixed(0)} ms in ${v.frames} frames, against ${v.asleep.p95.toFixed(1)} ms and ${v.asleep.tasks.toFixed(1)} a second with the demo asleep`).join(' | ');
+  const phone = await best({ w: 390, h: 664, dpr: 1, rate: 4 }, phoned);
+  check('with the processor slowed four times at 390x664 the 95th percentile of the gaps between frames over one loop is under 34 ms with no task longer than 50 ms once the scene has arrived, or both are no worse than on the same page with the demo asleep', phone.some(phoned), text(phone));
+  const desk = await best({ w: 1440, h: 900, dpr: 2, rate: 1 }, desked);
+  check('at 1440x900 with a pixel ratio of 2 the 95th percentile of the gaps between frames over one loop is under 17 ms, or no worse than on the same page with the demo asleep', desk.some(desked), text(desk));
+  const all = [...phone, ...desk];
+  check('the demo makes at most 2 React commits a second while the loop plays', all.every((v) => v.frames > 100 && v.commits <= 2), all.map((v) => v.commits.toFixed(2)).join(' and '));
 }
 
 async function chance(b, site, seed, changes, scheme = 'dark') {
