@@ -418,7 +418,7 @@ function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; ro
       while (end < text.length && !',]}'.includes(text[end]) && !(text[end] === ':' && (end + 1 === text.length || ' \t,]}'.includes(text[end + 1]))) && !(text[end] === '#' && wide(text[end - 1]))) end += 1;
       const word = text.slice(pos.c, end).trim();
       pos.c = end;
-      if (word === '' || /^[&*!]/.test(word)) odd();
+      if (word === '' || /^([&*!|>%@`?:]|-([ \t]|$))/.test(word)) odd();
       return word === '~' || word === 'null' ? null : word;
     }
     if ((depth += 1) > LEVELS) throw new Odd(DEEP);
