@@ -346,3 +346,205 @@ describe('unusual first files through install and uninstall', () => {
     alike(t, offRows());
   });
 });
+
+describe('findings of the second review', () => {
+  test('D1 a list row in brackets is no table header in a Vibe file', (t) => {
+    const [out] = handled(t, vibe('d1', 'groups = [\n  ["a", "b"],\n  ["c"]\n]\nmcp_servers = []\n'));
+    assert.deepEqual((tomlValue(text(out.mid)) as Bag).groups, [['a', 'b'], ['c']]);
+    const stage = area(t);
+    const nested = stage(vibe('d1b', 'x = 1\n\n[[mcp_servers]]\nname = "agent-ctx"\ncommand = "/x/agent-ctx"\nargs = [\n  "mcp",\n  ["nested"]\n]\nenabled = true\n\n[other]\nz = 1\n'));
+    off('vibe', nested.p);
+    assert.doesNotThrow(() => tomlValue(text(bytes(nested.file))));
+    assert.ok(bytes(nested.file)?.equals(nested.first));
+  });
+
+  test('D2 a quoted text over several rows is no place for the goose block', (t) => {
+    const [out] = handled(t, goose('d2', 'note: "a\nextensions:\nb: c"\nother: 1\n'));
+    assert.equal((yamlValue(text(out.mid)) as Bag).note, 'a extensions: b: c');
+  });
+
+  test('D3 a file with a byte outside UTF-8 is left alone for old and new agents', (t) => {
+    const odd = (lead: string, tail: string): Buffer => Buffer.concat([Buffer.from(lead), E9, Buffer.from(tail)]);
+    const json = odd('{\n  "mcpServers": { "a": { "command": "/home/Ren', '/bin/x" } }\n}\n');
+    refused(t, /holds bytes outside UTF-8 and was left alone/,
+      plainly('warp', '.warp/.mcp.json', json),
+      zed('zed', odd('{\n  "name": "Jos', '",\n  "a": 1\n}\n')),
+      goose('goose', odd('GOOSE_MODEL: caf', '\n')),
+      vibe('vibe', odd('# caf', '\nx = 1\n')),
+      plainly('cursor', '.cursor/mcp.json', json),
+      plainly('gemini', '.gemini/settings.json', json),
+      plainly('codex', '.codex/config.toml', odd('# caf', '\nx = 1\n')),
+      plainly('grok', '.grok/config.toml', odd('# caf', '\nx = 1\n')),
+      plainly('claude-desktop', 'Library/Application Support/Claude/claude_desktop_config.json', json),
+    );
+  });
+
+  test('D4 a block text at the end of an extension keeps every row', (t) => {
+    const outs = handled(t,
+      goose('d4a', 'extensions:\n  a:\n    type: stdio\n    description: |\n      Steps\n\n      # Notes\n'),
+      goose('d4b', 'extensions:\n  a:\n    type: stdio\n    cmd: bash\n    args:\n    - -c\n    - |\n      echo one\n      # done\nGOOSE_MODEL: x\n'),
+      goose('d4c', 'extensions:\n  a:\n    type: stdio\n    description: |+\n      text\n\n\nGOOSE_MODEL: x\n'),
+    );
+    const at = (out: Out): Bag => ((yamlValue(text(out.mid)) as Bag).extensions as Bag).a as Bag;
+    assert.equal(at(outs[0]).description, 'Steps\n\n# Notes\n');
+    assert.deepEqual(at(outs[1]).args, ['-c', 'echo one\n# done\n']);
+    assert.equal(at(outs[2]).description, 'text\n\n\n');
+  });
+
+  test('D5 the hook files of Devin and Droid keep every other byte', (t) => {
+    const outs = handled(t,
+      devin('d5a', '{\n  "ratio": 1.0,\n  "limit": 1e3,\n  "name": "caf\\u00e9 \\/ x",\n  "zero": -0\n}\n'),
+      devin('d5b', '{\n  "model": "a",\n  "model": "b"\n}\n'),
+      devin('d5c', '{\n  "model": "swe-1",\n\n  "editor"   :   "vim",\n  "empty": {  },\n  "list": [ ]\n}\n'),
+      devin('d5d', '{\n  "id": 12345678901234567890,\n  "ports": {\n    "8080": "web",\n    "22": "ssh"\n  }\n}\n'),
+      droid('d5e', '{\n  "PreToolUse": [{ "matcher": "Execute", "hooks": [{ "type": "command", "command": "~/.factory/check.sh", "timeout": 5 }] }],\n  "Stop": [{ "hooks": [{ "type": "command", "command": "say done" }] }]\n}\n'),
+    );
+    for (const out of outs) assert.ok(grown(text(out.first), text(out.mid)));
+    assert.ok(text(outs[0].mid).includes('"ratio": 1.0,\n  "limit": 1e3,\n  "name": "caf\\u00e9 \\/ x",\n  "zero": -0'));
+  });
+
+  test('D6 a backup and an uninstall rest on the parsed entry and never on the raw text', (t) => {
+    const stage = area(t);
+    const marked = stage(zed('d6a', '{\n  "ui_font_size": 16,\n  "tasks": { "agent-ctx": "status" }\n}\n'));
+    on('zed', marked.p);
+    assert.ok(bytes(marked.file + BACKUP)?.equals(marked.first));
+    for (const first of ['// Zed settings\n{\n  "context_servers": {\n    // "agent-ctx": { "command": "old" }\n  }\n}\n', '{\n  "ui_font_size": 16,\n  "context_servers": {\n    // "agent-ctx": { "command": "old" }\n  }\n}\n']) {
+      const noted = stage(zed('d6b', first));
+      on('zed', noted.p);
+      assert.ok(bytes(noted.file + BACKUP)?.equals(noted.first));
+      fs.rmSync(noted.file + BACKUP);
+      off('zed', noted.p);
+      assert.equal(text(bytes(noted.file)), first);
+    }
+    const stale = stage(zed('d6c', '{\n  "a": 1\n}\n'));
+    on('zed', stale.p);
+    fs.writeFileSync(stale.file, text(bytes(stale.file)).replace('"a": 1', '"a": 2'));
+    off('zed', stale.p);
+    const second = '{\n    "a":   2,\n    // new note\n    "context_servers": {\n        // mine\n    }\n}\n';
+    fs.writeFileSync(stale.file, second);
+    on('zed', stale.p);
+    off('zed', stale.p);
+    assert.equal(text(bytes(stale.file)), second);
+  });
+
+  test('D7 a connection named agent-ctx to another place is left alone with one plain line', (t) => {
+    refused(t, /has a connection named agent-ctx to another place and was left alone/,
+      zed('zed', '{\n  "context_servers": {\n    "agent-ctx": { "url": "https://ctx.example/mcp", "headers": { "X": "y" } },\n    "o": {}\n  }\n}\n'),
+      { id: 'opencode', agent: 'opencode', rel: '.config/opencode/opencode.json', path: ['mcp', 'servers'], data: '{\n  "mcp": {\n    "servers": {\n      "agent-ctx": { "type": "remote", "url": "https://ctx.example/mcp", "headers": { "X": "y" } },\n      "b": { "type": "remote", "url": "https://b.example" }\n    }\n  }\n}\n' },
+      vibe('vibe', 'x = 1\n\n[[mcp_servers]]\nname = "agent-ctx"\ntransport = "http"\nurl = "https://ctx.example/mcp"\n\n[mcp_servers.headers]\nAuthorization = "Bearer abc"\n\n[last]\nz = 1\n'),
+      goose('goose', 'extensions:\n  agent-ctx:\n    type: streamable_http\n    uri: https://ctx.example/mcp\n    headers:\n      X: y\n  b:\n    type: builtin\n'),
+      plainly('cline', '.cline/data/settings/cline_mcp_settings.json', '{\n  "mcpServers": {\n    "agent-ctx": { "url": "https://ctx.example/mcp", "headers": { "Authorization": "Bearer abc" }, "disabled": false },\n    "o": { "command": "x" }\n  }\n}\n'),
+    );
+  });
+
+  test('D8 a quoted word in a comment makes no second Vibe table', (t) => {
+    const stage = area(t);
+    const out = cycle(stage, vibe('d8', '[[mcp_servers]]\nname = "agent-ctx" # the "memory" one\ntransport = "stdio"\ncommand = "/old/agent-ctx"\nargs = ["mcp", "--agent", "vibe"]\n'));
+    assert.deepEqual([out.left, out.problems], [[], []]);
+    assert.equal(((tomlValue(text(out.mid)) as Bag).mcp_servers as unknown[]).length, 1);
+    assert.ok(text(out.mid).includes('# the "memory" one'));
+  });
+
+  test('D9 a comment before the comma stays and a file that cannot be written safely is left alone', (t) => {
+    const stage = area(t);
+    const E = '{ "command": "/x/agent-ctx", "args": ["mcp", "--agent", "zed"], "env": {} }';
+    const noted = stage(zed('d9a', `{\n  "context_servers": { "agent-ctx": ${E} /* keep me */, "b": {} }\n}\n`));
+    off('zed', noted.p);
+    assert.equal(text(bytes(noted.file)), '{\n  "context_servers": { /* keep me */ "b": {} }\n}\n');
+    const deep = stage(devin('d9b', `{"a":${'['.repeat(20000)}${']'.repeat(20000)}}`));
+    assert.match(alone(on('devin', deep.p)).join(), /config\.json is nested too deep and was left alone/);
+    assert.ok(bytes(deep.file)?.equals(deep.first));
+    const old = stage(plainly('cursor', '.cursor/hooks.json', `{"a":${'['.repeat(20000)}${']'.repeat(20000)}}`));
+    assert.match(alone(on('cursor', old.p)).join(), /hooks\.json is nested too deep and was left alone/);
+    const locked = stage(zed('d9c', '{\n  "a": 1\n}\n'));
+    fs.chmodSync(locked.file, 0o444);
+    assert.match(alone(on('zed', locked.p)).join(), /settings\.json is read only for this account and was left alone/);
+    assert.ok(bytes(locked.file)?.equals(locked.first));
+    assert.equal(fs.statSync(locked.file).mode & 0o777, 0o444);
+    const twin = stage(zed('d9d', '{\n  "a": 1\n}\n'));
+    fs.linkSync(twin.file, join(twin.p.home, 'twin.json'));
+    assert.match(alone(on('zed', twin.p)).join(), /settings\.json has a second name on this disk and was left alone/);
+    assert.equal(fs.statSync(twin.file).ino, fs.statSync(join(twin.p.home, 'twin.json')).ino);
+    assert.ok(bytes(twin.file)?.equals(twin.first));
+    const rows = Array.from({ length: 60000 }, (_v, at) => `  "key_${at}": { "list": [1, 2, 3], "text": "value // ${at} /* x */" }, // row ${at}`);
+    const big = stage(zed('d9e', `{\n${rows.join('\n')}\n  "last": true\n}\n`));
+    const start = Date.now();
+    assert.match(alone(on('zed', big.p)).join(), /settings\.json is larger than 4 MB and was left alone/);
+    assert.ok(Date.now() - start < 5000);
+    assert.ok(bytes(big.file)?.equals(big.first));
+  });
+
+  test('D10 a damaged Vibe file gets no table', (t) => {
+    refused(t, /config\.toml is not TOML and was left alone/,
+      vibe('d10a', 'active_model = "devstral-2\nvim_keybindings = false\n\n[tools.bash\npermission = "ask"\n'),
+      vibe('d10b', 'x = 1\nprompt = """\nnever closed\n'),
+      vibe('d10c', 'this is not toml\n'),
+    );
+  });
+});
+
+describe('file forms a fresh program may write', () => {
+  test('an empty or blank JSON file takes the entry and comes back', (t) => {
+    const outs = handled(t,
+      plainly('copilot', '.copilot/mcp-config.json', ''),
+      plainly('copilot', '.copilot/mcp-config.json', ' \n'),
+      zed('zed', ''),
+      zed('zed blank', '\n\n'),
+      { id: 'amp', agent: 'amp', rel: '.config/amp/settings.json', path: ['amp.mcpServers'], data: '' },
+      plainly('devin', '.config/devin/mcp_config.json', ''),
+      devin('devin hooks', ''),
+    );
+    assert.doesNotThrow(() => JSON.parse(text(outs[0].mid)));
+  });
+
+  test('a Zed file with context_servers set to null takes the entry', (t) => {
+    const [out] = handled(t, zed('null', '{\n  "context_servers": null\n}\n'));
+    assert.ok(text(out.mid).startsWith('{\n  "context_servers": {\n    "agent-ctx": {'));
+  });
+
+  test('a Vibe file with an empty list at the root takes the entry in every spelling', (t) => {
+    const outs = handled(t, vibe('a', 'tool_paths = []\nmcp_servers = []\n\n[t]\nx = 1\n'), vibe('b', 'mcp_servers = [\n]\n'), vibe('c', '"mcp_servers" = []\n'), vibe('d', 'mcp_servers=[]\n'), vibe('e', "'mcp_servers' = [ ] # none\n\n[t]\nx = 1\n"));
+    for (const out of outs) assert.ok(text(out.mid).includes('name = "agent-ctx"'));
+  });
+
+  test('a goose file with an empty extensions value or a document start mark takes the block', (t) => {
+    const outs = handled(t,
+      goose('flow', 'GOOSE_PROVIDER: anthropic\nextensions: {}\n'),
+      goose('null', 'GOOSE_PROVIDER: anthropic\nextensions: null\n'),
+      goose('tilde', 'GOOSE_PROVIDER: anthropic\nextensions: ~\nGOOSE_MODEL: x\n'),
+      goose('start', '---\nGOOSE_PROVIDER: anthropic\nextensions:\n  a:\n    type: builtin\n'),
+      goose('start with a note', '--- # goose\nextensions:\n  a:\n    type: builtin\n'),
+    );
+    assert.ok(text(outs[3].mid).startsWith('---\nGOOSE_PROVIDER: anthropic\n'));
+  });
+
+  test('a byte order mark stays at the start of a JSON file and of a YAML file', (t) => {
+    const outs = handled(t,
+      plainly('copilot', '.copilot/mcp-config.json', `${BOM}{\n  "mcpServers": {}\n}\n`),
+      zed('zed', `${BOM}{\n  "a": 1\n}\n`),
+      droid('droid', `${BOM}{\n  "Stop": []\n}\n`),
+      goose('goose', `${BOM}extensions:\n  a:\n    type: builtin\n`),
+      goose('goose with a note first', `${BOM}# goose\nGOOSE_MODEL: x\n`),
+    );
+    for (const out of outs) assert.deepEqual([...(out.mid ?? Buffer.alloc(0)).subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+    refused(t, /config\.yaml has a byte order mark before the first setting and was left alone/, goose('two keys', `${BOM}GOOSE_MODEL: x\nextensions:\n  a:\n    type: builtin\n`), goose('one key', `${BOM}GOOSE_MODEL: x\n`));
+  });
+
+  test('a Vibe table of the installer with one item per row is read as the same entry', (t) => {
+    const stage = area(t);
+    const saved = (app: string): string => `active_model = "x"\n\n[[mcp_servers]]\nname = "agent-ctx"\ntransport = "stdio"\ncommand = "${app}"\nargs = [\n    "mcp",\n    "--agent",\n    "vibe",\n]\n\n[tools.bash]\npermission = "ask"\n`;
+    const made = stage(vibe('saved', ''));
+    fs.writeFileSync(made.file, saved(made.p.app));
+    assert.deepEqual(plan('vibe', made.p).filter(real), []);
+    off('vibe', made.p);
+    assert.equal(text(bytes(made.file)), 'active_model = "x"\n\n[tools.bash]\npermission = "ask"\n');
+    const moved = cycle(stage, vibe('moved', saved('/old/agent-ctx')));
+    assert.deepEqual([moved.left, moved.problems], [[], []]);
+    assert.ok(text(moved.mid).includes('args = [\n    "mcp",\n    "--agent",\n    "vibe",\n]\n'));
+  });
+
+  test('a hook file of Devin or Droid with a comment or a trailing comma takes the hooks', (t) => {
+    const outs = handled(t, devin('note', '{\n  // my model\n  "model": "swe-1"\n}\n'), devin('comma', '{\n  "model": "swe-1",\n}\n'), droid('note', '{\n  // mine\n  "Stop": []\n}\n'), droid('comma', '{\n  "PreToolUse": [],\n}\n'));
+    assert.ok(text(outs[0].mid).includes('// my model'));
+  });
+});
