@@ -1472,11 +1472,11 @@ async function fluid(b, site) {
     for (let n = 0; n < 3 && !runs.some(good) && !(n && runs.every(busy)); n++) runs.push(await timed(b, site, shape));
     return runs;
   };
-  const text = (runs) => `${runs.every(busy) ? `left open at a load of ${runs.map((v) => v.load.toFixed(0)).join(' and ')} on ${cores} cores, ` : ''}${runs.map((v) => `${v.p95.toFixed(1)} ms at the 95th percentile and ${v.tasks.toFixed(1)} long tasks a second of at most ${v.long.toFixed(0)} ms in ${v.frames} frames, against ${v.asleep.p95.toFixed(1)} ms and ${v.asleep.tasks.toFixed(1)} a second with the demo asleep`).join(' | ')}`;
+  const text = (runs, good) => `${!runs.some(good) && runs.every(busy) ? `left open at a load of ${runs.map((v) => v.load.toFixed(0)).join(' and ')} on ${cores} cores, ` : ''}${runs.map((v) => `${v.p95.toFixed(1)} ms at the 95th percentile and ${v.tasks.toFixed(1)} long tasks a second of at most ${v.long.toFixed(0)} ms in ${v.frames} frames, against ${v.asleep.p95.toFixed(1)} ms and ${v.asleep.tasks.toFixed(1)} a second with the demo asleep`).join(' | ')}`;
   const phone = await tries({ w: 390, h: 664, dpr: 1, rate: 4 }, phoned);
-  check('with the processor slowed four times at 390x664 the gaps between frames over one loop stay under 34 ms at the 95th percentile with no task over 50 ms once the scene has arrived, or are no worse than with the demo asleep, and the check is left open while the load average of the Mac is above the count of processor cores', phone.some(phoned) || phone.every(busy), text(phone));
+  check('with the processor slowed four times at 390x664 the gaps between frames over one loop stay under 34 ms at the 95th percentile with no task over 50 ms once the scene has arrived, or are no worse than with the demo asleep, and the check is left open while the load average of the Mac is above the count of processor cores', phone.some(phoned) || phone.every(busy), text(phone, phoned));
   const desk = await tries({ w: 1440, h: 900, dpr: 2, rate: 1 }, desked);
-  check('at 1440x900 with a pixel ratio of 2 the gaps between frames over one loop stay under 17 ms at the 95th percentile, or are no worse than with the demo asleep, and the check is left open while the load average of the Mac is above the count of processor cores', desk.some(desked) || desk.every(busy), text(desk));
+  check('at 1440x900 with a pixel ratio of 2 the gaps between frames over one loop stay under 17 ms at the 95th percentile, or are no worse than with the demo asleep, and the check is left open while the load average of the Mac is above the count of processor cores', desk.some(desked) || desk.every(busy), text(desk, desked));
   const all = [...phone, ...desk];
   check('the demo makes at most 2 React commits a second while the loop plays', all.every((v) => v.frames > 100 && v.commits <= 2), all.map((v) => v.commits.toFixed(2)).join(' and '));
 }
