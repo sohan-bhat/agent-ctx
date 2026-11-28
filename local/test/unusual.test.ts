@@ -6,9 +6,10 @@ import { describe, test, type TestContext } from 'node:test';
 import { pull } from '../src/edit.ts';
 import { apply, plan, unplan, type Agent, type Change, type Paths } from '../src/install.ts';
 import { jsonCut, jsonPlain, jsonTree, tomlValue, yamlValue, type Tree } from './strict.ts';
-import { ampRows, gooseRows, hookRows, offRows, plainRows, vibeRows, zedRows, type Case } from './unusual.ts';
+import { ampRows, gooseRows, hookRows, offRows, olderRows, plainRows, vibeRows, zedRows, type Case } from './unusual.ts';
+import RELEASE from './v031.json' with { type: 'json' };
 
-type Kind = 'strict' | 'noted' | 'hooks' | 'yaml' | 'toml';
+type Kind = 'strict' | 'noted' | 'hooks' | 'yaml' | 'toml' | 'older';
 type Bag = Record<string, unknown>;
 interface View { rest: string; entries: unknown[]; notes: string[] }
 interface Stage { p: Paths; file: string; first: Buffer }
@@ -32,10 +33,17 @@ const LEFT = new Set([
   'y05b-merge-at-kid-level', 'y05c-extensions-alias', 'y07c-doc-end', 'y07d-directive', 'y07e-two-docs', 'y08-quoted-top-double', 'y08b-quoted-top-single',
   'y09d-tabs', 'y09e-all-indented', 'y11c-existing-flow', 'y11d-existing-http', 'y11f-existing-duplicate', 'y12d-bom', 'y13-extensions-list',
   'y13b-extensions-list-indented', 'y13c-extensions-scalar', 'y15b-complex-key', 'y15c-unicode-top-key', 'y15d-top-list', 'y15e-json-root', 'y17-two-extensions',
-  't03c-root-inline-tables', 't04-dotted-root', 't07-plain-table', 't07b-stray-subtable', 't08-ours-no-command-http', 't09-two-ours', 't10c-bom', 't22-latin1',
+  't04-dotted-root', 't07-plain-table', 't07b-stray-subtable', 't08-ours-no-command-http', 't09-two-ours', 't10c-bom', 't22-latin1',
   't19-unicode-hash', 't25-invalid-toml-open-string', 't26-invalid-toml-junk', 'y28-latin1',
   'devin-hooks-not-object', 'devin-event-not-list', 'droid-settings-has-stop', 'droid-settings-with-comments',
-  'u35-toml-two-ours',
+  'u26-yaml-ours-http', 'u34-toml-root-inline-ours', 'u35-toml-two-ours', 'u44-zed-other-command', 'u45-yaml-other-command', 'u46-toml-other-command',
+  'n1f-tab-before-the-indent', 'n1g-leading-row-deeper', 'n3a-percent-value', 'n3b-at-value', 'n3c-backtick-value', 'n3d-bad-escape', 'n3e-unknown-alias',
+  'n3f-comment-inside-plain-text', 'n3g-comment-after-first-row', 'y31-bom-one-key', 'n3i-duplicate-key', 'n3j-duplicate-table', 'n3k-leading-zero',
+  'n3l-time-without-seconds', 'n3m-inline-table-trailing-comma', 'n3n-escape-e', 'n3o-control-byte', 'n3p-control-byte-in-comment', 'n3q-inline-table-over-two-rows',
+  'n3r-day-outside-the-month', 'n3s-dotted-key-then-table', 'n3t-root-list-then-table', 'h2d-root-list-with-a-string',
+  'od08-existing-url', 'od09-comments', 'oc06-existing-other-command', 'oc07-root-array', 'oc08-trailing-comma', 'oh06-hooks-null', 'oh07-event-not-list',
+  'ot04-existing-url', 'ot05-duplicate-key', 'ot07-leading-zero', 'ok05-hooks-list', 'og06-existing-url', 'og08-hook-not-list', 'oa04-existing-url',
+  'ob04-existing-other', 'or03-existing-other-command', 'or04-day-outside-the-month', 'or06-inline-table-trailing-comma', 'om04-stamp-two', 'om07-existing-url', 'os06-comments', 'os07-hooks-null',
 ]);
 
 const INSIDE: Record<string, number> = { 'z20c-existing-with-comments-inside': 2, 'y11g-existing-with-comments': 1, 't08e-ours-with-comments': 1, 'u14-comment-between-key-and-value': 1, 'u21-yaml-ours-user-block-scalar': 1 };
@@ -46,7 +54,7 @@ const alone = (changes: Change[]): string[] => changes.filter((change) => change
 const isBag = (value: unknown): value is Bag => typeof value === 'object' && value !== null && !Array.isArray(value);
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const bytes = (file: string): Buffer | null => (fs.existsSync(file) ? fs.readFileSync(file) : null);
-const kindOf = (c: Case): Kind => (c.rel.endsWith('.yaml') ? 'yaml' : c.rel.endsWith('.toml') ? 'toml' : c.rel === HOOKS || c.rel.endsWith('hooks.json') ? 'hooks' : c.strict ? 'strict' : 'noted');
+const kindOf = (c: Case): Kind => (c.older ? 'older' : c.rel.endsWith('.yaml') ? 'yaml' : c.rel.endsWith('.toml') ? 'toml' : c.rel === HOOKS || c.rel.endsWith('hooks.json') ? 'hooks' : c.strict ? 'strict' : 'noted');
 
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted);
@@ -81,7 +89,8 @@ function area(t: TestContext): (c: Case) => Stage {
     serial += 1;
     const base = join(root, String(serial));
     const home = join(base, c.homeName ?? 'home');
-    const p: Paths = { home, app: join(base, 'ctx', 'app', NAME), node: c.node ?? '', platform: 'darwin' };
+    const state = { state: join(base, 'ctx') };
+    const p: Paths = { home, app: join(base, 'ctx', 'app', NAME), node: c.node ?? '', platform: 'darwin', ...state };
     const put = (rel: string, data: string | Buffer): string => {
       const file = join(home, rel);
       fs.mkdirSync(dirname(file), { recursive: true });
@@ -152,8 +161,77 @@ function unhooked(tree: Tree, agent: Agent): { rest: Tree; found: unknown[] } {
   return { rest: { o }, found };
 }
 
+function prune(tree: Tree, agent: Agent, found: unknown[], parent = ''): Tree | null {
+  const ours = (one: Tree): boolean => 'o' in one && one.o.some(([key, inner]) => key === 'command' && 's' in inner && inner.s.includes(` --agent ${agent}`));
+  if ('a' in tree) {
+    const a: Tree[] = [];
+    for (const item of tree.a) {
+      const inner = 'o' in item ? item.o.find(([key]) => key === 'hooks')?.[1] : undefined;
+      if (ours(item) || (inner && 'a' in inner && inner.a.some(ours))) found.push(jsonPlain(item));
+      if (ours(item)) continue;
+      if (inner && 'a' in inner && inner.a.some(ours)) {
+        const left = inner.a.filter((hook) => !ours(hook));
+        if (left.length && 'o' in item) a.push({ o: item.o.map(([key, value]): [string, Tree] => [key, key === 'hooks' ? { a: left } : value]) });
+        continue;
+      }
+      a.push(item);
+    }
+    return a.length ? { a } : null;
+  }
+  if (!('o' in tree)) return tree;
+  const o: [string, Tree][] = [];
+  for (const [key, inner] of tree.o) {
+    if (key === NAME && (!parent || parent === 'mcpServers' || parent === 'mcp_servers')) {
+      found.push(jsonPlain(inner));
+      continue;
+    }
+    if (!parent && (key === 'version' || key === 'schema_version') && 'n' in inner && inner.n === '1') continue;
+    const next = prune(inner, agent, found, key);
+    if (next) o.push([key, next]);
+  }
+  return parent && !o.length ? null : { o };
+}
+
+function remarks(text: string): string[] {
+  const out: string[] = [];
+  for (const row of text.split('\n')) {
+    let quote = '';
+    for (let at = 0; at < row.length; at += 1) {
+      if (quote) {
+        if (row[at] === '\\' && quote === '"') at += 1;
+        else if (row[at] === quote) quote = '';
+      } else if (row[at] === '"' || row[at] === "'") quote = row[at];
+      else if (row[at] === '#') {
+        out.push(row.slice(at).trim());
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+function older(c: Case, text: string, marks: string[]): View {
+  if (c.rel.endsWith('.toml')) {
+    const doc = tomlValue(text) as Bag;
+    const all = isBag(doc.mcp_servers) ? doc.mcp_servers : undefined;
+    const entries = all && NAME in all ? [all[NAME]] : [];
+    const kept = all ? Object.fromEntries(Object.entries(all).filter(([key]) => key !== NAME)) : undefined;
+    const rest = Object.fromEntries(Object.entries(doc).flatMap(([key, value]) => (key !== 'mcp_servers' ? [[key, value]] : entries.length && kept && !Object.keys(kept).length ? [] : [[key, kept]])));
+    return { rest: JSON.stringify(sorted(rest)), entries, notes: marks };
+  }
+  const found: unknown[] = [];
+  const { tree } = jsonTree(text.trim() === '' || text.trim() === BOM ? '{}' : text, false);
+  return { rest: JSON.stringify(prune(tree, c.agent, found)), entries: found, notes: [] };
+}
+
+function current(entry: unknown, p: Paths): boolean {
+  const all = JSON.stringify(entry);
+  return all.includes(JSON.stringify(dirname(p.app)).slice(1, -1)) && !all.includes('/old/');
+}
+
 function view(kind: Kind, c: Case, text: string): View {
   const marks = text.split('\n').map((row) => row.trim()).filter((row) => row.startsWith('#'));
+  if (kind === 'older') return older(c, text, marks);
   if (kind === 'yaml') {
     const doc = yamlValue(text) ?? {};
     const all = isBag(doc) ? doc.extensions : undefined;
@@ -168,7 +246,7 @@ function view(kind: Kind, c: Case, text: string): View {
     const entries = Array.isArray(all) ? all.filter((item) => isBag(item) && item.name === NAME) : [];
     const kept = Array.isArray(all) ? all.filter((item) => !(isBag(item) && item.name === NAME)) : all;
     const rest = Object.fromEntries(Object.entries(doc).flatMap(([key, value]) => (key !== 'mcp_servers' ? [[key, value]] : Array.isArray(kept) && !kept.length ? [] : [[key, kept]])));
-    return { rest: JSON.stringify(sorted(rest)), entries, notes: marks };
+    return { rest: JSON.stringify(sorted(rest)), entries, notes: remarks(text) };
   }
   const { tree, notes } = jsonTree(text.trim() === '' || text.trim() === BOM ? '{}' : text, kind !== 'strict');
   if (kind === 'hooks') {
@@ -233,11 +311,13 @@ function cycle(stage: (c: Case) => Stage, c: Case): Out {
     fail(`does not parse after the install, ${(error as Error).message}`);
   }
   if (was === null) fail('did not parse before the install and was still edited');
-  const mine = was !== null && was.entries.some((entry) => kind === 'hooks' || local(entry, c.agent));
+  const mine = was !== null && was.entries.some((entry) => kind === 'hooks' || kind === 'older' || local(entry, c.agent));
   if (now !== null && was !== null) {
     if (now.rest !== was.rest) fail(`has other values after the install, ${was.rest.slice(0, 120)} became ${now.rest.slice(0, 120)}`);
     if (!same(now.notes, was.notes)) fail('has other comments after the install');
-    if (kind === 'hooks' ? now.entries.length !== 3 : now.entries.length !== 1 || !wanted(now.entries[0], c.agent, p)) fail(`has the entries ${JSON.stringify(now.entries).slice(0, 200)}`);
+    const count = kind === 'hooks' ? 3 : c.count ?? 1;
+    const fine = now.entries.length === count && now.entries.every((entry) => kind === 'hooks' || (kind === 'older' ? current(entry, p) : wanted(entry, c.agent, p)));
+    if (!fine) fail(`has the entries ${JSON.stringify(now.entries).slice(0, 200)}`);
     if (!mine && !swapped(text) && !grown(text, after)) fail('lost bytes in the install');
     if (!mine && !out.copied) fail('got no backup');
   }
@@ -351,6 +431,10 @@ describe('unusual first files through install and uninstall', () => {
   test('hook files of Devin and Droid stay whole in every row', (t) => table(t, hookRows()));
   test('the YAML file of goose stays whole in every row', (t) => table(t, gooseRows()));
   test('the TOML file of Mistral Vibe stays whole in every row', (t) => table(t, vibeRows()));
+  test('the files of the eight older agents stay whole in every row', (t) => {
+    assert.ok(olderRows().length >= 80);
+    table(t, olderRows());
+  });
   test('an uninstall alone takes no more than the entry in every row of more than 120 first files', (t) => {
     assert.ok([plainRows(), [...zedRows(), ...ampRows()], hookRows(), gooseRows(), vibeRows()].every((rows) => rows.length >= 20));
     assert.ok(plainRows().length + zedRows().length + ampRows().length + hookRows().length + gooseRows().length + vibeRows().length + offRows().length >= 120);
@@ -435,7 +519,7 @@ describe('findings of the second review', () => {
     on('zed', stale.p);
     fs.writeFileSync(stale.file, text(bytes(stale.file)).replace('"a": 1', '"a": 2'));
     off('zed', stale.p);
-    assert.equal(text(bytes(stale.file)), '{\n  "a": 2,\n  "context_servers": {\n  }\n}\n');
+    assert.equal(text(bytes(stale.file)), '{\n  "a": 2\n}\n');
     const second = '{\n    "a":   2,\n    // new note\n    "context_servers": {\n        // mine\n    }\n}\n';
     fs.writeFileSync(stale.file, second);
     on('zed', stale.p);
@@ -573,5 +657,210 @@ describe('file forms a fresh program may write', () => {
   test('a hook file of Devin or Droid with a comment or a trailing comma takes the hooks', (t) => {
     const outs = handled(t, devin('note', '{\n  // my model\n  "model": "swe-1"\n}\n'), devin('comma', '{\n  "model": "swe-1",\n}\n'), droid('note', '{\n  // mine\n  "Stop": []\n}\n'), droid('comma', '{\n  "PreToolUse": [],\n}\n'));
     assert.ok(text(outs[0].mid).includes('// my model'));
+  });
+});
+
+interface Rule { agent: Agent; rel: string; first: string; edit: [string, string]; extra?: Record<string, string> }
+
+const MCP = { '.config/devin/mcp_config.json': '{\n  "mcpServers": {}\n}\n' };
+const RULES: Rule[] = [
+  { agent: 'zed', rel: ZED, first: '// Zed settings\n{\n  "ui_font_size": 16,\n  "theme": "One Dark", // mine\n}\n', edit: ['"ui_font_size": 16', '"ui_font_size": 18'] },
+  { agent: 'copilot', rel: '.copilot/mcp-config.json', first: '{\n  "trusted": true\n}\n', edit: ['"trusted": true', '"trusted": false'] },
+  { agent: 'kiro', rel: '.kiro/settings/mcp.json', first: '{\n  "mcpServers": {\n    "aws": { "command": "uvx", "args": ["x"] }\n  }\n}\n', edit: ['"args": ["x"]', '"args": ["y"]'] },
+  { agent: 'amp', rel: '.config/amp/settings.json', first: '{\n  "amp.notifications.enabled": true,\n}\n', edit: ['true', 'false'] },
+  { agent: 'opencode', rel: '.config/opencode/opencode.json', first: '{\n  "theme": "opencode",\n  "mcp": { "servers": {} }\n}\n', edit: ['"opencode"', '"dark"'] },
+  { agent: 'goose', rel: GOOSE, first: 'GOOSE_PROVIDER: anthropic\nGOOSE_MODEL: a\n', edit: ['GOOSE_MODEL: a', 'GOOSE_MODEL: b'] },
+  { agent: 'goose', rel: GOOSE, first: 'GOOSE_MODEL: a\nextensions:\n  developer:\n    type: builtin\n    enabled: true\n', edit: ['enabled: true', 'enabled: false'] },
+  { agent: 'vibe', rel: VIBE, first: 'active_model = "a"\n\n[tools.bash]\npermission = "ask"\n', edit: ['"ask"', '"always"'] },
+  { agent: 'vibe', rel: VIBE, first: 'active_model = "a"\nmcp_servers = []\n\n[tools.bash]\npermission = "ask"\n', edit: ['"ask"', '"always"'] },
+  { agent: 'devin', rel: HOOKS, first: '{\n  "model": "swe-1",\n  "permissions": { "allow": ["Exec(git)"] }\n}\n', edit: ['"swe-1"', '"swe-2"'], extra: MCP },
+  { agent: 'droid', rel: '.factory/hooks.json', first: '{\n  "PreToolUse": [{ "matcher": "Execute", "hooks": [{ "type": "command", "command": "check.sh" }] }]\n}\n', edit: ['check.sh', 'check2.sh'], extra: { '.factory/mcp.json': '{\n  "mcpServers": {}\n}\n' } },
+  { agent: 'cursor', rel: '.cursor/hooks.json', first: '{\n  "hooks": {\n    "stop": [{ "command": "./audit.sh" }]\n  }\n}\n', edit: ['./audit.sh', './audit2.sh'] },
+  { agent: 'muse', rel: '.config/muse/settings.json', first: '{\n  "tools": { "web_fetch": { "enabled": false } }\n}\n', edit: ['false', 'true'] },
+  { agent: 'gemini', rel: '.gemini/settings.json', first: '{\n  "theme": "plain"\n}\n', edit: ['"plain"', '"dark"'] },
+  { agent: 'claude-desktop', rel: 'Library/Application Support/Claude/claude_desktop_config.json', first: '{\n  "preferences": { "quickEntry": true }\n}\n', edit: ['true', 'false'] },
+];
+
+const valueOf = (rel: string, data: string): unknown => JSON.parse(JSON.stringify(rel.endsWith('.yaml') ? yamlValue(data) : rel.endsWith('.toml') ? tomlValue(data) : jsonPlain(jsonTree(data, true).tree)));
+const recorded = (p: Paths): boolean => fs.existsSync(join(dirname(dirname(p.app)), 'made.json'));
+
+describe('findings of the third review', () => {
+  test('N1 a row of spaces or a tab past the indent of a block text stays in the text', (t) => {
+    const outs = handled(t, ...gooseRows().filter((c) => /^n1[a-e]-/.test(c.id)));
+    const at = (out: Out): Bag => ((yamlValue(text(out.mid)) as Bag).extensions as Bag).a as Bag;
+    assert.deepEqual(outs.map((out) => at(out).description), ['text\n    \n', 'text\n    \n', 'text\n\t\n', 'text\n    ', 'text\n    \n\n']);
+  });
+
+  test('N2 a container that the install made is gone after the uninstall when the person changed a value', (t) => {
+    const stage = area(t);
+    const problems: string[] = [];
+    for (const rule of RULES) {
+      for (const path of ['changed', 'earlier backup', 'backup deleted']) {
+        const s = stage({ id: rule.agent, agent: rule.agent, rel: rule.rel, data: rule.first, extra: rule.extra });
+        const swap = (data: string): string => data.replace(rule.edit[0], rule.edit[1]);
+        on(rule.agent, s.p);
+        if (path === 'backup deleted') fs.rmSync(s.file + BACKUP, { force: true });
+        fs.writeFileSync(s.file, swap(text(bytes(s.file))));
+        off(rule.agent, s.p);
+        if (path === 'earlier backup') {
+          fs.writeFileSync(s.file, swap(rule.first));
+          on(rule.agent, s.p);
+          off(rule.agent, s.p);
+        }
+        const last = text(bytes(s.file));
+        if (last !== swap(rule.first)) problems.push(`${rule.agent} ${path} ${JSON.stringify(last)}`);
+        if (path !== 'earlier backup' && recorded(s.p)) problems.push(`${rule.agent} ${path} keeps a record after the uninstall`);
+      }
+    }
+    assert.deepEqual(problems, []);
+  });
+
+  test('N2 a container that the person had stays after the uninstall, also with the backup deleted, and a container with a comment stays', (t) => {
+    const stage = area(t);
+    const rows: [Agent, string, string, [string, string], unknown, Record<string, string>?][] = [
+      ['zed', ZED, '{\n  "a": 1,\n  "context_servers": {}\n}\n', ['"a": 1', '"a": 2'], { a: 2, context_servers: {} }],
+      ['copilot', '.copilot/mcp-config.json', '{\n  "trusted": true,\n  "mcpServers": {}\n}\n', ['true', 'false'], { trusted: false, mcpServers: {} }],
+      ['goose', GOOSE, 'GOOSE_MODEL: a\nextensions: {}\n', ['GOOSE_MODEL: a', 'GOOSE_MODEL: b'], { GOOSE_MODEL: 'b', extensions: {} }],
+      ['devin', HOOKS, '{\n  "model": "swe-1",\n  "hooks": {\n    "Stop": []\n  }\n}\n', ['swe-1', 'swe-2'], { model: 'swe-2', hooks: { Stop: [] } }, MCP],
+      ['droid', '.factory/hooks.json', '{\n  "Stop": [],\n  "note": "a"\n}\n', ['"a"', '"b"'], { Stop: [], note: 'b' }, { '.factory/mcp.json': '{\n  "mcpServers": {}\n}\n' }],
+      ['cursor', '.cursor/hooks.json', '{\n  "x": 1,\n  "hooks": {}\n}\n', ['"x": 1', '"x": 2'], { x: 2, hooks: {} }],
+      ['muse', '.config/muse/settings.json', '{\n  "tools": {},\n  "mcp_servers": {}\n}\n', ['"tools": {}', '"tools": { "a": 1 }'], { tools: { a: 1 }, mcp_servers: {} }],
+      ['claude-desktop', 'Library/Application Support/Claude/claude_desktop_config.json', '{\n  "x": 1,\n  "mcpServers": {}\n}\n', ['"x": 1', '"x": 2'], { x: 2, mcpServers: {} }],
+    ];
+    for (const [agent, rel, first, edit, want, extra] of rows) {
+      const s = stage({ id: agent, agent, rel, data: first, extra });
+      on(agent, s.p);
+      assert.ok(recorded(s.p), agent);
+      fs.rmSync(s.file + BACKUP);
+      fs.writeFileSync(s.file, text(bytes(s.file)).replace(edit[0], edit[1]));
+      off(agent, s.p);
+      assert.deepEqual(valueOf(rel, text(bytes(s.file))), want, agent);
+      assert.equal(recorded(s.p), false, agent);
+    }
+    const noted = stage(zed('noted', '{\n  "a": 1\n}\n'));
+    on('zed', noted.p);
+    fs.writeFileSync(noted.file, text(bytes(noted.file)).replace('"context_servers": {', '"context_servers": {\n    // mine').replace('"a": 1', '"a": 2'));
+    off('zed', noted.p);
+    assert.equal(text(bytes(noted.file)), '{\n  "a": 2,\n  "context_servers": {\n    // mine\n  }\n}\n');
+  });
+
+  test('N3 a file that a strict parser rejects is left alone', (t) => {
+    const toml = (agent: Agent, rel: string, data: string): Case => ({ id: agent, agent, rel, data, older: true });
+    refused(t, /config\.toml is not TOML and was left alone/, ...vibeRows().filter((c) => /^n3[i-t]-/.test(c.id)), toml('codex', '.codex/config.toml', 'x = 1\nx = 2\n'), toml('grok', '.grok/config.toml', 'n = 0123\n'));
+    refused(t, /config\.yaml has an unexpected layout and was left alone/, ...gooseRows().filter((c) => /^n3[a-g]-/.test(c.id)));
+  });
+
+  test('the uninstall of an inline Vibe entry with a comment before the comma keeps the comment', (t) => {
+    const stage = area(t);
+    const s = stage(vibe('comma', 'mcp_servers = [\n  { name = "agent-ctx", command = "/old/agent-ctx", args = ["mcp", "--agent", "vibe"] } # ours\n  , { name = "a", command = "x" }\n]\n'));
+    assert.deepEqual(alone(off('vibe', s.p)), []);
+    assert.deepEqual(valueOf(VIBE, text(bytes(s.file))), { mcp_servers: [{ name: 'a', command: 'x' }] });
+    assert.ok(text(bytes(s.file)).includes('# ours'));
+  });
+
+  test('an entry named agent-ctx to another place gets one plain line at the uninstall', (t) => {
+    const stage = area(t);
+    const rows = [...offRows().filter((c) => /^u(26|44|45|46)-/.test(c.id)), plainly('cline', '.cline/data/settings/cline_mcp_settings.json', '{\n  "mcpServers": {\n    "agent-ctx": { "url": "https://ctx.example/mcp" }\n  }\n}\n')];
+    for (const c of rows) {
+      const s = stage(c);
+      const lines = alone(off(c.agent, s.p));
+      assert.equal(lines.length, 1, c.id);
+      assert.match(lines[0], /has a connection named agent-ctx to another place and was left alone\. To disconnect by hand, /, c.id);
+      assert.ok(bytes(s.file)?.equals(s.first), c.id);
+    }
+  });
+
+  test('a goose value on the next row and a Vibe list of inline tables take the entry', (t) => {
+    const outs = handled(t, ...gooseRows().filter((c) => /^h1[a-f]-/.test(c.id)), ...vibeRows().filter((c) => /^h2[a-c]-/.test(c.id)));
+    assert.equal((valueOf(GOOSE, text(outs[0].mid)) as Bag).description, 'some text');
+    const listed = (out: Out): unknown => ((valueOf(VIBE, text(out.mid)) as Bag).mcp_servers as Bag[]).map((one) => one.name);
+    assert.deepEqual(outs.slice(6).map(listed), [['fetch', 'agent-ctx'], ['fetch', 'b', 'agent-ctx'], ['fetch', 'agent-ctx']]);
+  });
+});
+
+type Form = keyof typeof RELEASE;
+const OLDER: Agent[] = ['claude-code', 'cursor', 'codex', 'gemini', 'antigravity', 'grok', 'muse', 'claude-desktop'];
+const NODE = '/opt/node/bin/node';
+const SEEN: Record<string, number> = {
+  '.cursor/mcp.json': 1, '.cursor/hooks.json': 5, '.codex/config.toml': 1, '.codex/hooks.json': 3, '.gemini/settings.json': 4, '.gemini/config/mcp_config.json': 1,
+  '.gemini/config/hooks.json': 3, '.grok/config.toml': 1, '.config/muse/settings.json': 1, 'Library/Application Support/Claude/claude_desktop_config.json': 1, '.claude/settings.json': 9,
+};
+
+function released(t: TestContext, form: Form, backups: boolean): { root: string; home: string; app: string; pick: (agent: Agent, app?: string) => Paths } {
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'agent-ctx-031-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const home = join(root, 'home');
+  const app = join(root, 'ctx', 'app');
+  const fill = (data: string): string => data.replaceAll('{app}', app).replaceAll('{node}', NODE);
+  const put = (rel: string, data: string): void => {
+    fs.mkdirSync(dirname(join(home, rel)), { recursive: true });
+    fs.writeFileSync(join(home, rel), fill(data));
+  };
+  const release = RELEASE[form] as { files: Record<string, string>; backups: Record<string, string> };
+  for (const [rel, data] of Object.entries(release.files)) put(rel, data);
+  if (backups) for (const [rel, data] of Object.entries(release.backups)) put(rel + BACKUP, data);
+  put('.claude.json', `{"mcpServers":{"agent-ctx":{"type":"stdio","command":"{app}/agent-ctx","args":["mcp","--agent","claude-code"],"env":{}}}}\n`);
+  const pick = (agent: Agent, folder = app): Paths => {
+    const p = { home, app: join(folder, 'agent-ctx.mjs'), node: NODE, platform: 'darwin' as const, state: dirname(folder) };
+    return agent === 'claude-code' ? { ...p, app: join(folder, 'agent-ctx'), node: '' } : p;
+  };
+  return { root, home, app, pick };
+}
+
+describe('an install by version 0.3.1', () => {
+  test('a new install over an install of 0.3.1 changes nothing and a moved program ends with one entry per agent', (t) => {
+    for (const form of Object.keys(RELEASE) as Form[]) {
+      const r = released(t, form, true);
+      const mark = (rel: string): string => (rel.endsWith('.toml') ? '# kept by hand\n' : '{\n  "kept": 1.0,\n');
+      for (const rel of Object.keys(SEEN)) fs.writeFileSync(join(r.home, rel), text(bytes(join(r.home, rel))).replace(/^\{\n|^/, mark(rel)));
+      for (const agent of OLDER) assert.deepEqual(plan(agent, r.pick(agent)).filter((change) => !change.run && real(change)), [], `${form} ${agent}`);
+      const moved = join(r.root, 'next', 'app');
+      for (const agent of OLDER) on(agent, r.pick(agent, moved));
+      for (const [rel, n] of Object.entries(SEEN)) {
+        const body = text(bytes(join(r.home, rel)));
+        assert.deepEqual([body.split('--agent').length - 1, body.split(moved).length - 1, body.includes(`${r.app}/`), body.startsWith(mark(rel))], [n, n, false, true], `${form} ${rel}`);
+      }
+      for (const agent of OLDER) assert.deepEqual(plan(agent, r.pick(agent, moved)).filter((change) => !change.run && real(change)), [], `${form} ${agent}`);
+    }
+  });
+
+  test('an uninstall by the new version takes out an install of 0.3.1 and leaves nothing behind', (t) => {
+    for (const form of Object.keys(RELEASE) as Form[]) {
+      for (const backups of [true, false]) {
+        const r = released(t, form, backups);
+        for (const agent of OLDER) off(agent, r.pick(agent));
+        const first = RELEASE[form].first as Record<string, string>;
+        for (const rel of Object.keys(RELEASE[form].files)) {
+          const now = bytes(join(r.home, rel));
+          const label = `${form} ${backups} ${rel}`;
+          if (!Object.hasOwn(first, rel)) {
+            assert.equal(now, null, label);
+            continue;
+          }
+          if (backups) assert.equal(text(now), first[rel], label);
+          else assert.deepEqual(valueOf(rel, text(now)), valueOf(rel, first[rel]), label);
+          assert.equal(fs.existsSync(join(r.home, rel + BACKUP)), false, label);
+        }
+      }
+    }
+  });
+});
+
+describe('the eight older agents', () => {
+  test('an entry named agent-ctx to another place is left alone with one plain line', (t) => {
+    const ids = ['od08-existing-url', 'oc06-existing-other-command', 'ot04-existing-url', 'og06-existing-url', 'oa04-existing-url', 'or03-existing-other-command', 'om07-existing-url'];
+    refused(t, /has a connection named agent-ctx to another place and was left alone/, ...olderRows().filter((c) => ids.includes(c.id)));
+    const stage = area(t);
+    const s = stage({ id: 'claude', agent: 'claude-code', rel: '.claude.json', data: '{\n  "mcpServers": {\n    "agent-ctx": { "type": "http", "url": "https://ctx.example/mcp" }\n  }\n}\n', older: true });
+    for (const changes of [plan('claude-code', s.p), unplan('claude-code', s.p)]) {
+      assert.deepEqual(changes.filter((change) => change.run?.[1] === 'mcp'), []);
+      assert.equal(alone(changes).filter((line) => line.startsWith(`${s.file} has a connection named agent-ctx to another place and was left alone.`)).length, 1);
+    }
+  });
+
+  test('the files of the eight older agents keep every byte outside the entry', (t) => {
+    const outs = handled(t, ...olderRows().filter((c) => ['od06-numbers', 'oc02-integer-keys', 'og07-wide-numbers', 'ok07-unicode', 'os08-numbers', 'od05-crlf-tabs'].includes(c.id)));
+    for (const out of outs) assert.ok(grown(text(out.first), text(out.mid)));
+    assert.ok(text(outs[0].mid).includes('"serial": 12345678901234567890, "ratio": 1.0, "exp": 1E+2, "name": "caf\\u00e9 \\/ x"'));
   });
 });
