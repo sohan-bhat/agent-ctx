@@ -17,24 +17,47 @@ const DIST = path.join(web, 'dist-site');
 const STORY = 27360;
 const RULED = 23960;
 const MOMENTS = ['save', 'carry on', 'find', 'rule'];
-const NAMES = ['Claude Code', 'Cursor', 'Codex', 'Antigravity', 'Grok Build', 'Muse Code', 'Claude desktop'];
+const NAMES = ['Claude Code', 'Cursor', 'Codex', 'Antigravity', 'Grok Build', 'Muse Code', 'GitHub Copilot', 'Devin', 'Kiro', 'Junie', 'OpenCode', 'Zed', 'Cline', 'Warp', 'goose', 'Amp', 'Droid', 'Mistral Vibe', 'Claude desktop'];
 const OPEN = 'Your context follows you';
 const LEADS = ['from', 'to'];
 const MARKS = {
+  'amp-on-dark.svg': '3c2a38b678b384d73558330e225498fb987e44895591dae22eac9826cc9b5e55',
+  'amp-on-light.svg': '25153838590e120c0c1b70a0d3e9b61b227f1fda66d750c5767daf5001459857',
   'antigravity.svg': 'd775965ea1f8060538c15f758a3e22487317211fcb6051333b5e023f35aa726f',
   'claude.svg': '6d53db4be375e899c937c26cf16684a80d6e869b1928d72b37748bef2560e219',
+  'cline-on-dark.svg': 'b291fd6e5338ebedb248c340a549221de517acd3b0d17158b07f334173ccd2c6',
+  'cline-on-light.svg': 'a34dcb49437c420e107c986e1e63b721d64843e82238ba0c43786447c92e0589',
   'codex-on-dark.svg': '01d158767c4eec0e47bd617e67759c33da0accd1438be1a8d29dfdb99ce87285',
   'codex-on-light.svg': '75c1e9fffa5e8c437bec1d67197a73992bca45d166c6ff23215185dea8fae92a',
+  'copilot-on-dark.svg': 'ae3ac7a6dc1415aeaf7064c7a749d9efd7f1ec49a68450590df7cf0da8d83781',
+  'copilot-on-light.svg': 'd5aa364673444e6158fedb206efa2aa71886b465921d8911de3cb4e7a3a951bc',
   'cursor-on-dark.svg': 'cd0e3e5d8991a4cdd4577f8896cd063105207665165c73e25a1ff918dd367eb7',
   'cursor-on-light.svg': 'c483c02f78eb2619778fdd959e72a9adfac4844854472cd2653d4cbfd60e4d71',
+  'devin-on-dark.svg': '91aa298be0c31e2c6d889a78728852f345e7abf996349333abacd91f1f769463',
+  'devin-on-light.svg': 'b08ae47766711db160bcb2fd3f8cf16a4d874b074a5d0af9ff78cc6e1210142f',
+  'factory.svg': '416ea4962d7b0b8be8bec7f7190c13c22d5f20fdcac401aa72886fd5c81d2fb2',
   'grok-on-dark.svg': 'b20648e2f111d7fbc91f58b22d1e76e9885b68a163cb5a1010f7f11bf5840491',
   'grok-on-light.svg': 'a127a7cd42b0450f7d3827a331b0730aab49fd99c3fe920d172475b9ffc83992',
+  'junie.svg': '7538303538b7323485817338b1f6929d29b5b98486b794f45506963851797de4',
+  'kiro.svg': '774cbc1c7ecec8c935a6091595583d7a92fc8289d6f1db3f071c0f50c61c369f',
   'meta.svg': '9c354dc7d40f7862df2dfb34df05ae08c3e956d55a450379803d6cac6878a63e',
+  'mistral.svg': '1455a231b2ffd9b9bc8174e5f516fe3940107a566507353f4a55323b41e34773',
+  'opencode-on-dark.svg': '502ff18efbef0432d8a702481669767c0738d744d18c45d6c3bd3b776d2d6a8e',
+  'opencode-on-light.svg': '8fb1cffb7171c85d4c12a8219250f31a397e316b53e94ca14c171452eb3efed7',
+  'warp.svg': 'cbf3e7d8bffb3133e323e09f85906e6be4ccda285b490ab366d174c7ce291848',
+  'zed-on-dark.svg': 'c15e0ebdc5487158da18a0606939b7e0df900f801e7982724bc12aee53155869',
+  'zed-on-light.svg': '6e765c7cf630c8acd064146127e36a061b59b1bd206ea4870e4285ba59fdace4',
 };
 const GONE = ['5b8121138dcb017642ccf15d9f5cda738e61d8d70a12277c9cf5aeec3e575e81', '5b5d0cfd07cb79ba5d299d80b754e7c91d782dc1199811688dec67a0a11ba240'];
-const WEARS = { 'Claude Code': 'claude', Cursor: 'cursor-on', Codex: 'codex-on', Antigravity: 'antigravity', 'Grok Build': 'grok-on', 'Muse Code': 'meta', 'Claude desktop': 'claude' };
-const FACES = { 'Claude Code': ['Castoro', 400, 1.042], Cursor: ['Hedvig Letters Sans', 400, 0.957], Codex: ['Figtree', 430, 0.995], Antigravity: ['Google Sans Flex', 400, 0.976], 'Grok Build': ['TikTok Sans', 410, 0.961], 'Muse Code': ['Google Sans Flex', 400, 0.976], 'Claude desktop': ['Castoro', 400, 1.042] };
-const FILES = ['castoro', 'figtree', 'google-sans-flex', 'hedvig-letters-sans', 'tiktok-sans'];
+const WEARS = { 'Claude Code': 'claude', Cursor: 'cursor-on', Codex: 'codex-on', Antigravity: 'antigravity', 'Grok Build': 'grok-on', 'Muse Code': 'meta', 'GitHub Copilot': 'copilot-on', Devin: 'devin-on', Kiro: 'kiro', Junie: 'junie', OpenCode: 'opencode-on', Zed: 'zed-on', Cline: 'cline-on', Warp: 'warp', Amp: 'amp-on', Droid: 'factory', 'Mistral Vibe': 'mistral', 'Claude desktop': 'claude' };
+const SANS = ['Typed Sans', 440, 0.943];
+const TIKTOK = ['TikTok Sans', 410, 0.961];
+const FACES = { 'Claude Code': ['Castoro', 400, 1.042], Cursor: ['Hedvig Letters Sans', 400, 0.957], Codex: ['Figtree', 430, 0.995], Antigravity: ['Google Sans Flex', 400, 0.976], 'Grok Build': TIKTOK, 'Muse Code': ['Google Sans Flex', 400, 0.976], 'GitHub Copilot': SANS, Devin: ['Google Sans Flex', 400, 0.976], Kiro: ['Nunito Sans', 400, 1.021], Junie: ['JetBrains Mono', 420, 0.905], OpenCode: ['Roboto Mono', 400, 0.943], Zed: ['Typed Serif', 400, 0.961], Cline: ['Stack Sans Headline', 330, 0.888], Warp: ['Azeret Mono', 350, 0.905], goose: SANS, Amp: TIKTOK, Droid: ['Geist', 420, 0.939], 'Mistral Vibe': TIKTOK, 'Claude desktop': ['Castoro', 400, 1.042] };
+const FILES = ['azeret-mono', 'castoro', 'figtree', 'geist', 'google-sans-flex', 'hedvig-letters-sans', 'jetbrains-mono-subset', 'nunito-sans', 'roboto-mono', 'stack-sans-headline', 'tiktok-sans', 'typed-sans', 'typed-serif'];
+const EARLY = ['castoro', 'hedvig-letters-sans'];
+const RESERVED = { 'typed-sans': ['Typed Sans', 'Mona'], 'typed-serif': ['Typed Serif', 'Plex'] };
+const TINT = { Kiro: 266, Junie: 125, 'Mistral Vibe': 18 };
+const SETUP = path.join(web, '..', 'docs', 'setup.md');
 const FULL = NAMES.map((n) => (WEARS[n] ? `*${n}` : n));
 const sum = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const worn = (address) => {
@@ -66,6 +89,49 @@ const told = (file) => {
   }
   const raw = zlib.brotliDecompressSync(d.subarray(at, at + d.readUInt32BE(20)));
   return `${raw.toString('latin1')}\n${Buffer.from(raw.subarray(0, raw.length - (raw.length % 2))).swap16().toString('utf16le')}\n${Buffer.from(raw.subarray(1, raw.length - ((raw.length - 1) % 2))).swap16().toString('utf16le')}`;
+};
+const named = (file) => {
+  const d = fs.readFileSync(file);
+  const out = new Map();
+  if (d.toString('latin1', 0, 4) !== 'wOF2') return out;
+  let at = 48;
+  const number = () => {
+    let v = 0;
+    for (let i = 0; i < 5; i++) {
+      const byte = d[at++];
+      v = v * 128 + (byte & 127);
+      if (!(byte & 128)) break;
+    }
+    return v;
+  };
+  const tables = [];
+  for (let i = d.readUInt16BE(12); i > 0; i--) {
+    const flags = d[at++];
+    let tag = flags & 63;
+    if (tag === 63) {
+      tag = d.toString('latin1', at, at + 4);
+      at += 4;
+    }
+    const whole = number();
+    const shaped = tag === 10 || tag === 11 ? flags >> 6 !== 3 : flags >> 6 !== 0;
+    tables.push([tag, shaped ? number() : whole]);
+  }
+  const raw = zlib.brotliDecompressSync(d.subarray(at, at + d.readUInt32BE(20)));
+  let from = 0;
+  for (const [tag, size] of tables) {
+    if (tag === 5) {
+      const t = raw.subarray(from, from + size);
+      const strings = t.readUInt16BE(4);
+      for (let k = 0; k < t.readUInt16BE(2); k++) {
+        const r = 6 + 12 * k;
+        if (t.readUInt16BE(r) !== 3) continue;
+        const text = Buffer.from(t.subarray(strings + t.readUInt16BE(r + 10), strings + t.readUInt16BE(r + 10) + t.readUInt16BE(r + 8))).swap16().toString('utf16le');
+        out.set(t.readUInt16BE(r + 6), text);
+      }
+    }
+    from += size;
+  }
+  return out;
 };
 const MARK = 'M0 0L5 0L5 3L3 3L3 13L5 13L5 16L0 16ZM6 6L10 6L10 10L6 10ZM8 0L12.243 0L20.243 8L12.243 16L8 16L16 8Z';
 const LOCKUP = '163099391999c215';
@@ -594,7 +660,7 @@ const watch = (page) =>
           const name = e.textContent;
           t.place[i].add(Math.round(units[i].getBoundingClientRect().left - at.left));
           if (whole[i] && !(name in t.units) && fam(units[i]) === faces[name][0] && (!marks[i] || (marks[i].complete && marks[i].naturalWidth))) {
-            const letter = ['x', 'u', 'v'].find((v) => name.includes(v));
+            const letter = ['x', 'u', 'v', 'w', 'z', 'n', 'm', 'r', 'o', 'e'].find((v) => name.includes(v));
             t.units[name] = units[i].outerHTML;
             t.files[name] = marks[i]?.currentSrc ?? '';
             pen.font = font(units[i]);
@@ -941,6 +1007,11 @@ async function walk(b, site, w, h, scheme) {
     const rowed = s.rows.length === 9;
     const honest = s.items.find((v) => v.q === 'Is agent-ctx made by one of these companies?');
     check(`${tag} one FAQ row says that agent-ctx is independent of every company named on the page`, honest?.a === 'agent-ctx is an independent open source project and is not affiliated with, endorsed by or sponsored by any company named on this page. Every product name and logo belongs to the company that owns that product.', honest?.a ?? 'missing');
+    const listed = [...new Set(fs.readFileSync(SETUP, 'utf8').split('\n').map((l) => /^\| ([^|`]+?) \| /.exec(l)?.[1]).filter((v) => v && !/^(?:For|The program|The memory)\b/.test(v)).map((v) => v.replace(/^The /, '').replace(/ (?:after the (?:curl|npx) line|on macOS and Linux|on macOS|on Linux|on Windows)$/, '')))];
+    const agents = s.items.find((v) => v.q === 'Which agents work with agent-ctx?')?.a ?? '';
+    const spots = listed.map((n) => agents.indexOf(n));
+    const typedIn = NAMES.map((n) => (n === 'Claude desktop' ? 'Claude desktop app' : n)).filter((n) => !agents.includes(n));
+    check(`${tag} the FAQ row about the agents names every agent of docs/setup.md in that order and every typed name, and says that Claude Code is proven with the real program`, listed.length >= 8 && spots.every((v, i) => v >= 0 && (!i || v > spots[i - 1])) && !typedIn.length && agents.startsWith('Claude Code is proven with the real program'), `${listed.length} agents in docs/setup.md, ${listed.filter((n, i) => spots[i] < 0).join(', ') || 'none'} missing, ${typedIn.join(', ') || 'no'} typed name missing, ${spots.every((v, i) => !i || v > spots[i - 1]) ? 'in order' : 'out of order'}`);
     if (wide) check(`${tag} every question starts left of the answer of the same row and on the same top line`, rowed && s.rows.every((r) => r.share > 0.25 && r.share < 0.42 && Math.abs(r.top[0] - r.top[1]) <= 2), `${s.rows.length} rows, the answer starts after ${s.rows.map((r) => Math.round(r.share * 100)).join(' ')} percent of the row`);
     else check(`${tag} each answer starts below the question of the same row`, rowed && s.rows.every((r) => r.top[1] >= r.end - 0.5 && Math.abs(r.left[0] - r.left[1]) < 1), `${s.rows.length} rows, ${s.rows.map((r) => Math.round(r.top[1] - r.end)).join(' ')} px under the question`);
     check(`${tag} every FAQ row has a top line of 1 px in the border colour`, rowed && s.rows.every((r) => r.line === `1px solid ${s.rule}`), `${[...new Set(s.rows.map((r) => r.line))].join(' | ')} with the border colour ${s.rule}`);
@@ -1345,7 +1416,7 @@ async function loop(b, site) {
   }
 }
 
-const dressed = (page) => page.waitForFunction((n) => [...document.fonts].filter((f) => f.status === 'loaded' && !/Atkinson|JetBrains/.test(f.family)).length >= n, FILES.length, { timeout: 10000 }).catch(() => {});
+const dressed = (page) => page.waitForFunction((n) => [...document.fonts].filter((f) => f.status === 'loaded' && !/Atkinson|JetBrains Mono Variable/.test(f.family)).length >= n, FILES.length, { timeout: 10000 }).catch(() => {});
 
 async function hues(b, site, scheme, units) {
   const { ctx, page } = await context(b, { w: 1440, h: 900, scheme, dpr: 4, reduced: true });
@@ -1370,6 +1441,7 @@ async function hues(b, site, scheme, units) {
         seen.set(hue, (seen.get(hue) ?? 0) + 1);
       }
       out[name] = [...seen.values()].filter((count) => count >= 20).length;
+      out[`${name} top`] = seen.size ? 2 * [...seen].sort((a, z) => z[1] - a[1])[0][0] + 1 : -1;
     }
     return out;
   } finally {
@@ -1539,7 +1611,7 @@ async function random(b, site) {
     const kind = (f) => kinds.find((k) => f.startsWith(`${k}-`)) ?? f;
     const soon = (list) => list.filter(([, at]) => at < typed.rested).map(([f]) => kind(f)).sort();
     const late = (list) => list.filter(([, at]) => at >= typed.rested).map(([f]) => kind(f)).sort();
-    check('before the intro has gone only the two face files and the two mark files of the first pair are asked for, and the three other faces and the other marks after', typed.rested !== null && soon(loads).join() === 'castoro,hedvig-letters-sans' && soon(typed.timing.marks).join() === 'claude,cursor-on-dark' && late(loads).join() === 'figtree,google-sans-flex,tiktok-sans' && late(typed.timing.marks).length >= 4, `before ${[...soon(loads), ...soon(typed.timing.marks)].join(' ') || 'nothing'}, after ${[...late(loads), ...late(typed.timing.marks)].join(' ') || 'nothing'}, intro gone at ${Math.round(typed.rested ?? NaN)} ms`);
+    check('before the intro has gone only the two face files and the two mark files of the first pair are asked for, and the eleven other faces and the other marks after', typed.rested !== null && soon(loads).join() === EARLY.join() && soon(typed.timing.marks).join() === 'claude,cursor-on-dark' && late(loads).join() === FILES.filter((k) => !EARLY.includes(k)).join() && late(typed.timing.marks).length >= 4, `before ${[...soon(loads), ...soon(typed.timing.marks)].join(' ') || 'nothing'}, after ${[...late(loads), ...late(typed.timing.marks)].join(' ') || 'nothing'}, intro gone at ${Math.round(typed.rested ?? NaN)} ms`);
     const beats = typed.blink.map(rhythm);
     const both = [near(beats[0], beats[1], 40), near(beats[1], beats[0], 40)];
     check(
@@ -1570,8 +1642,9 @@ async function random(b, site) {
       check('on the light ground each name with two mark files shows the dark file and each other name shows the one file of that name', NAMES.every((n, i) => n in two.typed.files && right(n, lit[i], 'light')) && two.typed.spoiled === 0, NAMES.map((n, i) => `${n} ${lit[i] || 'none'}`).join(', '));
       check('Antigravity and Muse Code show the same colour file on the dark ground and on the light ground', COLOUR.every((n) => `${WEARS[n]}.svg` in MARKS && worn(typed.files[n]) === `${WEARS[n]}.svg` && worn(two.typed.files[n]) === `${WEARS[n]}.svg`), COLOUR.map((n) => `${n} ${worn(typed.files[n]) || 'none'} and ${worn(two.typed.files[n]) || 'none'}`).join(', '));
       const tones = [await hues(b, site, 'dark', typed.units), await hues(b, site, 'light', two.typed.units)];
-      const plain = NAMES.filter((n) => WEARS[n].endsWith('-on'));
-      check('Antigravity and Muse Code each draw more than one hue in the box at four times the size, and the cube, the Blossom and the Grok mark draw no hue', tones.every((v) => COLOUR.every((n) => v[n] > 1) && plain.length === 3 && plain.every((n) => v[n] === 0)), tones.map((v, i) => `${i ? 'light' : 'dark'} ${NAMES.filter((n) => n in v).map((n) => `${n} ${v[n]}`).join(', ')}`).join(' and '));
+      const plain = NAMES.filter((n) => WEARS[n]?.endsWith('-on') || ['warp', 'factory'].includes(WEARS[n]));
+      const turn = (a, z) => Math.min(Math.abs(a - z), 360 - Math.abs(a - z));
+      check('Antigravity and Muse Code each draw more than one hue in the box at four times the size, Kiro, Junie and Mistral Vibe draw the hue of the company colour, and the marks of Cursor, Codex, Grok Build and the other names in black and white draw no hue', tones.every((v) => COLOUR.every((n) => v[n] > 1) && Object.entries(TINT).every(([n, hue]) => v[n] >= 1 && turn(v[`${n} top`], hue) <= 4) && plain.length === 11 && plain.every((n) => v[n] === 0)), tones.map((v, i) => `${i ? 'light' : 'dark'} ${NAMES.filter((n) => n in v).map((n) => `${n} ${v[n]}${n in TINT ? ` at ${v[`${n} top`]} degrees` : ''}`).join(', ')}`).join(' and '));
     } finally {
       await two.ctx.close();
     }
@@ -2507,7 +2580,14 @@ function built(dir) {
   const faces = all.filter((f) => f.endsWith('.woff2') && FILES.some((k) => path.basename(f).startsWith(`${k}-`)));
   const weight = faces.reduce((n, f) => n + fs.statSync(f).size, 0);
   const signed = faces.filter((f) => /Copyright/.test(told(f)) && /SIL Open Font License/.test(told(f)));
-  check('the five face files of the built page weigh at most 40 kB together and each holds a copyright line and the licence line', faces.length === FILES.length && weight <= 40000 && signed.length === faces.length, `${faces.length} files with ${weight} bytes, ${signed.length} with both lines`);
+  check('the thirteen face files of the built page weigh at most 80 kB together and each holds a copyright line and the licence line', faces.length === FILES.length && weight <= 80000 && signed.length === faces.length, `${faces.length} files with ${weight} bytes, ${signed.length} with both lines`);
+  const renamed = Object.entries(RESERVED).map(([k, [family, word]]) => {
+    const file = faces.find((f) => path.basename(f).startsWith(`${k}-`));
+    const names = file ? named(file) : new Map();
+    const kept = [...names].filter(([id, v]) => ![0, 13, 14].includes(id) && v.includes(word)).map(([id]) => id);
+    return { k, family: names.get(1) ?? 'none', ok: !!file && names.get(1) === family && !kept.length && names.has(0) && names.has(13), kept };
+  });
+  check('the two renamed subsets carry a family name that differs from the Reserved Font Name', renamed.every((v) => v.ok), renamed.map((v) => `${v.k} as ${v.family}${v.kept.length ? ` with the reserved name in the entries ${v.kept.join(' ')}` : ''}`).join(', '));
   const icon = /<link rel="icon\"[^>]*href="([^"]+)"/.exec(html)?.[1] ?? '';
   const file = path.join(dir, decodeURIComponent(icon.slice(BASE.length).split('?')[0]));
   const tile = icon.startsWith(BASE) && fs.existsSync(file) && fs.statSync(file).isFile() ? fs.readFileSync(file, 'utf8') : '';
