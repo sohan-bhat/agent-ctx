@@ -37,6 +37,7 @@ agent-ctx is one memory on a person's computer, shared by agent products of diff
 - A commit message is one line of at most six words.
 - The memory rules are in service/src/engine.ts and the tool definitions in service/src/mcp.ts. Both files are shared by the Worker and the local program, so no import from Cloudflare is allowed in either file.
 - After any change under core/src, service/src or local/src, run `npm run build` and commit plugins/claude-code/scripts. The root test stays red while a committed file there differs from a fresh build.
+- After any change to a name, a mark or a face of the typed sentence in web/src/Site.tsx, run `node web/e2e/site.mjs room` and commit web/src/room.json. The site script stays red while a stored width there differs from a fresh measurement.
 
 ## Before a push
 

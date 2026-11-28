@@ -32,8 +32,7 @@ import figtree from "./faces/figtree.woff2";
 import flex from "./faces/google-sans-flex.woff2";
 import hedvig from "./faces/hedvig-letters-sans.woff2";
 import tiktok from "./faces/tiktok-sans.woff2";
-import antigravityOnDark from "./marks/antigravity-on-dark.svg";
-import antigravityOnLight from "./marks/antigravity-on-light.svg";
+import antigravity from "./marks/antigravity.svg";
 import claude from "./marks/claude.svg";
 import codexOnDark from "./marks/codex-on-dark.svg";
 import codexOnLight from "./marks/codex-on-light.svg";
@@ -41,6 +40,8 @@ import cursorOnDark from "./marks/cursor-on-dark.svg";
 import cursorOnLight from "./marks/cursor-on-light.svg";
 import grokOnDark from "./marks/grok-on-dark.svg";
 import grokOnLight from "./marks/grok-on-light.svg";
+import meta from "./marks/meta.svg";
+import ROOM from "./room.json";
 import "./index.css";
 import "./site.css";
 
@@ -68,7 +69,15 @@ const LOGO = [
 const OPEN = "Your context follows you";
 const LEADS = ["from", "to"];
 const TAIL = ".";
-const SPARK = {
+type Sign = {
+  files: string[];
+  size: number[];
+  box: number[];
+  scale?: number;
+  least?: number;
+};
+type Face = { family: string; weight: number; size: number; file: string };
+const SPARK: Sign = {
   files: [claude, claude],
   size: [94, 94],
   box: [0.39, 0.16, 94, 93.84],
@@ -80,7 +89,7 @@ const FLEX = {
   size: 0.976,
   file: flex,
 };
-const TYPED = [
+const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
   { name: "Claude Code", mark: SPARK, face: SERIF },
   {
     name: "Cursor",
@@ -108,9 +117,9 @@ const TYPED = [
   {
     name: "Antigravity",
     mark: {
-      files: [antigravityOnDark, antigravityOnLight],
+      files: [antigravity, antigravity],
       size: [180, 180],
-      box: [22.35, 28.05, 156.9, 151.95],
+      box: [22.5, 28.13, 156.88, 151.88],
     },
     face: FLEX,
   },
@@ -123,7 +132,16 @@ const TYPED = [
     },
     face: { family: "TikTok Sans", weight: 410, size: 0.961, file: tiktok },
   },
-  { name: "Muse Code", mark: null, face: FLEX },
+  {
+    name: "Muse Code",
+    mark: {
+      files: [meta, meta],
+      size: [32, 32],
+      box: [1.89, 6.03, 31.89, 25.97],
+      least: 12,
+    },
+    face: FLEX,
+  },
   { name: "Claude desktop", mark: SPARK, face: SERIF },
 ];
 const NAMES = TYPED.map((agent) => agent.name);
@@ -468,15 +486,34 @@ function Logo() {
   );
 }
 
-function Mark({ of, dark }: { of: typeof SPARK; dark: boolean }) {
+const SPARE = 3;
+const widths = TYPED.map(({ name }) =>
+  Math.max(0, ...((ROOM.names as Record<string, number[]>)[name] ?? [])),
+).sort((a, z) => z - a);
+const row = (em: number, boxes: number) =>
+  `calc(${(em + boxes * ROOM.box[0]).toFixed(3)}em + ${boxes * ROOM.box[1] + SPARE}px)`;
+const last = ROOM.leads[1] + ROOM.tail;
+const one = row(ROOM.open + ROOM.leads[0] + last + widths[0] + widths[1], 2);
+const two = row(Math.max(ROOM.open + ROOM.leads[0], last) + widths[0], 1);
+const three = row(Math.max(ROOM.leads[0], last) + widths[0], 1);
+const rows = document.createElement("style");
+rows.textContent = `.site-typed [data-room]{min-height:clamp(1lh,(${three} - 100cqi)*9999,2lh)}@container (min-width:${two}){.site-typed [data-site='open'],.site-typed [data-room]:not([data-tail]){display:inline;white-space:nowrap}}@container (min-width:${one}){.site-typed [data-room]{display:inline;white-space:nowrap}}`;
+document.head.append(rows);
+
+function Mark({ of, dark }: { of: Sign; dark: boolean }) {
   const [left, top, right, bottom] = of.box;
   const by = (units: number) =>
-    `calc(var(--cap) * ${units / (bottom - top)})`;
+    `calc(var(--tall) * ${units / (bottom - top)})`;
   return (
     <span
       className="site-mark"
       data-site="mark"
-      style={{ width: by(right - left) }}
+      style={
+        {
+          "--tall": `max(calc(var(--cap) * ${of.scale ?? 1}), ${of.least ?? 0}px)`,
+          width: by(right - left),
+        } as CSSProperties
+      }
     >
       <img
         src={of.files[dark ? 0 : 1]}
@@ -563,7 +600,7 @@ function Typed() {
           <span
             key={lead}
             aria-hidden
-            data-room={`${lead} ${NAMES[NAMES.length - 1]}`}
+            data-room=""
             data-tail={spot ? TAIL : undefined}
           >
             <span>
