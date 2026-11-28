@@ -297,132 +297,379 @@ export function pull(text: string, path: Step[], kept: (keys: string[]) => boole
   return proven(text, drop(text, boxes[depth], index[depth]), path, true);
 }
 
-interface Row { text: string; body: string; dent: number; idle: boolean }
-interface Field { at: number; to: number; value: unknown }
-interface Sheet { all: Row[]; top: number; stop: number; dent: number; kids: number[] }
-interface Mine { from: number; to: number; sub: number; odd: boolean; fields: Map<string, Field> }
-const KEY = /^(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_][\w .@/+-]*?))[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/;
-
-function entry(body: string): { key: string; rest: string } | null {
-  const found = KEY.exec(body);
-  return found ? { key: found[1] ?? found[2] ?? found[3], rest: (found[4] ?? '').trim() } : null;
-}
-
-function scalar(value: string): string | undefined {
-  const text = value.trim();
-  if (text.startsWith('"')) {
-    const inner = loose(/^("(?:[^"\\]|\\.)*")\s*(#.*)?$/.exec(text)?.[1] ?? '');
-    return typeof inner === 'string' ? inner : undefined;
+function closing(text: string, at: number): number {
+  for (let i = at + 1; i < text.length; i += 1) {
+    if (text[i] === '\\' && text[at] === '"') i += 1;
+    else if (text[i] === text[at]) {
+      if (text[at] === "'" && text[i + 1] === "'") i += 1;
+      else return i + 1;
+    }
   }
-  if (text.startsWith("'")) return /^'((?:[^']|'')*)'\s*(#.*)?$/.exec(text)?.[1].replaceAll("''", "'");
-  return text.replace(/\s+#.*$/, '');
+  return -1;
 }
 
-function worth(rest: string): unknown {
-  if (!rest.startsWith('[')) return scalar(rest);
-  const items = loose(rest.replace(/\s+#.*$/, ''));
-  return Array.isArray(items) && items.every((item) => typeof item === 'string') ? items : undefined;
+function unquote(token: string): string | undefined {
+  if (token[0] === "'") return token.slice(1, -1).replaceAll("''", "'");
+  const out = loose(token);
+  return typeof out === 'string' ? out : undefined;
 }
 
-function sheet(text: string, top: string): Sheet {
-  const all = text.split('\n').map((raw): Row => {
-    const line = raw.replace(/\r$/, '');
-    const body = line.trimStart();
-    return { text: raw, body, dent: line.length - body.length, idle: body === '' || body.startsWith('#') };
+function keyed(body: string): { key: string; quoted: boolean; rest: number } | null {
+  if (body[0] === '"' || body[0] === "'") {
+    const end = closing(body, 0);
+    const colon = end < 0 ? null : /^[ \t]*:(?=[ \t]|$)/.exec(body.slice(end));
+    const key = colon ? unquote(body.slice(0, end)) : undefined;
+    return colon && key !== undefined ? { key, quoted: true, rest: end + colon[0].length } : null;
+  }
+  if (/^[-?:,[\]{}#&*!|>%@`]/.test(body) && !/^[-?:][^ \t]/.test(body)) return null;
+  for (let i = 0; i < body.length; i += 1) {
+    if (body[i] === '#' && wide(body[i - 1])) return null;
+    if (body[i] === ':' && (i + 1 === body.length || wide(body[i + 1]))) return { key: body.slice(0, i).trimEnd(), quoted: false, rest: i + 1 };
+  }
+  return null;
+}
+
+function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; root: Knot | null } {
+  const bom = source.startsWith(BOM);
+  const whole = bom ? source.slice(1) : source;
+  const ended = whole.endsWith('\n');
+  const rows = (whole === '' ? [] : (ended ? whole.slice(0, -1) : whole).split('\n')).map((raw): Line => {
+    const text = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    const dent = text.length - text.replace(/^ +/, '').length;
+    return { raw, text, dent, body: text.slice(dent), idle: blank(text) || text.trim()[0] === '#', tab: text[dent] === '\t' };
   });
-  const heads: number[] = [];
-  all.forEach((row, at) => {
-    if (row.idle) return;
-    if (row.text.slice(0, row.dent).includes('\t') || (row.dent === 0 ? !entry(row.body) : !heads.length)) throw new Odd(LAYOUT);
-    if (row.dent === 0) heads.push(at);
-  });
-  const tops = heads.filter((at) => entry(all[at].body)?.key === top);
-  if (tops.length > 1) throw new Odd(LAYOUT);
-  if (!tops.length) return { all, top: -1, stop: -1, dent: 2, kids: [] };
-  const rest = entry(all[tops[0]].body)?.rest ?? '';
-  if (!all[tops[0]].body.startsWith(top) || (rest !== '' && !rest.startsWith('#'))) throw new Odd(LAYOUT);
-  const stop = heads.find((at) => at > tops[0]) ?? all.length;
-  const inside = all.map((_row, at) => at).filter((at) => at > tops[0] && at < stop && !all[at].idle);
-  const dent = inside.length ? all[inside[0]].dent : 2;
-  const kids = inside.filter((at) => all[at].dent === dent);
-  for (const at of inside) {
-    const value = entry(all[at].body)?.rest ?? all[at].body.replace(/^-\s+/, '');
-    const open = /^["']/.test(value) ? scalar(value) === undefined : /^[[{]/.test(value) && !/[\]}]\s*(#.*)?$/.test(value);
-    if (open || all[at].dent < dent || (all[at].dent === dent && !entry(all[at].body))) throw new Odd(LAYOUT);
-  }
-  return { all, top: tops[0], stop, dent, kids };
+  let at = 0;
+  let depth = 0;
+  const odd = (): never => {
+    throw new Odd(LAYOUT);
+  };
+  const dash = (body: string): boolean => body === '-' || body.startsWith('- ');
+  const bare = (text: string): string => (/[ \t]#/.test(text) ? text.slice(0, text.search(/[ \t]#/)) : text).trim();
+  const skip = (): void => {
+    while (at < rows.length && rows[at].idle) at += 1;
+  };
+  const tailed = (row: number, col: number): void => {
+    const rest = rows[row].text.slice(col);
+    if (!blank(rest) && !/^[ \t]+#/.test(rest)) odd();
+  };
+  const quoted = (row: number, col: number): [number, number] => {
+    const mark = rows[row].text[col];
+    let [r, c] = [row, col + 1];
+    for (;;) {
+      const text = rows[r].text;
+      if (c >= text.length) {
+        [r, c] = [r + 1, 0];
+        if (r >= rows.length || MARKS.test(rows[r].text)) odd();
+      } else if (text[c] === '\\' && mark === '"') c += 2;
+      else if (text[c] !== mark) c += 1;
+      else if (mark === "'" && text[c + 1] === "'") c += 2;
+      else return [r, c + 1];
+    }
+  };
+  const flow = (pos: { r: number; c: number }): unknown => {
+    const hop = (): string => {
+      for (;;) {
+        const text = rows[pos.r].text;
+        while (wide(text[pos.c])) pos.c += 1;
+        if (pos.c < text.length && !(text[pos.c] === '#' && (pos.c === 0 || wide(text[pos.c - 1])))) return text[pos.c];
+        [pos.r, pos.c] = [pos.r + 1, 0];
+        if (pos.r >= rows.length || MARKS.test(rows[pos.r].text)) odd();
+      }
+    };
+    const c = hop();
+    const text = rows[pos.r].text;
+    if (c === '"' || c === "'") {
+      const [r, end] = quoted(pos.r, pos.c);
+      const out = r === pos.r ? unquote(text.slice(pos.c, end)) : undefined;
+      [pos.r, pos.c] = [r, end];
+      return out ?? odd();
+    }
+    if (c !== '[' && c !== '{') {
+      let end = pos.c;
+      while (end < text.length && !',]}'.includes(text[end]) && !(text[end] === ':' && (end + 1 === text.length || ' \t,]}'.includes(text[end + 1]))) && !(text[end] === '#' && wide(text[end - 1]))) end += 1;
+      const word = text.slice(pos.c, end).trim();
+      pos.c = end;
+      if (word === '' || /^[&*!]/.test(word)) odd();
+      return word === '~' || word === 'null' ? null : word;
+    }
+    if ((depth += 1) > LEVELS) throw new Odd(DEEP);
+    const close = c === '[' ? ']' : '}';
+    const items: unknown[] = [];
+    const pairs: Obj = {};
+    pos.c += 1;
+    while (hop() !== close) {
+      const first = flow(pos);
+      let next = hop();
+      if (c === '[') items.push(first);
+      else {
+        let inner: unknown = null;
+        if (typeof first !== 'string') odd();
+        if (next === ':') {
+          pos.c += 1;
+          inner = hop() === ',' || hop() === close ? null : flow(pos);
+          next = hop();
+        }
+        set(pairs, first as string, inner);
+      }
+      if (next === ',') pos.c += 1;
+      else if (next !== close) odd();
+    }
+    pos.c += 1;
+    depth -= 1;
+    return c === '[' ? items : pairs;
+  };
+  const value = (row: number, col: number, dent: number, beside: boolean): Knot => {
+    const text = rows[row].text;
+    let i = col;
+    let mark = '';
+    for (;;) {
+      while (wide(text[i])) i += 1;
+      const prop = /^[&!][^ \t]*/.exec(text.slice(i))?.[0];
+      if (!prop) break;
+      mark += `${prop} `;
+      i += prop.length;
+    }
+    const rest = text.slice(i);
+    const leaf = (end: number, stop: number, lex: unknown, held: unknown): Knot => {
+      at = end;
+      return { kind: 'leaf', row, end, pairs: [], items: [], lex, value: held, col: i, stop, mark };
+    };
+    if (rest === '' || rest[0] === '#') {
+      at = row + 1;
+      skip();
+      const next = rows[at];
+      const node = next && next.dent > dent ? block(next.dent) : next && beside && next.dent === dent && dash(next.body) ? seq(dent) : null;
+      if (!node) return leaf(row + 1, i, null, null);
+      node.mark = mark + node.mark;
+      return node;
+    }
+    if (rest[0] === '|' || rest[0] === '>') {
+      const top = /^([|>])([+-]?)([1-9]?)([+-]?)[ \t]*(#.*)?$/.exec(rest);
+      if (!top || (top[2] && top[4])) return odd();
+      let deep = top[3] ? dent + Number(top[3]) : -1;
+      let last = row + 1;
+      let k = row + 1;
+      for (; k < rows.length; k += 1) {
+        if (blank(rows[k].text)) continue;
+        if (deep < 0 && rows[k].dent > dent) deep = rows[k].dent;
+        if (deep < 0 || rows[k].dent < deep) break;
+        last = k + 1;
+      }
+      const keep = (top[2] || top[4]) === '+';
+      const body = rows.slice(row + 1, last).map((line) => line.text.slice(Math.min(Math.max(deep, 0), line.text.length)));
+      return leaf(keep ? k : last, -1, ['block', top[1] + top[2] + top[4] + top[3], body, keep ? k - last : 0, last === rows.length && !ended], undefined);
+    }
+    if (rest[0] === '"' || rest[0] === "'") {
+      const [r, c] = quoted(row, i);
+      tailed(r, c);
+      const raw = r === row ? text.slice(i, c) : rows.slice(row, r + 1).map((line, n) => (n === 0 ? line.text.slice(i) : n === r - row ? line.text.slice(0, c).trim() : line.text.trim())).join('\n');
+      const held = r === row ? unquote(raw) : undefined;
+      return leaf(r + 1, r === row ? c : -1, ['quoted', held ?? raw], held);
+    }
+    if (rest[0] === '[' || rest[0] === '{') {
+      const pos = { r: row, c: i };
+      const held = flow(pos);
+      tailed(pos.r, pos.c);
+      return leaf(pos.r + 1, pos.r === row ? pos.c : -1, ['flow', held], held);
+    }
+    if (rest[0] === '*') return /^\*[^ \t]+[ \t]*(#.*)?$/.test(rest) ? leaf(row + 1, text.length, ['alias', bare(rest)], undefined) : odd();
+    const first = bare(rest);
+    const parts = [first];
+    let end = row + 1;
+    if (/:[ \t]|:$/.test(first) || dash(first) || first.startsWith('? ')) odd();
+    for (let k = row + 1; k < rows.length; k += 1) {
+      const line = rows[k];
+      if (blank(line.text)) {
+        parts.push('');
+        continue;
+      }
+      if (line.dent <= dent || line.body[0] === '#') break;
+      const more = bare(line.body);
+      if (line.tab || /:[ \t]|:$/.test(more)) odd();
+      parts.push(more);
+      end = k + 1;
+    }
+    const one = end === row + 1;
+    return leaf(end, one ? i + first.length : -1, ['plain', one ? first : parts.slice(0, end - row)], one ? (first === '~' || first === 'null' ? null : first) : undefined);
+  };
+  const map = (dent: number): Knot => {
+    const node: Knot = { kind: 'map', row: at, end: at, pairs: [], items: [], lex: null, value: undefined, col: 0, stop: -1, mark: '' };
+    if ((depth += 1) > LEVELS) throw new Odd(DEEP);
+    for (;;) {
+      const from = at;
+      skip();
+      const line = rows[at];
+      if (!line || line.dent < dent || (line.dent === dent && dash(line.body))) {
+        at = from;
+        break;
+      }
+      const found = line.tab || line.dent > dent || (dent === 0 && MARKS.test(line.text)) ? null : keyed(line.body);
+      if (!found) return odd();
+      const row = at;
+      const inner = value(row, line.dent + found.rest, dent, true);
+      node.pairs.push({ key: found.key, quoted: found.quoted, row, dent, node: inner });
+      node.end = inner.end;
+    }
+    depth -= 1;
+    return node;
+  };
+  const seq = (dent: number): Knot => {
+    const node: Knot = { kind: 'seq', row: at, end: at, pairs: [], items: [], lex: null, value: undefined, col: 0, stop: -1, mark: '' };
+    if ((depth += 1) > LEVELS) throw new Odd(DEEP);
+    for (;;) {
+      const from = at;
+      skip();
+      const line = rows[at];
+      if (!line || line.dent !== dent || !dash(line.body)) {
+        if (line && line.dent > dent) odd();
+        at = from;
+        break;
+      }
+      if (line.tab) odd();
+      const inner = line.body.slice(1);
+      const rest = inner.trimStart();
+      let item: Knot;
+      if (rest !== '' && rest[0] !== '#' && (dash(rest) || keyed(rest))) {
+        line.dent = dent + 1 + inner.length - rest.length;
+        line.body = rest;
+        item = block(line.dent);
+      } else item = value(at, dent + 1, dent, false);
+      node.items.push(item);
+      node.end = item.end;
+    }
+    depth -= 1;
+    return node;
+  };
+  const block = (dent: number): Knot => {
+    const line = rows[at];
+    if (line.tab) odd();
+    return dash(line.body) ? seq(dent) : keyed(line.body) ? map(dent) : odd();
+  };
+  skip();
+  if (rows[at] && /^---([ \t]+#.*|[ \t]*)$/.test(rows[at].text)) at += 1;
+  skip();
+  if (!rows[at]) return { rows, ended, bom, root: null };
+  if (rows[at].dent !== 0 || MARKS.test(rows[at].text) || rows[at].text[0] === '%') odd();
+  const root = block(0);
+  skip();
+  if (root.kind !== 'map' || rows[at]) odd();
+  return { rows, ended, bom, root };
 }
 
-function mine(s: Sheet, name: string): Mine | null {
-  const hits = s.kids.filter((at) => entry(s.all[at].body)?.key === name);
-  if (hits.length > 1) throw new Odd(UNSAFE);
-  if (!hits.length) return null;
-  const from = hits[0];
-  let to = s.kids.find((at) => at > from) ?? s.stop;
-  while (to > from + 1 && s.all[to - 1].idle) to -= 1;
-  const fields = new Map<string, Field>();
-  const inside = s.all.map((_row, at) => at).filter((at) => at > from && at < to && !s.all[at].idle);
-  const sub = inside.length ? s.all[inside[0]].dent : s.dent * 2;
-  let odd = entry(s.all[from].body)?.rest !== '';
-  let open: { field: Field; items: string[] } | null = null;
-  for (const at of inside) {
-    const row = s.all[at];
-    const found = row.dent === sub ? entry(row.body) : null;
-    const item = /^-\s+(.*)$/.exec(row.body)?.[1];
-    if (found) {
-      const field: Field = { at, to: at + 1, value: found.rest === '' ? undefined : worth(found.rest) };
-      odd ||= fields.has(found.key);
-      fields.set(found.key, field);
-      open = found.rest === '' ? { field, items: [] } : null;
-    } else if (open && item !== undefined && scalar(item) !== undefined) {
-      open.items.push(scalar(item) ?? '');
-      open.field.to = at + 1;
-      open.field.value = [...open.items];
-    } else odd = true;
-  }
-  return { from, to, sub, odd, fields };
-}
-
-export function plant(text: string, top: string, name: string, fields: [string, string][], vital: string[]): { text: string; had: boolean } | null {
-  const out = grow(text, top, name, fields, vital);
-  if (out === null) return null;
-  const back = out.had ? text : uproot(out.text, top, name, tops(text, top));
-  if (grow(out.text, top, name, fields, vital) !== null || back?.trimEnd() !== text.trimEnd()) throw new Odd(LAYOUT);
+function worth(node: Knot): unknown {
+  if (node.kind === 'leaf') return node.value;
+  if (node.kind === 'seq') return node.items.map(worth);
+  const out: Obj = {};
+  for (const pair of node.pairs) set(out, pair.key, worth(pair.node));
   return out;
 }
 
-function grow(text: string, top: string, name: string, fields: [string, string][], vital: string[]): { text: string; had: boolean } | null {
-  const s = sheet(text, top);
-  const cr = text.includes('\r\n') ? '\r' : '';
-  const own = s.top < 0 ? null : mine(s, name);
-  const lead = ' '.repeat(s.dent);
-  const lines = s.all.map((row) => row.text);
-  const block = [`${lead}${name}:`, ...fields.map(([key, value]) => `${lead}${lead}${key}: ${value}`)].map((row) => row + cr);
-  if (own) {
-    const want = new Map(fields);
-    if (vital.every((key) => same(own.fields.get(key)?.value, worth(want.get(key) ?? '')))) return null;
-    if (own.odd || vital.some((key) => !own.fields.has(key))) throw new Odd(UNSAFE);
-    const spots = vital.map((key) => ({ key, ...(own.fields.get(key) as Field) })).sort((a, b) => b.at - a.at);
-    for (const spot of spots) lines.splice(spot.at, spot.to - spot.at, `${' '.repeat(own.sub)}${spot.key}: ${want.get(spot.key)}${cr}`);
-    return { text: lines.join('\n'), had: true };
-  }
-  if (s.top < 0) return { text: `${text === '' || text.endsWith('\n') ? text : `${text}${cr}\n`}${[`${top}:${cr}`, ...block].join('\n')}\n`, had: false };
-  let at = s.stop;
-  while (at > s.top + 1 && s.all[at - 1].idle) at -= 1;
-  lines.splice(at, 0, ...block);
-  return { text: lines.join('\n'), had: false };
+function bed(text: string, top: string): Bed {
+  const { rows, ended, bom, root } = chart(text);
+  const pairs = root?.pairs ?? [];
+  const hits = pairs.filter((one) => one.key === top);
+  if (pairs.some((one) => !one.quoted && !PLAINKEY.test(one.key)) || hits.length > 1 || hits.some((one) => one.quoted || one.node.mark)) throw new Odd(LAYOUT);
+  const pair = hits[0] ?? null;
+  const node = pair?.node;
+  const empty = node?.kind === 'leaf' && node.stop >= 0 && (node.value === null || (isObj(node.value) && !Object.keys(node.value).length));
+  if (node && node.kind !== 'map' && !empty) throw new Odd(LAYOUT);
+  const kids = node?.kind === 'map' ? node.pairs : [];
+  if (kids.some((kid) => !kid.quoted && !PLAINKEY.test(kid.key))) throw new Odd(LAYOUT);
+  if (bom && rows[0] && !rows[0].idle && !(pairs.length === 1 && pair?.row === 0)) throw new Odd(MARKED);
+  return { lines: rows.map((line) => line.raw), rows, ended, bom, root, pair, kids };
 }
 
-export function uproot(text: string, top: string, name: string, keep: boolean): string | null {
-  const s = sheet(text, top);
-  const own = s.top < 0 ? null : mine(s, name);
-  if (!own) return null;
-  const lines = s.all.map((row) => row.text);
-  lines.splice(own.from, own.to - own.from);
-  if (s.kids.length === 1 && !keep) lines.splice(s.top, 1);
-  return lines.join('\n');
+function outline(b: Bed, top: string, name: string): string {
+  const sum = (node: Knot): unknown => (node.kind === 'leaf' ? [node.mark, node.lex] : node.kind === 'seq' ? ['-', node.mark, node.items.map(sum)] : [':', node.mark, node.pairs.map((pair) => [pair.key, sum(pair.node)])]);
+  return JSON.stringify((b.root?.pairs ?? []).flatMap((pair): unknown[] => {
+    if (pair.key !== top) return [[pair.key, sum(pair.node)]];
+    const kids = b.kids.filter((kid) => kid.key !== name);
+    return kids.length ? [[pair.key, kids.map((kid) => [kid.key, sum(kid.node)])]] : [];
+  }));
+}
+
+function own(b: Bed, name: string): Twig | null {
+  const hits = b.kids.filter((kid) => kid.key === name);
+  if (hits.length > 1) throw new Odd(UNSAFE);
+  return hits[0] ?? null;
+}
+
+const bound = (b: Bed, lines: string[], ended = b.ended): string => `${b.bom ? BOM : ''}${lines.join('\n')}${ended && lines.length ? '\n' : ''}`;
+
+export function held(text: string, top: string, name: string): unknown {
+  const kid = own(bed(text, top), name);
+  return kid ? worth(kid.node) ?? null : undefined;
 }
 
 export function tops(text: string | null, top: string): boolean {
-  return (text ?? '').split('\n').some((line) => entry(line.replace(/\r$/, ''))?.key === top);
+  try {
+    return bed(text ?? '', top).pair !== null;
+  } catch (error) {
+    if (!(error instanceof Odd)) throw error;
+    return false;
+  }
+}
+
+export function plant(text: string, top: string, name: string, fields: [string, string][], vital: string[]): { text: string; had: boolean } | null {
+  const b = bed(text, top);
+  const cr = b.lines.some((line) => line.endsWith('\r')) ? '\r' : '';
+  const want = new Map(fields);
+  const wish = (key: string): unknown => worth(chart(`x: ${want.get(key) ?? ''}\n`).root?.pairs[0].node ?? { kind: 'seq', row: 0, end: 0, pairs: [], items: [], lex: null, value: null, col: 0, stop: 0, mark: '' });
+  const plainly = (value: unknown): boolean => [value].flat().every((one) => typeof one === 'string');
+  const kid = own(b, name);
+  const lines = [...b.lines];
+  let ended = b.ended;
+  if (kid) {
+    const spots = vital.map((key) => {
+      const hits = kid.node.pairs.filter((pair) => pair.key === key);
+      if (kid.node.kind !== 'map' || hits.length !== 1) throw new Odd(UNSAFE);
+      return hits[0];
+    });
+    const todo = spots.filter((spot) => !same(worth(spot.node), wish(spot.key))).sort((x, y) => y.row - x.row);
+    if (!todo.length) return null;
+    if (spots.some((spot) => !plainly(worth(spot.node)))) throw new Odd(UNSAFE);
+    for (const spot of todo) {
+      const node = spot.node;
+      if (node.kind === 'leaf' && node.stop > node.col) lines[node.row] = lines[node.row].slice(0, node.col) + want.get(spot.key) + lines[node.row].slice(node.stop);
+      else if (node.row === spot.row || lines.slice(spot.row, node.end).some((line) => line.includes('#'))) throw new Odd(UNSAFE);
+      else lines.splice(spot.row, node.end - spot.row, `${' '.repeat(spot.dent)}${spot.key}: ${want.get(spot.key)}${cr}`);
+    }
+  } else {
+    const lead = ' '.repeat(b.kids[0]?.dent ?? 2);
+    const block = [`${lead}${name}:`, ...fields.map(([key, value]) => `${lead}${lead}${key}: ${value}`)].map((row) => row + cr);
+    const node = b.pair?.node;
+    if (!b.pair || !node) {
+      lines.push(`${top}:${cr}`, ...block);
+      ended = true;
+    } else if (node.kind === 'leaf') {
+      const raw = lines[b.pair.row];
+      const [lead0, tail] = [raw.slice(0, node.col), raw.slice(node.stop)];
+      lines[b.pair.row] = blank(tail) ? lead0.trimEnd() + cr : lead0 + tail.trimStart();
+      lines.splice(b.pair.row + 1, 0, ...block);
+    } else lines.splice(node.end, 0, ...block);
+  }
+  const out = bound(b, lines, ended);
+  const back = bed(out, top);
+  const made = own(back, name);
+  const fine = made?.node.kind === 'map' && vital.every((key) => same(worth(made.node.pairs.filter((pair) => pair.key === key)[0]?.node ?? made.node), wish(key)));
+  if (!fine || outline(b, top, name) !== outline(back, top, name)) throw new Odd(LAYOUT);
+  return { text: out, had: kid !== null };
+}
+
+export function uproot(text: string, top: string, name: string, keep: boolean): string | null {
+  const b = bed(text, top);
+  const kid = own(b, name);
+  if (!kid || !b.pair) return null;
+  const lines = [...b.lines];
+  lines.splice(kid.row, kid.node.end - kid.row);
+  if (b.kids.length === 1) {
+    const raw = b.lines[b.pair.row];
+    const at = b.pair.dent + (keyed(b.rows[b.pair.row].body)?.rest ?? raw.length);
+    if (keep || !blank(raw.slice(at)) || lines.slice(b.pair.row + 1, kid.row).some((line) => !blank(line))) lines[b.pair.row] = `${raw.slice(0, at)} {}${raw.slice(at)}`;
+    else lines.splice(b.pair.row, 1);
+  }
+  const out = bound(b, lines);
+  const back = bed(out, top);
+  if (own(back, name) || outline(b, top, name) !== outline(back, top, name)) throw new Odd(LAYOUT);
+  return out;
 }
