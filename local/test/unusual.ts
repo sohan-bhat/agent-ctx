@@ -1,9 +1,11 @@
 import type { Agent } from '../src/install.ts';
 
-export interface Case { id: string; agent: Agent; rel: string; data: string | Buffer; extra?: Record<string, string | Buffer>; path?: string[]; strict?: boolean; node?: string; homeName?: string }
+export interface Case { id: string; agent: Agent; rel: string; data: string | Buffer; extra?: Record<string, string | Buffer>; path?: string[]; strict?: boolean; node?: string; homeName?: string; older?: boolean; count?: number }
 
 const BOM = String.fromCharCode(0xfeff);
 const LS = String.fromCharCode(0x2028);
+const WIDE = ' '.repeat(10);
+const KIDS = 'extensions:\n  developer:\n    type: builtin\n';
 
 export function zedRows(): Case[] {
   const Z = '.config/zed/settings.json';
@@ -317,6 +319,28 @@ GOOSE_TELEMETRY_ENABLED: false
     g('y28-latin1', Buffer.concat([Buffer.from('# caf'), Buffer.from([0xe9]), Buffer.from('\nGOOSE_MODEL: x\n')])),
     g('y29-app-path-odd', 'GOOSE_MODEL: x\n', { homeName: 'ho me "q" \\ #x \u00fc \'s' }),
     g('y30-script-form', 'GOOSE_MODEL: x\n', { node: '/opt/node 22/bin/node' }),
+    g('n1a-spaces-row-in-literal', `extensions:\n  a:\n    type: stdio\n    description: |\n      text\n${WIDE}\nGOOSE_MODEL: x\n`),
+    g('n1b-spaces-row-in-folded', `extensions:\n  a:\n    type: stdio\n    description: >\n      text\n${WIDE}\nGOOSE_MODEL: x\n`),
+    g('n1c-tab-row-in-literal', 'extensions:\n  a:\n    type: stdio\n    description: |\n      text\n      \t\nGOOSE_MODEL: x\n'),
+    g('n1d-spaces-row-at-the-end', `extensions:\n  a:\n    type: stdio\n    description: |-\n      text\n${WIDE}\n`),
+    g('n1e-spaces-row-keep', `extensions:\n  a:\n    description: |+\n      text\n${WIDE}\n\nGOOSE_MODEL: x\n`),
+    g('n1f-tab-before-the-indent', 'extensions:\n  a:\n    type: stdio\n    description: |\n      text\n  \t\nGOOSE_MODEL: x\n'),
+    g('n1g-leading-row-deeper', `p: |\n      \n  t\n${KIDS}`),
+    g('n3a-percent-value', `p: %x\n${KIDS}`),
+    g('n3b-at-value', `p: @x\n${KIDS}`),
+    g('n3c-backtick-value', `p: \`x\`\n${KIDS}`),
+    g('n3d-bad-escape', `q: "a\\qb"\n${KIDS}`),
+    g('n3e-unknown-alias', `b: *nope\n${KIDS}`),
+    g('n3f-comment-inside-plain-text', `t: one\n  two # c\n  three\n${KIDS}`),
+    g('n3g-comment-after-first-row', `t: one # c\n  two\n${KIDS}`),
+    g('n3h-yaml-escapes', `q: "a\\x41\\e\\0\\ \\_"\n${KIDS}`),
+    g('h1a-value-on-the-next-row', `description:\n  some text\n${KIDS}`),
+    g('h1b-value-on-the-next-row-of-a-kid', 'extensions:\n  a:\n    description:\n      some long text\n    type: builtin\n'),
+    g('h1c-value-over-two-next-rows', `description:\n  some text\n  more\n${KIDS}`),
+    g('h1d-quoted-value-on-the-next-row', `d:\n  "q t"\n${KIDS}`),
+    g('h1e-list-on-the-next-row', `d:\n  [a, b]\n${KIDS}`),
+    g('h1f-block-text-on-the-next-row', `d:\n  |\n  text\n${KIDS}`),
+    g('y31-bom-one-key', `${BOM}GOOSE_MODEL: x\n`),
   ];
 }
 
@@ -409,6 +433,22 @@ args = ["mcp-server-fetch"]
     v('t24-script-form', base, { node: '/opt/node 22/bin/node' }),
     v('t25-invalid-toml-open-string', `x = 1\nprompt = ${Q3}\nnever closed\n`),
     v('t26-invalid-toml-junk', 'this is not toml\n'),
+    v('n3i-duplicate-key', 'x = 1\nx = 2\n'),
+    v('n3j-duplicate-table', '[a]\nx = 1\n[a]\ny = 2\n'),
+    v('n3k-leading-zero', 'n = 0123\n'),
+    v('n3l-time-without-seconds', 't = 07:32\n'),
+    v('n3m-inline-table-trailing-comma', 't = { a = 1, }\n'),
+    v('n3n-escape-e', 'x = "\\e[0m"\n'),
+    v('n3o-control-byte', 'x = "a\u0001b"\n'),
+    v('n3p-control-byte-in-comment', '# a\u0001b\nx = 1\n'),
+    v('n3q-inline-table-over-two-rows', 't = { a = 1,\n b = 2 }\n'),
+    v('n3r-day-outside-the-month', 'd = 1979-02-30\n'),
+    v('n3s-dotted-key-then-table', 'a.b = 1\n[a.b]\nc = 1\n'),
+    v('n3t-root-list-then-table', 'mcp_servers = []\n\n[[mcp_servers]]\nname = "a"\n'),
+    v('h2a-root-list-with-inline-tables', 'mcp_servers = [{ name = "fetch", command = "uvx" }]\n'),
+    v('h2b-root-list-over-rows', 'x = 1\nmcp_servers = [\n  { name = "fetch", command = "uvx" }, # fetch\n  { name = "b", command = "y" }\n]\n\n[tools.bash]\npermission = "ask"\n'),
+    v('h2c-root-list-trailing-comma', 'mcp_servers = [\n  { name = "fetch", command = "uvx" },\n]\n'),
+    v('h2d-root-list-with-a-string', 'mcp_servers = ["fetch"]\n'),
   ];
 }
 
@@ -453,6 +493,7 @@ export function offRows(): Case[] {
   const v = (id: string, data: string): Case => ({ id, agent: 'vibe', rel: '.vibe/config.toml', data });
   const B = (cmd = '/x/agent-ctx'): string => `  agent-ctx:\n    type: stdio\n    name: agent-ctx\n    enabled: true\n    cmd: "${cmd}"\n    args: ["mcp", "--agent", "goose"]\n    env_keys: []\n    envs: {}\n    timeout: 300\n`;
   const T = `[[mcp_servers]]\nname = "agent-ctx"\ntransport = "stdio"\ncommand = "/x/agent-ctx"\nargs = ["mcp", "--agent", "vibe"]\n`;
+  const L = '{ name = "agent-ctx", command = "/x/agent-ctx", args = ["mcp", "--agent", "vibe"] }';
 
   return [
     z('u01-comment-then-leading-comma', `{\n  "a": 1,\n  "context_servers": {\n    "agent-ctx": ${E} // mine\n    , "b": {}\n  }\n}\n`),
@@ -487,5 +528,120 @@ export function offRows(): Case[] {
     v('u33-toml-ours-multiline-args', `x = 1\n\n[[mcp_servers]]\nname = "agent-ctx"\ncommand = "/x/agent-ctx"\nargs = [\n  "mcp",\n  ["nested"]\n]\nenabled = true\n\n[other]\nz = 1\n`),
     v('u34-toml-root-inline-ours', 'mcp_servers = [{ name = "agent-ctx", command = "/x/agent-ctx", args = ["mcp"] }]\n'),
     v('u35-toml-two-ours', `${T}\n${T}`),
+    g('u27-yaml-spaces-row-before-ours', `extensions:\n  n:\n    text: |\n      body\n${WIDE}\n${B()}GOOSE_MODEL: x\n`),
+    v('u36-toml-inline-only', `mcp_servers = [${L}]\n`),
+    v('u37-toml-inline-first', `mcp_servers = [${L}, { name = "a", command = "x" }]\n`),
+    v('u38-toml-inline-last', `mcp_servers = [{ name = "a", command = "x" }, ${L}]\n`),
+    v('u39-toml-inline-last-trailing-comma', `mcp_servers = [{ name = "a", command = "x" }, ${L},]\n`),
+    v('u40-toml-inline-rows-first-comment', `mcp_servers = [\n  ${L}, # ours\n  { name = "a", command = "x" },\n]\n`),
+    v('u41-toml-inline-rows-last-comment', `mcp_servers = [\n  { name = "a", command = "x" }, # theirs\n  ${L} # ours\n]\n`),
+    v('u42-toml-inline-comment-before-comma', `mcp_servers = [\n  ${L} # ours\n  , { name = "a", command = "x" }\n]\n`),
+    v('u43-toml-inline-middle', `mcp_servers = [{ name = "a", command = "x" },\n  ${L},\n  { name = "b", command = "y" }]\n`),
+    z('u44-zed-other-command', '{\n  "context_servers": {\n    "agent-ctx": { "command": "/usr/local/bin/other-tool", "args": ["serve"] }\n  }\n}\n'),
+    g('u45-yaml-other-command', 'extensions:\n  agent-ctx:\n    type: stdio\n    cmd: /usr/local/bin/other-tool\n    args: [serve]\n'),
+    v('u46-toml-other-command', '[[mcp_servers]]\nname = "agent-ctx"\ncommand = "/usr/local/bin/other-tool"\nargs = ["serve"]\n'),
+  ];
+}
+
+export function olderRows(): Case[] {
+  const DESK = 'Library/Application Support/Claude/claude_desktop_config.json';
+  const o = (agent: Agent, rel: string, id: string, data: string, more: Partial<Case> = {}): Case => ({ id, agent, rel, data, older: true, ...more });
+  const desk = (id: string, data: string): Case => o('claude-desktop', DESK, id, data);
+  const mcp = (id: string, data: string, more: Partial<Case> = {}): Case => o('cursor', '.cursor/mcp.json', id, data, more);
+  const hooks = (id: string, data: string, more: Partial<Case> = {}): Case => o('cursor', '.cursor/hooks.json', id, data, { count: 5, ...more });
+  const codex = (id: string, data: string): Case => o('codex', '.codex/config.toml', id, data);
+  const turns = (id: string, data: string, more: Partial<Case> = {}): Case => o('codex', '.codex/hooks.json', id, data, { count: 3, ...more });
+  const gemini = (id: string, data: string): Case => o('gemini', '.gemini/settings.json', id, data, { count: 4 });
+  const agy = (id: string, data: string): Case => o('antigravity', '.gemini/config/mcp_config.json', id, data);
+  const steps = (id: string, data: string): Case => o('antigravity', '.gemini/config/hooks.json', id, data);
+  const grok = (id: string, data: string): Case => o('grok', '.grok/config.toml', id, data);
+  const muse = (id: string, data: string): Case => o('muse', '.config/muse/settings.json', id, data);
+  const claude = (id: string, data: string, more: Partial<Case> = {}): Case => o('claude-code', '.claude/settings.json', id, data, { count: 9, ...more });
+  const old = (agent: string, more = ''): string => `{ "command": "/old/agent-ctx", "args": ["mcp", "--agent", "${agent}"]${more} }`;
+  return [
+    desk('od01-real', '{\n  "preferences": {\n    "quickEntry": true,\n    "menuBarEnabled": false\n  },\n  "mcpServers": {\n    "files": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/x/Desktop"]\n    }\n  }\n}\n'),
+    desk('od02-empty-object', '{}\n'),
+    desk('od03-empty-file', ''),
+    desk('od04-minified', '{"mcpServers":{"a":{"command":"x"}},"globalShortcut":"Alt+Space"}'),
+    desk('od05-crlf-tabs', '{\r\n\t"mcpServers": {\r\n\t\t"files": {}\r\n\t}\r\n}\r\n'),
+    desk('od06-numbers', '{"mcpServers": {}, "serial": 12345678901234567890, "ratio": 1.0, "exp": 1E+2, "name": "caf\\u00e9 \\/ x"}\n'),
+    desk('od07-existing-old', `{\n  "mcpServers": {\n    "agent-ctx": ${old('claude-desktop', ', "env": { "LEVEL": "debug" }')}\n  }\n}\n`),
+    desk('od08-existing-url', '{\n  "mcpServers": {\n    "agent-ctx": { "type": "http", "url": "https://ctx.example/mcp" }\n  }\n}\n'),
+    desk('od09-comments', '{\n  // mine\n  "mcpServers": {}\n}\n'),
+    desk('od10-bom', `${BOM}{\n  "mcpServers": {}\n}\n`),
+    desk('od11-servers-null', '{\n  "mcpServers": null\n}\n'),
+    mcp('oc01-real', '{\n  "mcpServers": {\n    "github": {\n      "url": "https://api.githubcopilot.com/mcp/",\n      "headers": { "Authorization": "Bearer ${env:GH}" }\n    },\n    "pw": { "command": "npx", "args": ["@playwright/mcp@latest"] }\n  }\n}\n'),
+    mcp('oc02-integer-keys', '{\n  "mcpServers": { "8080": { "command": "a" }, "files": { "command": "b" } }\n}\n'),
+    mcp('oc03-four-spaces', '{\n    "mcpServers": {\n        "a": {\n            "command": "x"\n        }\n    }\n}\n'),
+    mcp('oc04-no-final-newline', '{\n  "mcpServers": {}\n}'),
+    mcp('oc05-existing-old', `{\n  "mcpServers": {\n    "agent-ctx": ${old('cursor', ', "type": "stdio"')}\n  }\n}\n`),
+    mcp('oc06-existing-other-command', '{"mcpServers": {"agent-ctx": {"command": "/usr/local/bin/other-tool", "args": ["serve"]}}}\n'),
+    mcp('oc07-root-array', '[]\n'),
+    mcp('oc08-trailing-comma', '{\n  "mcpServers": {},\n}\n'),
+    hooks('oh01-real', '{\n  "version": 1,\n  "hooks": {\n    "beforeShellExecution": [{ "command": "./check.sh", "matcher": "curl" }],\n    "stop": [{ "command": "./audit.sh" }]\n  }\n}\n'),
+    hooks('oh02-no-version', '{\n  "hooks": {\n    "stop": [{ "command": "./audit.sh" }]\n  }\n}\n'),
+    hooks('oh03-empty-object', '{}\n'),
+    hooks('oh04-empty-hooks', '{\n  "version": 1,\n  "hooks": {}\n}\n'),
+    hooks('oh05-stale-ours', '{\n  "version": 1,\n  "hooks": {\n    "afterFileEdit": [{ "command": "/old/agent-ctx hook --agent cursor" }],\n    "stop": [{ "command": "./audit.sh" }, { "command": "/old/agent-ctx hook --agent cursor" }]\n  }\n}\n', { extra: { '.cursor/mcp.json': `{\n  "mcpServers": {\n    "agent-ctx": ${old('cursor')}\n  }\n}\n` } }),
+    hooks('oh06-hooks-null', '{"version": 1, "hooks": null}\n'),
+    hooks('oh07-event-not-list', '{"version": 1, "hooks": {"stop": {"command": "x"}}}\n'),
+    hooks('oh08-version-two', '{\n  "version": 2,\n  "hooks": {}\n}\n'),
+    hooks('oh09-one-line', '{"version":1,"hooks":{"stop":[{"command":"./audit.sh"}]}}'),
+    codex('ot01-real', 'model = "o5"\napproval_policy = "on-request"\n\n[mcp_servers.files]\ncommand = "npx"\nargs = ["-y", "files-server"]\n\n[profiles.fast]\nmodel = "o5-mini"\n'),
+    codex('ot02-empty', ''),
+    codex('ot03-existing-old', '[mcp_servers.agent-ctx]\ncommand = "/old/agent-ctx"\nargs = ["mcp", "--agent", "codex"]\nstartup_timeout_sec = 20\n'),
+    codex('ot04-existing-url', '[mcp_servers.agent-ctx]\nurl = "https://ctx.example/mcp"\n'),
+    codex('ot05-duplicate-key', 'model = "a"\nmodel = "b"\n'),
+    codex('ot06-crlf', 'model = "o5"\r\n\r\n[profiles.fast]\r\nmodel = "o5-mini"\r\n'),
+    codex('ot07-leading-zero', 'retries = 007\n'),
+    codex('ot08-quoted-header', '[mcp_servers."agent-ctx"]\ncommand = "/old/agent-ctx"\nargs = ["mcp", "--agent", "codex"]\n'),
+    turns('ok01-real', '{\n  "hooks": {\n    "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "./guard.sh" }] }],\n    "Stop": [{ "hooks": [{ "type": "command", "command": "./notify.sh" }] }]\n  }\n}\n'),
+    turns('ok02-empty-object', '{}\n'),
+    turns('ok03-empty-lists', '{\n  "hooks": {\n    "Stop": [],\n    "UserPromptSubmit": []\n  }\n}\n'),
+    turns('ok04-minified', '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"./n.sh"}]}]}}'),
+    turns('ok05-hooks-list', '{\n  "hooks": []\n}\n'),
+    turns('ok06-shared-group', '{\n  "hooks": {\n    "Stop": [{ "hooks": [{ "type": "command", "command": "./notify.sh" }, { "type": "command", "command": "/old/agent-ctx hook --agent codex" }] }]\n  }\n}\n', { extra: { '.codex/config.toml': '[mcp_servers.agent-ctx]\ncommand = "/old/agent-ctx"\nargs = ["mcp", "--agent", "codex"]\n' } }),
+    turns('ok07-unicode', '{\n  "note": "caf\\u00e9 \\ud83d\\ude00",\n  "hooks": {}\n}\n'),
+    turns('ok08-bom', `${BOM}{\n  "hooks": {}\n}\n`),
+    gemini('og01-real', '{\n  "theme": "GitHub",\n  "selectedAuthType": "oauth-personal",\n  "mcpServers": {\n    "files": { "command": "npx", "args": ["-y", "files-server"] }\n  },\n  "hooks": {\n    "AfterTool": [{ "matcher": "write_file", "hooks": [{ "name": "lint", "type": "command", "command": "./lint.sh" }] }]\n  }\n}\n'),
+    gemini('og02-empty-object', '{}\n'),
+    gemini('og03-theme-only', '{\n  "theme": "Default"\n}\n'),
+    gemini('og04-hook-settings', '{\n  "hooks": {\n    "enabled": true,\n    "AfterAgent": []\n  }\n}\n'),
+    gemini('og05-existing-old', `{\n  "mcpServers": {\n    "agent-ctx": ${old('gemini', ', "timeout": 30000')}\n  }\n}\n`),
+    gemini('og06-existing-url', '{\n  "mcpServers": {\n    "agent-ctx": { "httpUrl": "https://ctx.example/mcp" }\n  }\n}\n'),
+    gemini('og07-wide-numbers', '{\n  "sessionRetention": 12345678901234567890,\n  "limit": 1e999\n}\n'),
+    gemini('og08-hook-not-list', '{\n  "hooks": { "AfterTool": "lint" }\n}\n'),
+    gemini('og09-crlf', '{\r\n  "theme": "Default"\r\n}\r\n'),
+    agy('oa01-real', '{\n  "mcpServers": {\n    "files": { "command": "npx", "args": ["-y", "files-server"], "timeoutSeconds": 60 }\n  }\n}\n'),
+    agy('oa02-empty-file', ''),
+    agy('oa03-existing-old', `{\n  "mcpServers": {\n    "agent-ctx": ${old('antigravity', ', "timeoutSeconds": 600')}\n  }\n}\n`),
+    agy('oa04-existing-url', '{\n  "mcpServers": {\n    "agent-ctx": { "serverUrl": "https://ctx.example/mcp" }\n  }\n}\n'),
+    agy('oa05-tabs', '{\n\t"mcpServers": {}\n}\n'),
+    steps('ob01-real', '{\n  "my-linter-hook": {\n    "PostToolUse": [{ "matcher": "run_command", "hooks": [{ "type": "command", "command": "./lint.sh", "timeout": 10 }] }]\n  }\n}\n'),
+    steps('ob02-empty-object', '{}\n'),
+    steps('ob03-existing-old', '{\n  "agent-ctx": {\n    "Stop": [{ "type": "command", "command": "/old/agent-ctx hook --agent antigravity --event Stop" }]\n  },\n  "reminder": { "PreInvocation": [] }\n}\n'),
+    steps('ob04-existing-other', '{\n  "agent-ctx": {\n    "Stop": [{ "type": "command", "command": "./other.sh" }]\n  }\n}\n'),
+    steps('ob05-one-line', '{"reminder":{"PreInvocation":[{"type":"command","command":"./r.sh"}]}}\n'),
+    grok('or01-real', '[models]\ndefault = "grok-4"\n\n[mcp_servers.linear]\nurl = "https://mcp.linear.example/mcp"\n'),
+    grok('or02-empty', ''),
+    grok('or03-existing-other-command', '[mcp_servers.agent-ctx]\ncommand = "/usr/local/bin/other-tool"\nargs = ["serve"]\n'),
+    grok('or04-day-outside-the-month', 'since = 2024-02-30\n'),
+    grok('or05-comments', '# grok\n[models] # main\ndefault = "grok-4" # fast\n'),
+    grok('or06-inline-table-trailing-comma', 'x = { a = 1, }\n'),
+    muse('om01-real', '{\n  "schema_version": 1,\n  "tools": { "web_fetch": { "enabled": false } },\n  "mcp_servers": {\n    "files": { "transport": "stdio", "command": "npx", "args": ["-y", "files-server"] }\n  }\n}\n'),
+    muse('om02-no-stamp', '{\n  "tools": {}\n}\n'),
+    muse('om03-empty-object', '{}\n'),
+    muse('om04-stamp-two', '{\n  "schema_version": 2\n}\n'),
+    muse('om05-existing-old', '{\n  "schema_version": 1,\n  "mcp_servers": {\n    "agent-ctx": { "transport": "stdio", "command": "/old/agent-ctx", "args": ["mcp", "--agent", "muse"], "mode": "required" }\n  }\n}\n'),
+    muse('om06-one-line', '{"schema_version":1}'),
+    muse('om07-existing-url', '{\n  "schema_version": 1,\n  "mcp_servers": {\n    "agent-ctx": { "transport": "http", "url": "https://ctx.example/mcp" }\n  }\n}\n'),
+    claude('os01-real', '{\n  "$schema": "https://json.schemastore.org/claude-code-settings.json",\n  "permissions": { "allow": ["Bash(npm test)"], "deny": [] },\n  "hooks": {\n    "PostToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "./guard.sh" }] }],\n    "Notification": [{ "hooks": [{ "type": "command", "command": "./notify.sh" }] }]\n  },\n  "model": "opus"\n}\n'),
+    claude('os02-empty-object', '{}\n'),
+    claude('os03-empty-file', ''),
+    claude('os04-env-only', '{\n  "env": { "DISABLE_TELEMETRY": "1" }\n}\n'),
+    claude('os05-stale-ours', '{\n  "hooks": {\n    "Stop": [{ "hooks": [{ "type": "command", "command": "/old/agent-ctx hook --agent claude-code", "timeout": 5 }] }]\n  }\n}\n', { extra: { '.claude.json': `{\n  "mcpServers": {\n    "agent-ctx": ${old('claude-code', ', "type": "stdio", "env": {}')}\n  }\n}\n` } }),
+    claude('os06-comments', '{\n  // mine\n  "model": "opus"\n}\n'),
+    claude('os07-hooks-null', '{\n  "hooks": null\n}\n'),
+    claude('os08-numbers', '{\n  "cleanupPeriodDays": 30.0,\n  "hooks": {}\n}\n'),
   ];
 }

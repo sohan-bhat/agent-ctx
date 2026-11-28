@@ -239,7 +239,7 @@ class Yaml {
     if (this.at >= this.rows.length) return null;
     const dent = this.dent(this.at);
     const body = this.rows[this.at].trimStart();
-    if (dent > n) return this.block(dent);
+    if (dent > n) return body === '-' || body.startsWith('- ') || this.keyed(body) ? this.block(dent) : this.inline(body, n, false);
     if (same && dent === n && (body === '-' || body.startsWith('- '))) return this.seq(n);
     return null;
   }
@@ -279,6 +279,7 @@ class Yaml {
       this.at += 1;
       return this.names.get((alias as RegExpExecArray)[1]);
     }
+    if (/^[%@`,\]}]/.test(rest)) this.bad('reserved indicator');
     return keep(this.plain(rest, n));
   }
 
@@ -295,6 +296,7 @@ class Yaml {
 
   plain(first: string, n: number): string | null {
     const parts = [this.bare(first)];
+    let shut = /\s#/.test(first);
     this.at += 1;
     let gap = 0;
     while (this.at < this.rows.length) {
@@ -305,6 +307,8 @@ class Yaml {
         continue;
       }
       if (this.dent(this.at) <= n || body.startsWith('#')) break;
+      if (shut) this.bad('text after a comment');
+      shut = /\s#/.test(body);
       const more = this.bare(body);
       if (/:(\s|$)/.test(more) || more.startsWith('- ')) this.bad('mapping inside a plain text');
       parts.push(gap ? '\n'.repeat(gap) : ' ', more);
@@ -347,10 +351,11 @@ class Yaml {
           i = this.dent(this.at);
           continue;
         }
-        const map: Record<string, string> = { n: '\n', t: '\t', r: '\r', '0': '\0', '"': '"', '\\': '\\', '/': '/', ' ': ' ', e: '\u001b', b: '\b', f: '\f' };
-        if (next === 'u' || next === 'x') {
-          const size = next === 'u' ? 4 : 2;
-          out += String.fromCharCode(parseInt(row.slice(i + 2, i + 2 + size), 16));
+        const map: Record<string, string> = { n: '\n', t: '\t', '\t': '\t', r: '\r', '0': '\0', a: '\u0007', v: '\u000b', '"': '"', '\\': '\\', '/': '/', ' ': ' ', e: '\u001b', b: '\b', f: '\f', N: '\u0085', _: ' ', L: ' ', P: ' ' };
+        if (next === 'u' || next === 'x' || next === 'U') {
+          const size = next === 'u' ? 4 : next === 'U' ? 8 : 2;
+          if (!new RegExp(`^[0-9a-fA-F]{${size}}$`).test(row.slice(i + 2, i + 2 + size))) this.bad('bad escape');
+          out += String.fromCodePoint(parseInt(row.slice(i + 2, i + 2 + size), 16));
           i += 2 + size;
         } else if (next in map) {
           out += map[next];
@@ -428,14 +433,26 @@ class Yaml {
     let deep = digit ? Math.max(n, 0) + Number(digit) : -1;
     const rows: string[] = [];
     let last = this.at;
+    let lead = 0;
     while (this.at < this.rows.length) {
       const row = this.rows[this.at];
-      if (row.trim() === '') rows.push(deep >= 0 && row.length > deep ? row.slice(deep) : '');
-      else {
+      const spaces = /^ */.exec(row)?.[0].length ?? 0;
+      if (row.trim() === '') {
+        if (deep < 0) {
+          if (row.includes('\t')) this.bad('tab in a leading row of a block text');
+          lead = Math.max(lead, row.length);
+          rows.push('');
+        } else if (spaces < deep && row.length > spaces) this.bad('tab in the indent of a block text');
+        else if (row.length > deep) {
+          rows.push(row.slice(deep));
+          last = this.at + 1;
+        } else rows.push('');
+      } else {
         const dent = this.dent(this.at);
         if (deep < 0) {
           if (dent <= n) break;
           deep = dent;
+          if (lead > deep) this.bad('leading row deeper than the block text');
         }
         if (dent < deep) break;
         rows.push(row.slice(deep));
@@ -445,7 +462,7 @@ class Yaml {
     }
     const used = rows.length;
     let blank = 0;
-    while (rows.length && rows[rows.length - 1].trim() === '') {
+    while (rows.length && rows[rows.length - 1] === '') {
       rows.pop();
       blank += 1;
     }
@@ -480,6 +497,18 @@ interface Leaf { kind: 'leaf'; value: unknown }
 type Node = Table | List | Leaf;
 
 const table = (how: Table['how']): Table => ({ kind: 'table', how, keys: new Map() });
+
+function dated(text: string): boolean {
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  const time = /(?:^|[Tt ])(\d{2}):(\d{2}):(\d{2})/.exec(text);
+  const zone = time ? /[+-](\d{2}):(\d{2})$/.exec(text) : null;
+  if (day) {
+    const [year, month, date] = day.slice(1).map(Number);
+    if (month < 1 || month > 12 || date < 1 || date > new Date(Date.UTC(year, month, 0)).getUTCDate()) return false;
+  }
+  if (time && (Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3]) > 59)) return false;
+  return !zone || (Number(zone[1]) < 24 && Number(zone[2]) < 60);
+}
 
 class Toml {
   text: string;
@@ -657,7 +686,7 @@ class Toml {
     }
     const bare = /^[^\s,\]}#]+( \d{2}:[^\s,\]}#]+)?/.exec(this.text.slice(this.i, this.i + 400))?.[0] ?? '';
     const forms = /^(true|false|[+-]?(inf|nan)|0x[0-9A-Fa-f](_?[0-9A-Fa-f])*|0o[0-7](_?[0-7])*|0b[01](_?[01])*|[+-]?(0|[1-9](_?\d)*)(\.\d(_?\d)*)?([eE][+-]?\d(_?\d)*)?|\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})?)?|\d{2}:\d{2}:\d{2}(\.\d+)?)$/;
-    if (!forms.test(bare)) this.bad('value expected');
+    if (!forms.test(bare) || !dated(bare)) this.bad('value expected');
     this.i += bare.length;
     return { kind: 'leaf', value: { raw: bare } };
   }
