@@ -1,17 +1,31 @@
 type Obj = Record<string, unknown>;
+export type Step = string | number;
 
-interface Slot { key: string; at: number; from: number; to: number }
-interface Box { open: number; close: number; slots: Slot[]; tail: number }
-interface Row { text: string; body: string; dent: number; idle: boolean }
-interface Field { at: number; to: number; value: unknown }
-interface Sheet { all: Row[]; top: number; stop: number; dent: number; kids: number[] }
-interface Mine { from: number; to: number; sub: number; odd: boolean; fields: Map<string, Field> }
+interface Node { from: number; to: number; kind: 'o' | 'a' | 'v'; items: Item[]; value: unknown }
+interface Item { key: string; at: number; node: Node; comma: number }
+interface Line { raw: string; text: string; dent: number; body: string; idle: boolean; tab: boolean }
+interface Knot { kind: 'map' | 'seq' | 'leaf'; row: number; end: number; pairs: Twig[]; items: Knot[]; lex: unknown; value: unknown; col: number; stop: number; mark: string }
+interface Twig { key: string; quoted: boolean; row: number; dent: number; node: Knot }
+interface Bed { lines: string[]; rows: Line[]; ended: boolean; bom: boolean; root: Knot | null; pair: Twig | null; kids: Twig[] }
+interface Val { from: number; to: number; value: unknown; items: Val[]; pairs: { path: string[]; value: Val }[] }
+export interface Stmt { from: number; to: number; head: boolean; array: boolean; path: string[]; value: Val | null }
+interface Seat { item: Val | null; body: { path: string[]; value: Val }[]; parts: Stmt[][]; value: Obj }
+interface Roster { rows: Stmt[]; root: Stmt | null; seats: Seat[]; mine: Seat[] }
 
 export const LAYOUT = 'has an unexpected layout';
 export const UNSAFE = 'has agent-ctx in a form unsafe for a text edit';
 export const NOTED = 'is not JSON with comments';
+export const DEEP = 'is nested too deep';
+export const MARKED = 'has a byte order mark before the first setting';
+export const TABLED = 'is not TOML';
+export const BOM = String.fromCharCode(0xfeff);
 
-const KEY = /^(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_][\w .@/+-]*?))[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/;
+const LEVELS = 200;
+const TOKEN = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
+const PLAINKEY = /^[A-Za-z0-9_][\w .@/+-]*$/;
+const MARKS = /^(---|\.\.\.)([ \t]|$)/;
+const BARE = /[^\s,\]}#]+(?: \d{2}:[^\s,\]}#]+)?/y;
+const FORMS = /^(true|false|[+-]?(inf|nan)|0x[0-9A-Fa-f_]+|0o[0-7_]+|0b[01_]+|[+-]?\d[\d_]*(\.\d[\d_]*)?([eE][+-]?\d[\d_]*)?|\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:\d{2})?)?|\d{2}:\d{2}(:\d{2}(\.\d+)?)?)$/;
 
 export class Odd extends Error {}
 
@@ -20,6 +34,8 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 const blank = (text: string): boolean => text.trim() === '';
 const head = (text: string, at: number): number => text.lastIndexOf('\n', at - 1) + 1;
 const pad = (text: string, at: number): string => /^[ \t]*/.exec(text.slice(head(text, at), at))?.[0] ?? '';
+const wide = (c: string | undefined): boolean => c === ' ' || c === '\t';
+const set = (into: Obj, key: string, value: unknown): void => void Object.defineProperty(into, key, { value, enumerable: true, writable: true, configurable: true });
 
 export function loose(text: string | null): unknown {
   try {
@@ -27,6 +43,10 @@ export function loose(text: string | null): unknown {
   } catch {
     return undefined;
   }
+}
+
+export function hollow(text: string): boolean {
+  return blank(text.startsWith(BOM) ? text.slice(1) : text);
 }
 
 function shut(text: string, at: number): number {
@@ -38,204 +58,250 @@ function shut(text: string, at: number): number {
   throw new Odd(NOTED);
 }
 
-function scan(text: string, squeeze: boolean): string {
-  let out = '';
-  for (let at = 0; at < text.length; ) {
-    const two = text.slice(at, at + 2);
-    const note = two === '//' || two === '/*';
-    let end = at + 1;
-    if (text[at] === '"') end = shut(text, at);
-    else if (two === '//') end = text.includes('\n', at) ? text.indexOf('\n', at) : text.length;
-    else if (two === '/*') end = text.indexOf('*/', at + 2) + 2;
-    if (end <= at) throw new Odd(NOTED);
-    const part = text.slice(at, end);
-    if (squeeze) out += note ? `${part}\n` : part.trim();
-    else out += note ? part.replace(/[^\n]/g, ' ') : part;
-    at = end;
-  }
+const known: { text: string; root: Node }[] = [];
+
+function study(text: string): Node {
+  const seen = known.find((one) => one.text === text);
+  if (seen) return seen.root;
+  let i = text.startsWith(BOM) ? 1 : 0;
+  let depth = 0;
+  const bad = (): never => {
+    throw new Odd(NOTED);
+  };
+  const space = (): void => {
+    for (;;) {
+      const c = text.charCodeAt(i);
+      if (c === 32 || c === 9 || c === 10 || c === 13) i += 1;
+      else if (c === 47 && text.charCodeAt(i + 1) === 47) i = text.indexOf('\n', i) < 0 ? text.length : text.indexOf('\n', i);
+      else if (c === 47 && text.charCodeAt(i + 1) === 42) i = text.indexOf('*/', i + 2) < 0 ? bad() : text.indexOf('*/', i + 2) + 2;
+      else return;
+    }
+  };
+  const word = (): string => {
+    const from = i;
+    i = shut(text, i);
+    const out = loose(text.slice(from, i));
+    return typeof out === 'string' ? out : bad();
+  };
+  const value = (): Node => {
+    const from = i;
+    const c = text[i];
+    if (c === '"') {
+      const out = word();
+      return { from, to: i, kind: 'v', items: [], value: out };
+    }
+    if (c !== '{' && c !== '[') {
+      TOKEN.lastIndex = i;
+      const found = TOKEN.exec(text)?.[0] ?? bad();
+      i += found.length;
+      return { from, to: i, kind: 'v', items: [], value: loose(found) };
+    }
+    if ((depth += 1) > LEVELS) throw new Odd(DEEP);
+    const close = c === '[' ? ']' : '}';
+    const items: Item[] = [];
+    i += 1;
+    space();
+    while (text[i] !== close) {
+      const at = i;
+      let key = '';
+      if (c === '{') {
+        if (text[i] !== '"') bad();
+        key = word();
+        space();
+        if (text[i] !== ':') bad();
+        i += 1;
+        space();
+      }
+      const node = value();
+      space();
+      const comma = text[i] === ',' ? i : -1;
+      if (comma >= 0) {
+        i += 1;
+        space();
+      } else if (text[i] !== close) bad();
+      items.push({ key, at, node, comma });
+    }
+    i += 1;
+    depth -= 1;
+    return { from, to: i, kind: c === '[' ? 'a' : 'o', items, value: undefined };
+  };
+  space();
+  if (text[i] !== '{') bad();
+  const root = value();
+  space();
+  if (i < text.length) bad();
+  known.unshift({ text, root });
+  known.length = Math.min(known.length, 3);
+  return root;
+}
+
+function plain(node: Node): unknown {
+  if (node.kind === 'v') return node.value;
+  if (node.kind === 'a') return node.items.map((item) => plain(item.node));
+  const out: Obj = {};
+  for (const item of node.items) set(out, item.key, plain(item.node));
   return out;
 }
 
-function gap(plain: string, at: number): number {
-  let i = at;
-  while (' \t\r\n'.includes(plain[i] ?? 'x')) i += 1;
-  return i;
-}
-
-function skip(plain: string, at: number, tails: number[]): number {
-  if (plain[at] === '{') return box(plain, at, tails).close + 1;
-  if (plain[at] === '"') return shut(plain, at);
-  if (plain[at] !== '[') {
-    const word = /^[-+.\w]+/.exec(plain.slice(at, at + 400))?.[0] ?? '';
-    if (!word) throw new Odd(NOTED);
-    return at + word.length;
-  }
-  let i = gap(plain, at + 1);
-  while (plain[i] !== ']') {
-    i = gap(plain, skip(plain, i, tails));
-    if (plain[i] === ',') {
-      const comma = i;
-      i = gap(plain, i + 1);
-      if (plain[i] === ']') tails.push(comma);
-    } else if (plain[i] !== ']') throw new Odd(NOTED);
-  }
-  return i + 1;
-}
-
-function box(plain: string, open: number, tails: number[]): Box {
-  const slots: Slot[] = [];
-  let tail = -1;
-  let i = gap(plain, open + 1);
-  while (plain[i] !== '}') {
-    if (plain[i] !== '"') throw new Odd(NOTED);
-    const end = shut(plain, i);
-    const colon = gap(plain, end);
-    if (plain[colon] !== ':') throw new Odd(NOTED);
-    const from = gap(plain, colon + 1);
-    const to = skip(plain, from, tails);
-    slots.push({ key: String(loose(plain.slice(i, end))), at: i, from, to });
-    i = gap(plain, to);
-    tail = plain[i] === ',' ? i : -1;
-    if (tail >= 0) i = gap(plain, i + 1);
-    else if (plain[i] !== '}') throw new Odd(NOTED);
-  }
-  if (tail >= 0) tails.push(tail);
-  return { open, close: i, slots, tail };
-}
-
-function parse(text: string): { plain: string; root: Box; doc: Obj } {
-  try {
-    const plain = scan(text, false);
-    const start = gap(plain, 0);
-    if (plain[start] !== '{') throw new Odd(NOTED);
-    const tails: number[] = [];
-    const root = box(plain, start, tails);
-    if (gap(plain, root.close + 1) < plain.length) throw new Odd(NOTED);
-    const chars = plain.split('');
-    for (const at of tails) chars[at] = ' ';
-    const doc = loose(chars.join(''));
-    if (!isObj(doc)) throw new Odd(NOTED);
-    return { plain, root, doc };
-  } catch (error) {
-    throw error instanceof Odd ? error : new Odd(NOTED);
-  }
-}
-
-function walk(plain: string, root: Box, path: string[]): { boxes: Box[]; slots: Slot[] } {
+function find(root: Node, path: Step[]): { boxes: Node[]; items: Item[]; index: number[] } {
   const boxes = [root];
-  const slots: Slot[] = [];
-  for (const key of path) {
-    const hits = boxes[boxes.length - 1].slots.filter((slot) => slot.key === key);
+  const items: Item[] = [];
+  const index: number[] = [];
+  for (const step of path) {
+    const box = boxes[boxes.length - 1];
+    if (box.kind !== (typeof step === 'number' ? 'a' : 'o')) throw new Odd(LAYOUT);
+    const hits = typeof step === 'number' ? (step < box.items.length ? [step] : []) : box.items.flatMap((item, at) => (item.key === step ? [at] : []));
     if (hits.length > 1) throw new Odd(LAYOUT);
     if (!hits.length) break;
-    slots.push(hits[0]);
-    if (slots.length === path.length) break;
-    if (plain[hits[0].from] !== '{') throw new Odd(LAYOUT);
-    boxes.push(box(plain, hits[0].from, []));
+    items.push(box.items[hits[0]]);
+    index.push(hits[0]);
+    const node = box.items[hits[0]].node;
+    if (items.length === path.length) break;
+    if (node.kind !== 'v') boxes.push(node);
+    else if (node.value !== null) throw new Odd(LAYOUT);
+    else break;
   }
-  return { boxes, slots };
+  return { boxes, items, index };
+}
+
+function shape(text: string, node: Node, path: Step[], gone: boolean): string | null {
+  if (node.kind === 'v') return path.length && node.value === null ? null : text.slice(node.from, node.to);
+  const parts: string[] = [];
+  node.items.forEach((item, at) => {
+    const on = path.length > 0 && (node.kind === 'o' ? item.key === path[0] : at === path[0]);
+    const inner = !on || (path.length === 1 && gone) ? shape(text, item.node, [], false) : path.length === 1 ? null : shape(text, item.node, path.slice(1), gone);
+    if (inner !== null) parts.push(node.kind === 'o' ? `${JSON.stringify(item.key)}:${inner}` : inner);
+  });
+  if (path.length && !parts.length) return null;
+  return node.kind === 'o' ? `{${parts.join(',')}}` : `[${parts.join(',')}]`;
+}
+
+function proven(before: string, after: string, path: Step[], gone: boolean, value?: unknown): string {
+  let fine = false;
+  try {
+    const [a, b] = [study(before), study(after)];
+    const { items } = find(b, path);
+    const there = items.length === path.length;
+    fine = shape(before, a, path, false) === shape(after, b, path, gone) && (gone ? !there || typeof path[path.length - 1] === 'number' : there && same(plain(items[items.length - 1].node), value));
+  } catch (error) {
+    if (!(error instanceof Odd)) throw error;
+  }
+  if (!fine) throw new Odd(LAYOUT);
+  return after;
 }
 
 export function relaxed(text: string | null): unknown {
   try {
-    return parse(text ?? '').doc;
-  } catch {
+    return plain(study(text ?? ''));
+  } catch (error) {
+    if (!(error instanceof Odd)) throw error;
     return undefined;
   }
 }
 
 export function squeezed(text: string): string {
+  const out: string[] = [];
   try {
-    return scan(text, true);
+    for (let at = 0; at < text.length; ) {
+      const two = text[at] === '/' ? text[at + 1] : '';
+      let end = at + 1;
+      if (text[at] === '"') end = shut(text, at);
+      else if (two === '/') end = text.indexOf('\n', at) < 0 ? text.length : text.indexOf('\n', at);
+      else if (two === '*') end = text.indexOf('*/', at + 2) + 2;
+      if (end <= at) return text;
+      const part = text.slice(at, end);
+      out.push(two === '/' || two === '*' ? `${part}\n` : part.trim());
+      at = end;
+    }
   } catch {
     return text;
   }
+  return out.join('');
 }
 
-export function peek(text: string, path: string[]): unknown {
-  const { plain, root, doc } = parse(text);
-  walk(plain, root, path);
-  return path.reduce<unknown>((at, key) => (isObj(at) && Object.hasOwn(at, key) ? at[key] : undefined), doc);
+export function peek(text: string, path: Step[]): unknown {
+  const { items } = find(study(text), path);
+  return items.length === path.length ? plain(path.length ? items[items.length - 1].node : study(text)) : undefined;
 }
 
-function graft(doc: unknown, path: string[], value: unknown): unknown {
-  if (!path.length) return value;
-  const at = isObj(doc) ? doc : {};
-  return { ...at, [path[0]]: graft(at[path[0]], path.slice(1), value) };
-}
-
-function prune(doc: Obj, path: string[], kept: (keys: string[]) => boolean, depth = 1): Obj {
-  const rest = Object.fromEntries(Object.entries(doc).filter(([key]) => key !== path[depth - 1]));
-  const inner = doc[path[depth - 1]];
-  if (depth === path.length || !isObj(inner)) return rest;
-  const next = prune(inner, path, kept, depth + 1);
-  return Object.keys(next).length || kept(path.slice(0, depth)) ? { ...doc, [path[depth - 1]]: next } : rest;
-}
-
-function proven(text: string, want: unknown): string {
-  if (!same(relaxed(text), want)) throw new Odd(LAYOUT);
-  return text;
-}
-
-export function put(text: string, path: string[], value: unknown): string {
-  return proven(place(text, path, value), graft(parse(text).doc, path, value));
-}
-
-export function pull(text: string, path: string[], kept: (keys: string[]) => boolean): string {
-  const doc = parse(text).doc;
-  const there = path.reduce<unknown>((at, key) => (isObj(at) && Object.hasOwn(at, key) ? at[key] : undefined), doc) !== undefined;
-  return proven(take(text, path, kept), there ? prune(doc, path, kept) : doc);
-}
-
-function place(text: string, path: string[], value: unknown): string {
-  const { plain, root } = parse(text);
-  const { boxes, slots } = walk(plain, root, path);
-  const nl = text.includes('\r\n') ? '\r\n' : '\n';
-  const unit = /\n([ \t]+)"/.exec(text)?.[1] ?? '  ';
-  const draw = (inner: unknown, lead: string): string => JSON.stringify(inner, null, unit).split('\n').join(nl + lead);
-  if (slots.length === path.length) {
-    const slot = slots[slots.length - 1];
-    return text.slice(0, slot.from) + draw(value, pad(text, slot.at)) + text.slice(slot.to);
-  }
-  const into = boxes[boxes.length - 1];
-  const whole = path.slice(slots.length + 1).reduceRight<unknown>((inner, name) => ({ [name]: inner }), value);
-  const name = JSON.stringify(path[slots.length]);
-  const last = into.slots.at(-1);
-  const edge = head(text, into.close);
-  if (blank(text.slice(edge, into.close))) {
-    const lead = last && blank(text.slice(head(text, last.at), last.at)) ? pad(text, last.at) : pad(text, into.open) + unit;
-    const row = `${lead}${name}: ${draw(whole, lead)}${into.tail < 0 ? '' : ','}${nl}`;
-    const split = last ? last.to : edge;
-    return text.slice(0, split) + (last && into.tail < 0 ? ',' : '') + text.slice(split, edge) + row + text.slice(edge);
+function add(text: string, box: Node, label: string, value: unknown, nl: string, unit: string): string {
+  const close = box.to - 1;
+  const last = box.items.at(-1);
+  const edge = head(text, close);
+  const draw = (lead: string): string => JSON.stringify(value, null, unit).split('\n').join(nl + lead);
+  if (blank(text.slice(edge, close))) {
+    const lead = last && blank(text.slice(head(text, last.at), last.at)) ? pad(text, last.at) : pad(text, box.from) + unit;
+    const row = `${lead}${label}${draw(lead)}${last && last.comma >= 0 ? ',' : ''}${nl}`;
+    const split = last ? last.node.to : edge;
+    return text.slice(0, split) + (last && last.comma < 0 ? ',' : '') + text.slice(split, edge) + row + text.slice(edge);
   }
   if (!last) {
-    const lead = pad(text, into.open) + unit;
-    return `${text.slice(0, into.close)}${nl}${lead}${name}: ${draw(whole, lead)}${nl}${pad(text, into.open)}${text.slice(into.close)}`;
+    const lead = pad(text, box.from) + unit;
+    const keep = blank(text.slice(box.from + 1, close)) ? box.from + 1 : close;
+    return `${text.slice(0, keep)}${nl}${lead}${label}${draw(lead)}${nl}${pad(text, box.from)}${text.slice(close)}`;
   }
-  const flat = `${name}: ${JSON.stringify(whole)}`;
-  return into.tail < 0 ? `${text.slice(0, last.to)}, ${flat}${text.slice(last.to)}` : `${text.slice(0, into.tail + 1)} ${flat},${text.slice(into.tail + 1)}`;
+  const flat = `${label}${JSON.stringify(value)}`;
+  return last.comma < 0 ? `${text.slice(0, last.node.to)}, ${flat}${text.slice(last.node.to)}` : `${text.slice(0, last.comma + 1)} ${flat},${text.slice(last.comma + 1)}`;
 }
 
-function take(text: string, path: string[], kept: (keys: string[]) => boolean): string {
-  const { plain, root } = parse(text);
-  const { boxes, slots } = walk(plain, root, path);
-  if (slots.length < path.length) return text;
-  let depth = path.length - 1;
-  while (depth > 0 && boxes[depth].slots.length === 1 && !kept(path.slice(0, depth))) depth -= 1;
-  const slot = slots[depth];
-  const at = boxes[depth].slots.indexOf(slot);
-  const [prev, next] = [boxes[depth].slots[at - 1], boxes[depth].slots[at + 1]];
-  const after = gap(plain, slot.to);
-  const comma = plain[after] === ',' ? after : -1;
-  let [from, to] = [slot.at, comma < 0 ? slot.to : comma + 1];
-  const line = text.includes('\n', to) ? text.indexOf('\n', to) : text.length;
-  if (blank(text.slice(head(text, from), from)) && blank(text.slice(to, line))) [from, to] = [head(text, from), Math.min(line + 1, text.length)];
-  else if (next) while (' \t'.includes(text[to] ?? 'x')) to += 1;
-  else if (prev) while (' \t'.includes(text[from - 1] ?? 'x')) from -= 1;
-  const mark = comma < 0 && prev ? gap(plain, prev.to) : -1;
-  const rest = text.slice(0, from) + text.slice(to);
-  return mark < 0 ? rest : rest.slice(0, mark) + rest.slice(mark + 1);
+function drop(text: string, box: Node, at: number): string {
+  const item = box.items[at];
+  const prev = box.items[at - 1];
+  const comma = item.comma >= 0 ? item.comma : prev ? prev.comma : -1;
+  let [from, to] = [item.at, item.node.to];
+  const line = text.indexOf('\n', to) < 0 ? text.length : text.indexOf('\n', to);
+  const tail = text.slice(to, line);
+  const whole = blank(text.slice(head(text, from), from)) && blank(item.comma >= to && item.comma < line ? tail.replace(',', '') : tail);
+  if (whole) [from, to] = [head(text, from), Math.min(line + 1, text.length)];
+  else if (!box.items[at + 1]) while (wide(text[from - 1])) from -= 1;
+  const cuts: [number, number][] = [[from, to]];
+  if (comma >= 0 && (comma < from || comma >= to)) cuts.push([comma, comma + 1]);
+  cuts.sort((a, b) => b[0] - a[0]);
+  let rest = text;
+  for (const [a, b] of cuts) rest = rest.slice(0, a) + rest.slice(b);
+  if (whole) return rest;
+  const seams = cuts.map(([a], n) => a - cuts.slice(n + 1).reduce((sum, [c, d]) => sum + d - c, 0));
+  for (const seam of seams) {
+    if (!wide(rest[seam - 1]) || !wide(rest[seam])) continue;
+    let end = seam;
+    while (wide(rest[end])) end += 1;
+    rest = rest.slice(0, seam) + rest.slice(end);
+  }
+  return rest;
 }
+
+export function put(text: string, path: Step[], value: unknown): string {
+  const { boxes, items } = find(study(text), path);
+  const nl = text.includes('\r\n') ? '\r\n' : '\n';
+  const unit = /\n([ \t]+)"/.exec(text)?.[1] ?? '  ';
+  const nest = (steps: Step[]): unknown => steps.reduceRight<unknown>((inner, step) => (typeof step === 'number' ? [inner] : { [step]: inner }), value);
+  if (items.length === path.length || boxes.length === items.length) {
+    const item = items[items.length - 1];
+    const whole = nest(path.slice(items.length));
+    const flat = item.node.kind === 'a' && Array.isArray(whole) && whole.every((one) => typeof one === 'string') && !text.slice(item.node.from, item.node.to).includes('\n');
+    const drawn = flat ? `[${(whole as string[]).map((one) => JSON.stringify(one)).join(', ')}]` : JSON.stringify(whole, null, unit).split('\n').join(nl + pad(text, item.at));
+    return proven(text, text.slice(0, item.node.from) + drawn + text.slice(item.node.to), path, false, value);
+  }
+  const step = path[items.length];
+  const box = boxes[boxes.length - 1];
+  if (path.slice(items.length + 1).some((one) => typeof one === 'number') || (typeof step === 'number' && step !== box.items.length)) throw new Odd(LAYOUT);
+  return proven(text, add(text, box, typeof step === 'number' ? '' : `${JSON.stringify(step)}: `, nest(path.slice(items.length + 1)), nl, unit), path, false, value);
+}
+
+export function pull(text: string, path: Step[], kept: (keys: string[]) => boolean): string {
+  const { boxes, items, index } = find(study(text), path);
+  if (items.length < path.length) return text;
+  const lone = (box: Node): boolean => box.items.length === 1 && blank(text.slice(box.from + 1, box.items[0].at)) && blank(text.slice(box.items[0].node.to, box.to - 1).replace(',', ''));
+  let depth = path.length - 1;
+  while (depth > 0 && lone(boxes[depth]) && !kept(path.slice(0, depth).map(String))) depth -= 1;
+  return proven(text, drop(text, boxes[depth], index[depth]), path, true);
+}
+
+interface Row { text: string; body: string; dent: number; idle: boolean }
+interface Field { at: number; to: number; value: unknown }
+interface Sheet { all: Row[]; top: number; stop: number; dent: number; kids: number[] }
+interface Mine { from: number; to: number; sub: number; odd: boolean; fields: Map<string, Field> }
+const KEY = /^(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_][\w .@/+-]*?))[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/;
 
 function entry(body: string): { key: string; rest: string } | null {
   const found = KEY.exec(body);
