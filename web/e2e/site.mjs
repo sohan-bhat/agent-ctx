@@ -1111,6 +1111,35 @@ async function still(b, site) {
   }
 }
 
+async function arrival(b, site) {
+  const { ctx, page } = await context(b, { w: 1440, h: 900, scheme: 'dark' });
+  try {
+    await page.route(/\/Scene-[\w-]+\.js$/, async (route) => {
+      await new Promise((r) => setTimeout(r, 6000));
+      await route.continue();
+    });
+    await ctx.addInitScript(() => {
+      const late = (window.__late = { before: 0, at: null, free: 0 });
+      new MutationObserver(() => {
+        const demo = document.querySelector('[data-site=demo]');
+        if (!demo || late.at !== null) return;
+        const minute = Number(demo.dataset.minute);
+        if (!late.free && !demo.hasAttribute('data-wait')) late.free = performance.now();
+        if (document.querySelector('[aria-roledescription=space][data-ready="1"]')) late.at = [minute, performance.now() - late.free];
+        else late.before = Math.max(late.before, minute);
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-minute', 'data-ready', 'data-wait'] });
+    });
+    await page.goto(site.url);
+    await ready(page);
+    const got = await page.evaluate(() => window.__late);
+    await page.waitForTimeout(1500);
+    const later = (await readout(page)) - START;
+    check('the day stands at 08:00 until the scene has arrived and plays from there', got.at?.[1] > 1500 && got.before === 0 && got.at[0] === 0 && later > 10 && later < 60, `${clock(START + got.before)} before the scene, ${got.at ? `${clock(START + got.at[0])} at the arrival ${Math.round(got.at[1])} ms after the fade` : 'no arrival'}, ${clock(START + later)} 1.5 s later`);
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function loop(b, site) {
   const { ctx, page, errors } = await context(b, { w: 1440, h: 900, scheme: 'dark' });
   await countDraws(ctx);
@@ -2013,7 +2042,10 @@ try {
   for (const scheme of schemes) for (const [w, h] of sizes) await run(`${scheme} ${w}x${h} walk`, () => walk(b, plain, w, h, scheme));
   for (const [w, h] of sizes) await run(`released ${w}x${h} walk`, () => released(b, later, w, h));
   await run('reduced motion walk', () => still(b, plain));
-  await run('loop walk', () => loop(b, plain));
+  await run('loop walk', async () => {
+    await arrival(b, plain);
+    await loop(b, plain);
+  });
   await run('random typing walk', () => random(b, plain));
   await run('switch point walk', () => fit(b, plain));
   await run('logo walk', () => logo(b, plain));
