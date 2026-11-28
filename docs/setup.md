@@ -26,7 +26,7 @@ agent-ctx is one memory on a person's computer, shared by the coding agents of t
 
 ## What is written
 
-In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set, the folder named there is used in place of `~/.agent-ctx`. A settings file that already exists is copied once, before the first change, to a file of the same name with the ending `.agent-ctx-backup`, and every other entry in that file stays as found.
+In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set, the folder named there is used in place of `~/.agent-ctx`. A settings file that already exists is copied once, before the first change, to a file of the same name with the ending `.agent-ctx-backup`, and every other entry in that file stays as found. A settings file that cannot be changed safely is left alone, and one printed line names the file, the cause and the entry to add by hand. The causes are bytes outside UTF-8, a size above 4 MB, a read only file, a hard link, a link out of the home folder, a layout the installer cannot follow and an entry named `agent-ctx` that points to another place.
 
 | For | File | Written |
 |---|---|---|
