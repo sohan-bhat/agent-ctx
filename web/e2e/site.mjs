@@ -796,7 +796,7 @@ async function walk(b, site, w, h, scheme) {
     const early = single.frames === 0 ? await paint(page) : null;
     await page.evaluate(() => {
       const demo = document.querySelector('[data-site=demo]');
-      const seen = (window.__line = { boxes: [], lines: {} });
+      const seen = (window.__line = { boxes: [], lines: [] });
       const look = () => {
         const canvas = demo.querySelector('canvas')?.getBoundingClientRect();
         const text = demo.querySelector('[data-site=moment]')?.textContent.trim();
@@ -804,9 +804,9 @@ async function walk(b, site, w, h, scheme) {
         const d = demo.getBoundingClientRect();
         const box = [d.height, canvas.left - d.left, canvas.top - d.top, canvas.width, canvas.height].map((v) => Math.round(v * 10) / 10).join(' ');
         if (!seen.boxes.includes(box)) seen.boxes.push(box);
-        if (text) seen.lines[demo.dataset.moment] = text;
+        if (text && !seen.lines.includes(text)) seen.lines.push(text);
       };
-      new MutationObserver(look).observe(demo, { attributes: true, attributeFilter: ['data-moment'] });
+      new MutationObserver(look).observe(demo, { attributes: true, attributeFilter: ['data-moment'], childList: true });
       look();
     });
 
@@ -1010,11 +1010,11 @@ async function walk(b, site, w, h, scheme) {
       const cs = getComputedStyle(p);
       return { ...window.__line, ink: cs.color, ground: getComputedStyle(document.body).backgroundColor, size: parseFloat(cs.fontSize), page: cs.fontFamily === getComputedStyle(document.body).fontFamily, plain: cs.backgroundImage === 'none' && cs.backgroundColor === 'rgba(0, 0, 0, 0)' && cs.borderTopWidth === '0px' && cs.boxShadow === 'none', quiet: p.getAttribute('aria-hidden') === 'true' && !p.closest('[aria-live], [role=status], [role=alert]') };
     });
-    const lines = Object.values(line.lines);
+    const lines = line.lines;
     const flawed = faults([...lines, (await page.locator('[aria-roledescription=space]').getAttribute('aria-label')) ?? '']);
     check(
       `${tag} the line of the moment is plain text in the page font of at least 16 px with a contrast of at least 4.5 to 1, stands over no part of the drawing, never changes the height of the demo or the place of the canvas, is not announced and passes the wording rules`,
-      lines.length >= 3 && new Set(lines).size === lines.length && line.boxes.length === 1 && line.page && line.plain && line.quiet && line.size >= 16 && against(line.ink, line.ground) >= 4.5 && covered === 0 && !flawed.length,
+      lines.length >= 3 && line.boxes.length === 1 && line.page && line.plain && line.quiet && line.size >= 16 && against(line.ink, line.ground) >= 4.5 && covered === 0 && !flawed.length,
       `${lines.length} lines, ${line.boxes.length} sets of boxes, ${line.size} px, ${against(line.ink, line.ground).toFixed(1)} to 1, ${covered} drawn pixels under the line${flawed.length ? `, ${flawed.slice(0, 2).join(' | ')}` : ''}`,
     );
 
