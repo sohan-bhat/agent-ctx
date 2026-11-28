@@ -433,8 +433,18 @@ async function speed() {
   const over = Object.entries(med).filter(([name, ms]) => !['bare node', 'start of the program', 'start of the main file', 'hook command of the main file'].includes(name) && ms > TARGET_MS).map(([name]) => name);
   const beside = (name) => `${Math.abs(Math.round(med[name] - med['bare node']))} ms ${med[name] < med['bare node'] ? 'under' : 'above'} bare node`;
   const fresh = PROGRAM ? '' : ` In a fresh process about ${Math.round(med['tool outside the kept list'] - med['bare node'])} ms go to starting the hook file, and the engine with the safety patterns is then loaded and used for the first time.`;
+  const given = (prompt, session) => {
+    const out = hook('claude-code', event({ hook_event_name: 'UserPromptSubmit', session_id: session, prompt }), ctx).out;
+    try {
+      return String(JSON.parse(out).hookSpecificOutput?.additionalContext ?? out).length;
+    } catch {
+      return out.length;
+    }
+  };
+  const held = ['', '-wal', '-shm'].reduce((n, end) => n + (existsSync(join(ctx, `memory.db${end}`)) ? statSync(join(ctx, `memory.db${end}`)).size : 0), 0);
+  const size = ` The memory file with ${cards} cards has ${Math.round(held / 1024).toLocaleString('en-US')} KB, a first prompt got ${given('continue', 's-size').toLocaleString('en-US')} characters of memory, and a later prompt with a question got ${given(`What did we decide about ${pick(7, 6)} and the ${pick(7, 2)} task number 7?`, 's-tool').toLocaleString('en-US')} characters.`;
   const why = over.length ? ` Over the target of ${TARGET_MS} ms are ${over.join(', ')}.${fresh} For a prompt with a query the stored cards are read and ranked with no process kept alive, and at the end of a turn one card and one handoff are rebuilt and cleaned.` : '';
-  return { pass: over.length === 0, evidence: `${PROGRAM ? 'each hook was run as one program without Node, ' : ''}median of ${RUNS} runs with ${cards} cards stored, in ms. ${Object.entries(med).map(([name, ms]) => `${name} ${ms.toFixed(0)}`).join(', ')}. A finished tool is at ${beside('finished tool')} and a first prompt at ${beside('first prompt with recall')}.${why}` };
+  return { pass: over.length === 0, evidence: `${PROGRAM ? 'each hook was run as one program without Node, ' : ''}median of ${RUNS} runs with ${cards} cards stored, in ms. ${Object.entries(med).map(([name, ms]) => `${name} ${ms.toFixed(0)}`).join(', ')}. A finished tool is at ${beside('finished tool')} and a first prompt at ${beside('first prompt with recall')}.${size}${why}` };
 }
 
 async function mirror() {
