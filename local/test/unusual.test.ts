@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
+import { pull } from '../src/edit.ts';
 import { apply, plan, unplan, type Agent, type Change, type Paths } from '../src/install.ts';
 import { jsonCut, jsonPlain, jsonTree, tomlValue, yamlValue, type Tree } from './strict.ts';
 import { ampRows, gooseRows, hookRows, offRows, plainRows, vibeRows, zedRows, type Case } from './unusual.ts';
@@ -32,10 +33,13 @@ const LEFT = new Set([
   'y09d-tabs', 'y09e-all-indented', 'y11c-existing-flow', 'y11d-existing-http', 'y11f-existing-duplicate', 'y12d-bom', 'y13-extensions-list',
   'y13b-extensions-list-indented', 'y13c-extensions-scalar', 'y15b-complex-key', 'y15c-unicode-top-key', 'y15d-top-list', 'y15e-json-root', 'y17-two-extensions',
   't03c-root-inline-tables', 't04-dotted-root', 't07-plain-table', 't07b-stray-subtable', 't08-ours-no-command-http', 't09-two-ours', 't10c-bom', 't22-latin1',
-  't25-invalid-toml-open-string', 't26-invalid-toml-junk',
+  't19-unicode-hash', 't25-invalid-toml-open-string', 't26-invalid-toml-junk', 'y28-latin1',
   'devin-hooks-not-object', 'devin-event-not-list', 'droid-settings-has-stop', 'droid-settings-with-comments',
   'u35-toml-two-ours',
 ]);
+
+const INSIDE: Record<string, number> = { 'z20c-existing-with-comments-inside': 2, 'y11g-existing-with-comments': 1, 't08e-ours-with-comments': 1, 'u14-comment-between-key-and-value': 1, 'u21-yaml-ours-user-block-scalar': 1 };
+const BARE = new Set(['[]', '{"o":[]}']);
 
 const real = (change: Change): boolean => !!change.run || change.after !== change.before;
 const alone = (changes: Change[]): string[] => changes.filter((change) => change.what.includes('was left alone')).map((change) => change.what);
@@ -52,6 +56,12 @@ function sorted(value: unknown): unknown {
 
 function swapped(text: string): boolean {
   return /^(["']?)(extensions|mcp_servers)\1[ \t]*[:=][ \t]*(null|~|\{[ \t]*\}|\[\s*\])/m.test(text) || /"[\w.]+"\s*:\s*null/.test(text) || text.trim() === '' || text.trim() === BOM;
+}
+
+function fewer(id: string, was: string[], now: string[]): boolean {
+  let at = 0;
+  for (const note of was) if (note === now[at]) at += 1;
+  return at === now.length && now.length === was.length - (INSIDE[id] ?? 0);
 }
 
 function grown(first: string, after: string): boolean {
@@ -245,7 +255,8 @@ function cycle(stage: (c: Case) => Stage, c: Case): Out {
   }
   try {
     const end = out.last === null ? null : view(kind, c, out.last.toString('utf8'));
-    if (end === null || end.entries.length || end.rest !== was?.rest || !same(end.notes, was?.notes)) fail('lost more than the entry in the uninstall');
+    const whole = was !== null && BARE.has(was.rest) && was.notes.length === (INSIDE[c.id] ?? 0);
+    if (end === null ? !whole : end.entries.length || end.rest !== was?.rest || !fewer(c.id, was?.notes ?? [], end.notes)) fail('lost more than the entry in the uninstall');
   } catch (error) {
     fail(`does not parse after the uninstall, ${(error as Error).message}`);
   }
@@ -287,15 +298,15 @@ function alike(t: TestContext, rows: Case[]): void {
       continue;
     }
     if (last === null) {
-      problems.push(`${c.id} was removed though more than the entry is in the file`);
+      if (!BARE.has(was.rest) || was.notes.length) problems.push(`${c.id} was removed though more than the entry is in the file`);
       continue;
     }
     try {
       const end = view(kind, c, last.toString('utf8'));
       if (end.entries.length) problems.push(`${c.id} still has the entry`);
       if (end.rest !== was.rest) problems.push(`${c.id} has other values, ${was.rest.slice(0, 120)} became ${end.rest.slice(0, 120)}`);
-      if (!same(end.notes, was.notes)) problems.push(`${c.id} lost a comment, ${JSON.stringify(was.notes)} became ${JSON.stringify(end.notes)}`);
-      if (!grown(last.toString('utf8'), first.toString('utf8'))) problems.push(`${c.id} got bytes that were not in the file`);
+      if (!fewer(c.id, was.notes, end.notes)) problems.push(`${c.id} lost a comment, ${JSON.stringify(was.notes)} became ${JSON.stringify(end.notes)}`);
+      if (!grown(last.toString('utf8').replace(/^(extensions:) \{\}/m, '$1'), first.toString('utf8'))) problems.push(`${c.id} got bytes that were not in the file`);
     } catch (error) {
       problems.push(`${c.id} does not parse after the uninstall, ${(error as Error).message}`);
     }
@@ -391,6 +402,10 @@ describe('findings of the second review', () => {
     assert.equal(at(outs[2]).description, 'text\n\n\n');
   });
 
+  test('D4 a value outside the entry that would change stops the edit', (t) => {
+    refused(t, /config\.yaml has an unexpected layout and was left alone/, goose('open', 'prompt: |\n  text'));
+  });
+
   test('D5 the hook files of Devin and Droid keep every other byte', (t) => {
     const outs = handled(t,
       devin('d5a', '{\n  "ratio": 1.0,\n  "limit": 1e3,\n  "name": "caf\\u00e9 \\/ x",\n  "zero": -0\n}\n'),
@@ -420,11 +435,17 @@ describe('findings of the second review', () => {
     on('zed', stale.p);
     fs.writeFileSync(stale.file, text(bytes(stale.file)).replace('"a": 1', '"a": 2'));
     off('zed', stale.p);
+    assert.equal(text(bytes(stale.file)), '{\n  "a": 2,\n  "context_servers": {\n  }\n}\n');
     const second = '{\n    "a":   2,\n    // new note\n    "context_servers": {\n        // mine\n    }\n}\n';
     fs.writeFileSync(stale.file, second);
     on('zed', stale.p);
     off('zed', stale.p);
     assert.equal(text(bytes(stale.file)), second);
+    const noted = '{\n  "context_servers": {\n    // mine\n    "agent-ctx": 1\n  }\n}\n';
+    assert.equal(pull(noted, ['context_servers', 'agent-ctx'], () => false), noted.replace('    "agent-ctx": 1\n', ''));
+    const last = stage(goose('d6d', 'GOOSE_MODEL: x\nextensions: # my extensions\n  # none but this\n  agent-ctx:\n    type: stdio\n    cmd: "/x/agent-ctx"\n    args: ["mcp", "--agent", "goose"]\n\n# end\n'));
+    off('goose', last.p);
+    assert.equal(text(bytes(last.file)), 'GOOSE_MODEL: x\nextensions: {} # my extensions\n  # none but this\n\n# end\n');
   });
 
   test('D7 a connection named agent-ctx to another place is left alone with one plain line', (t) => {
@@ -479,6 +500,7 @@ describe('findings of the second review', () => {
       vibe('d10a', 'active_model = "devstral-2\nvim_keybindings = false\n\n[tools.bash\npermission = "ask"\n'),
       vibe('d10b', 'x = 1\nprompt = """\nnever closed\n'),
       vibe('d10c', 'this is not toml\n'),
+      vibe('d10d', 'note = "open\nclosed"\n'),
     );
   });
 });
@@ -541,6 +563,11 @@ describe('file forms a fresh program may write', () => {
     const moved = cycle(stage, vibe('moved', saved('/old/agent-ctx')));
     assert.deepEqual([moved.left, moved.problems], [[], []]);
     assert.ok(text(moved.mid).includes('args = [\n    "mcp",\n    "--agent",\n    "vibe",\n]\n'));
+  });
+
+  test('a goose block of the installer with comments takes the new command and keeps each comment', (t) => {
+    const [out] = handled(t, goose('y11g-existing-with-comments', 'extensions:\n  agent-ctx: # mine\n    type: stdio\n    # the program\n    cmd: /old/agent-ctx # here\n    args:\n      - mcp # one\n      - --agent\n      - goose\n\n    enabled: false\n  b:\n    type: builtin\n'));
+    assert.equal(text(out.mid), text(out.first).replace('/old/agent-ctx', JSON.stringify(out.p.app)));
   });
 
   test('a hook file of Devin or Droid with a comment or a trailing comma takes the hooks', (t) => {
