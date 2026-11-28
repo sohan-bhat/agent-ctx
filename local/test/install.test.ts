@@ -1158,6 +1158,17 @@ describe('vibe', () => {
       assert.equal(unplan('vibe', p).length, body.includes('agent-ctx') ? 1 : 0, body);
     }
   });
+
+  test('vibe leaves a file alone where the new table would not be read back', (t) => {
+    const p = make(t);
+    const body = 'active_model = "devstral-2"\nnotes = \"\"\"\nnever closed\n';
+    put(join(p.home, VIBE), body);
+    const [change] = plan('vibe', p);
+    assert.equal(change.what.startsWith(`${join(p.home, VIBE)} has mcp_servers in a form unsafe for a text edit and was left alone. To connect by hand, add a server with `), true, change.what);
+    assert.equal(change.after, body);
+    apply([change]);
+    assert.deepEqual([text(join(p.home, VIBE)), tree(p.home, true), unplan('vibe', p)], [body, {}, []]);
+  });
 });
 
 const OPEN = '.config/opencode/opencode.json';
