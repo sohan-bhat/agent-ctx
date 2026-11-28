@@ -1089,9 +1089,9 @@ function quote(fields, max) {
     for (let k = 0; k < parts.length; k++) {
       const pre = k === 0 ? LEAD : MORE;
       const sep2 = out.length ? 1 : 0;
-      const room = max - used - sep2 - pre.length;
-      if (room < 12) return out.join("\n");
-      const line3 = pre + cut2(parts[k].replace(/\s+$/, ""), room);
+      const room2 = max - used - sep2 - pre.length;
+      if (room2 < 12) return out.join("\n");
+      const line3 = pre + cut2(parts[k].replace(/\s+$/, ""), room2);
       out.push(line3);
       used += sep2 + line3.length;
     }
@@ -1173,8 +1173,8 @@ function stripNames(query, names) {
 }
 function namedQueries(query, projects, current) {
   return namedProjects(query, projects ?? [], current).map((key) => {
-    const entry = (projects ?? []).find((p) => p.key === key);
-    return { key, query: stripNames(query, entry ? namesOf(entry) : []) };
+    const entry2 = (projects ?? []).find((p) => p.key === key);
+    return { key, query: stripNames(query, entry2 ? namesOf(entry2) : []) };
   });
 }
 function render(header, sections, cap) {
@@ -1263,33 +1263,33 @@ function recall(input3) {
   const back = (input3.putBack ?? []).filter((i) => i && !i.held && fresh2(i) && i.kind !== "rule" && i.project === project && deliverable(i) && !shown.has(i.id));
   for (const i of back) shown.add(i.id);
   sections.push({ title: "PUT BACK", blocks: back.map((i) => block(i)) });
-  const earlier2 = [];
+  const earlier = [];
   const pool = (key2) => live.filter((i) => i.project === key2 && (i.kind === "card" || i.kind === "handoff") && deliverable(i) && !shown.has(i.id));
   if (!query) {
     for (const i of recent(pool(project).filter((x) => x.kind === "card"), 3)) {
       shown.add(i.id);
-      earlier2.push(block(i));
+      earlier.push(block(i));
     }
   } else {
     for (const h of rankItems(pool(project), query, now).slice(0, 3)) {
       shown.add(h.item.id);
-      earlier2.push(block(h.item));
+      earlier.push(block(h.item));
     }
     for (const { key: key2, query: q } of namedQueries(query, input3.projects ?? [], project)) {
       const where2 = ` in ${nameOf(key2, "another-project")}`;
       for (const h of rankItems(pool(key2), q, now).slice(0, 2)) {
         if (shown.has(h.item.id)) continue;
         shown.add(h.item.id);
-        earlier2.push(block(h.item, where2));
+        earlier.push(block(h.item, where2));
       }
     }
   }
-  sections.push({ title: "EARLIER", blocks: earlier2 });
+  sections.push({ title: "EARLIER", blocks: earlier });
   const header = HEADER.replace("NAME", nameOf(project, "this-project"));
   const cap = query || !input3.first ? CALL_CHARS : FIRST_CHARS;
   if (!input3.tool || !query) return render(header, sections, cap);
   const ids = shortIds(input3.items ?? []);
-  if (earlier2.length) {
+  if (earlier.length) {
     const others = looseMatches(pool(project), query, input3.loose).slice(0, OTHER_IDS);
     const { line: line3, named: named3 } = othersLine(others, ids);
     if (!line3) return render(header, sections, cap);
@@ -1537,9 +1537,9 @@ function stripOwn(text3) {
   const out = [];
   let inside = false;
   let after2 = false;
-  const block3 = /agent-ctx memory/i.test(text3);
+  const block4 = /agent-ctx memory/i.test(text3);
   for (const line3 of lines2) {
-    if (block3 && !inside && OWN_START.test(line3)) inside = true;
+    if (block4 && !inside && OWN_START.test(line3)) inside = true;
     if (inside) {
       if (line3.includes(OWN_END)) inside = false;
       continue;
@@ -1932,9 +1932,9 @@ function foldPlan(items, limit = STORE_BYTES, at2 = FOLD_AT, now = Date.now()) {
       const bytes2 = itemBytes(merged);
       total += bytes2 - totalBytes(g);
       const [m, project] = key.split("");
-      const entry = { project, month: m, ids: g.map((i) => i.id) };
-      plan2.merge.push(entry);
-      units.push({ ids: entry.ids, created: g[0].created, bytes: bytes2, merge: entry });
+      const entry2 = { project, month: m, ids: g.map((i) => i.id) };
+      plan2.merge.push(entry2);
+      units.push({ ids: entry2.ids, created: g[0].created, bytes: bytes2, merge: entry2 });
     } else {
       for (const i of g) units.push({ ids: [i.id], created: i.created, bytes: itemBytes(i) });
     }
@@ -1963,21 +1963,21 @@ function foldPlan(items, limit = STORE_BYTES, at2 = FOLD_AT, now = Date.now()) {
 }
 function applyPlan(items, plan2) {
   const list4 = items ?? [];
-  const drop4 = new Set(plan2.drop ?? []);
+  const drop3 = new Set(plan2.drop ?? []);
   const fold2 = new Set(plan2.fold ?? []);
   const byId2 = /* @__PURE__ */ new Map();
   for (const i of list4) byId2.set(i.id, fold2.has(i.id) ? foldCard(i) : i);
   const lead2 = /* @__PURE__ */ new Map();
   const merged = /* @__PURE__ */ new Set();
   for (const m of plan2.merge ?? []) {
-    const group = m.ids.filter((id2) => !drop4.has(id2) && !merged.has(id2)).map((id2) => byId2.get(id2)).filter((i) => !!i);
+    const group = m.ids.filter((id2) => !drop3.has(id2) && !merged.has(id2)).map((id2) => byId2.get(id2)).filter((i) => !!i);
     if (group.length < 2) continue;
     for (const g of group) merged.add(g.id);
     lead2.set(group[0].id, mergeFolded(group));
   }
   const out = [];
   for (const i of list4) {
-    if (drop4.has(i.id)) continue;
+    if (drop3.has(i.id)) continue;
     if (merged.has(i.id)) {
       const m = lead2.get(i.id);
       if (m) out.push(m);
@@ -3508,10 +3508,10 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         if (!rows) rows = this.store.sessionEvents(s.id);
         rows.sort((x, y) => x.at - y.at || (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
         const old = now - KEEP_EVENTS;
-        const drop4 = rows.filter((r, i) => r.at < old || i < rows.length - EVENTS_PER_SESSION);
-        if (drop4.length) {
-          const gone = new Set(drop4.map((r) => r.key));
-          for (const r of drop4) this.store.q("DELETE FROM events WHERE session = ? AND key = ?", s.id, r.key);
+        const drop3 = rows.filter((r, i) => r.at < old || i < rows.length - EVENTS_PER_SESSION);
+        if (drop3.length) {
+          const gone = new Set(drop3.map((r) => r.key));
+          for (const r of drop3) this.store.q("DELETE FROM events WHERE session = ? AND key = ?", s.id, r.key);
           rows = rows.filter((r) => !gone.has(r.key));
         }
         if (s.n !== rows.length) {
@@ -3552,7 +3552,7 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           item.pinned = old.pinned;
           if (kind2 === "card") item.created = old.created;
         }
-        const remember = (id3, merged) => {
+        const remember2 = (id3, merged) => {
           s.auto[kind2] = id3;
           this.store.setMeta(`auto-${kind2}:${s.id}`, id3);
           if (!merged) return;
@@ -3560,9 +3560,9 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           this.store.setMeta(`auto-card-merged:${s.id}`, id3);
         };
         const r = this.save(item, now, !old, (saved) => {
-          if (!old) remember(saved.id, saved.id !== item.id);
+          if (!old) remember2(saved.id, saved.id !== item.id);
         });
-        if (!old && r.merged === "same" && r.item) remember(r.item.id, true);
+        if (!old && r.merged === "same" && r.item) remember2(r.item.id, true);
       }
       rebuild(s, now, handoff2) {
         const { evs, flags } = this.events(s, now);
@@ -3767,8 +3767,8 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
       }
       async mergeProjects(from, into) {
         if (!from || !into || from === into) return false;
-        const has = (k) => this.store.q("SELECT key FROM projects WHERE key = ?", k).length > 0;
-        if (!has(from) || !has(into)) return false;
+        const has2 = (k) => this.store.q("SELECT key FROM projects WHERE key = ?", k).length > 0;
+        if (!has2(from) || !has2(into)) return false;
         this.sql.transactionSync(() => {
           this.store.q("UPDATE items SET project = ?, updated = MAX(?, COALESCE(updated, created) + 1), taken = 0 WHERE project = ?", into, this.now(), from);
           this.store.q("UPDATE paths SET key = ? WHERE key = ?", into, from);
@@ -8958,9 +8958,9 @@ var init_memoizer = __esm({
         if (!bucket)
           return empty;
         handoff = void 0;
-        const entry = { value: empty, issues: null };
-        bucket.set(payload.value, entry);
-        open2.push(entry);
+        const entry2 = { value: empty, issues: null };
+        bucket.set(payload.value, entry2);
+        open2.push(entry2);
         return empty;
       },
       guard(inst) {
@@ -9034,16 +9034,16 @@ var init_memoizer = __esm({
             const depth = open2.length;
             const result = base(payload, ctx);
             handoff = void 0;
-            const entry = open2.length > depth ? open2.pop() : void 0;
+            const entry2 = open2.length > depth ? open2.pop() : void 0;
             if (result instanceof Promise) {
               return result.then((r) => {
-                if (entry)
-                  entry.issues = r.issues.length ? cloneIssues(r.issues) : NO_ISSUES;
+                if (entry2)
+                  entry2.issues = r.issues.length ? cloneIssues(r.issues) : NO_ISSUES;
                 return r;
               });
             }
-            if (entry)
-              entry.issues = result.issues.length ? cloneIssues(result.issues) : NO_ISSUES;
+            if (entry2)
+              entry2.issues = result.issues.length ? cloneIssues(result.issues) : NO_ISSUES;
             return result;
           };
           inst._zod.parse = wrapped;
@@ -17323,9 +17323,9 @@ function generateChecks(doc, ctx, schema, accessor) {
         break;
       }
       case "length_equals": {
-        const exact = numericOperand(def.length, "length_equals");
-        const len = codePointLengthVar(doc, ctx, currentAccessor, `${currentAccessor}.length >= ${exact} && ${currentAccessor}.length <= ${def.length * 2}`);
-        doc.write(`if (${len} !== ${exact}) return INVALID;`);
+        const exact2 = numericOperand(def.length, "length_equals");
+        const len = codePointLengthVar(doc, ctx, currentAccessor, `${currentAccessor}.length >= ${exact2} && ${currentAccessor}.length <= ${def.length * 2}`);
+        doc.write(`if (${len} !== ${exact2}) return INVALID;`);
         break;
       }
       case "min_size":
@@ -19844,13 +19844,13 @@ function initializeContext(params) {
     external: params?.external ?? void 0
   };
 }
-function handleUnrepresentable(schema, ctx, json3, params, message) {
+function handleUnrepresentable(schema, ctx, json2, params, message) {
   const result = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema, path: params.path, message }) : ctx.unrepresentable;
   if (result === "any")
     return false;
   if (result === void 0 || result === "throw")
     throw new Error(message);
-  Object.assign(json3, result);
+  Object.assign(json2, result);
   return true;
 }
 function processSchema(schema, ctx, _params = { path: [], schemaPath: [] }) {
@@ -19919,42 +19919,42 @@ function extractDefs(ctx, schema) {
   if (ctx.external && ctx.sharedDefsExtractedFor === ctx.external)
     return;
   const idToSchema = /* @__PURE__ */ new Map();
-  for (const entry of ctx.seen.entries()) {
-    const id2 = ctx.metadataRegistry.get(entry[0])?.id;
+  for (const entry2 of ctx.seen.entries()) {
+    const id2 = ctx.metadataRegistry.get(entry2[0])?.id;
     if (id2) {
       const existing = idToSchema.get(id2);
-      if (existing && existing !== entry[0]) {
+      if (existing && existing !== entry2[0]) {
         throw new Error(`Duplicate schema id "${id2}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
       }
-      idToSchema.set(id2, entry[0]);
+      idToSchema.set(id2, entry2[0]);
     }
   }
-  const makeURI = (entry) => {
+  const makeURI = (entry2) => {
     const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
     if (ctx.external) {
-      const externalId = ctx.external.registry.get(entry[0])?.id;
+      const externalId = ctx.external.registry.get(entry2[0])?.id;
       const uriGenerator = ctx.external.uri ?? ((id3) => id3);
       if (externalId) {
         return { ref: uriGenerator(externalId) };
       }
-      const id2 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
-      entry[1].defId = id2;
+      const id2 = entry2[1].defId ?? entry2[1].schema.id ?? `schema${ctx.counter++}`;
+      entry2[1].defId = id2;
       return { defId: id2, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id2)}` };
     }
     const uriPrefix = `#`;
     const defUriPrefix = `${uriPrefix}/${defsSegment}/`;
-    if (entry[1] === root2 && !entry[1].schema.id) {
+    if (entry2[1] === root2 && !entry2[1].schema.id) {
       return { ref: uriPrefix };
     }
-    const defId = entry[1].schema.id ?? `__schema${ctx.counter++}`;
+    const defId = entry2[1].schema.id ?? `__schema${ctx.counter++}`;
     return { defId, ref: defUriPrefix + encodeJSONPointerSegment(defId) };
   };
-  const extractToDef = (entry) => {
-    if (entry[1].schema.$ref) {
+  const extractToDef = (entry2) => {
+    if (entry2[1].schema.$ref) {
       return;
     }
-    const seen = entry[1];
-    const { ref, defId } = makeURI(entry);
+    const seen = entry2[1];
+    const { ref, defId } = makeURI(entry2);
     seen.def = { ...seen.schema };
     if (defId)
       seen.defId = defId;
@@ -19965,8 +19965,8 @@ function extractDefs(ctx, schema) {
     schema2.$ref = ref;
   };
   if (ctx.cycles === "throw") {
-    for (const entry of ctx.seen.entries()) {
-      const seen = entry[1];
+    for (const entry2 of ctx.seen.entries()) {
+      const seen = entry2[1];
       if (seen.cycle) {
         throw new Error(`Cycle detected: #/${seen.cycle?.join("/")}/<root>
 
@@ -19974,31 +19974,31 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
       }
     }
   }
-  for (const entry of ctx.seen.entries()) {
-    const seen = entry[1];
-    if (schema === entry[0]) {
-      extractToDef(entry);
+  for (const entry2 of ctx.seen.entries()) {
+    const seen = entry2[1];
+    if (schema === entry2[0]) {
+      extractToDef(entry2);
       continue;
     }
     if (ctx.external) {
-      const ext = ctx.external.registry.get(entry[0])?.id;
-      if (schema !== entry[0] && ext) {
-        extractToDef(entry);
+      const ext = ctx.external.registry.get(entry2[0])?.id;
+      if (schema !== entry2[0] && ext) {
+        extractToDef(entry2);
         continue;
       }
     }
-    const id2 = ctx.metadataRegistry.get(entry[0])?.id;
+    const id2 = ctx.metadataRegistry.get(entry2[0])?.id;
     if (id2) {
-      extractToDef(entry);
+      extractToDef(entry2);
       continue;
     }
     if (seen.cycle) {
-      extractToDef(entry);
+      extractToDef(entry2);
       continue;
     }
     if (seen.count > 1) {
       if (ctx.reused === "ref") {
-        extractToDef(entry);
+        extractToDef(entry2);
       }
     }
   }
@@ -20084,12 +20084,12 @@ function foldObjects(members2) {
   }
   return folded;
 }
-function foldIntersection(json3) {
-  const allOf = json3.allOf;
+function foldIntersection(json2) {
+  const allOf = json2.allOf;
   if (!Array.isArray(allOf) || allOf.length < 2)
     return;
   for (const key of FOLDABLE_KEYS)
-    if (key in json3)
+    if (key in json2)
       return;
   const unions = allOf.filter((m) => UNION_KEYS.some((k) => Array.isArray(m[k])));
   let folded = null;
@@ -20108,8 +20108,8 @@ function foldIntersection(json3) {
   }
   if (!folded)
     return;
-  delete json3.allOf;
-  assignProps(json3, folded);
+  delete json2.allOf;
+  assignProps(json2, folded);
 }
 function finalize(ctx, schema) {
   const root2 = ctx.seen.get(schema);
@@ -20178,12 +20178,12 @@ function finalize(ctx, schema) {
     });
   };
   if (!ctx.external || ctx.sharedEmitDoneFor !== ctx.external) {
-    for (const entry of [...ctx.seen.entries()].reverse()) {
-      flattenRef(entry[0]);
+    for (const entry2 of [...ctx.seen.entries()].reverse()) {
+      flattenRef(entry2[0]);
     }
     if (ctx.target !== "openapi-3.0") {
-      for (const entry of ctx.seen.entries()) {
-        compactTypeUnion(entry[1].def ?? entry[1].schema);
+      for (const entry2 of ctx.seen.entries()) {
+        compactTypeUnion(entry2[1].def ?? entry2[1].schema);
       }
     }
     for (const rewrite of ctx.deferred)
@@ -20191,20 +20191,20 @@ function finalize(ctx, schema) {
     if (ctx.intersections.length) {
       const carriers = /* @__PURE__ */ new Map();
       for (const seen of ctx.seen.values()) {
-        for (const json3 of [seen.schema, seen.def]) {
-          const allOf = json3?.allOf;
+        for (const json2 of [seen.schema, seen.def]) {
+          const allOf = json2?.allOf;
           if (!Array.isArray(allOf))
             continue;
           const existing = carriers.get(allOf);
           if (existing)
-            existing.push(json3);
+            existing.push(json2);
           else
-            carriers.set(allOf, [json3]);
+            carriers.set(allOf, [json2]);
         }
       }
       for (const allOf of ctx.intersections) {
-        for (const json3 of carriers.get(allOf) ?? [])
-          foldIntersection(json3);
+        for (const json2 of carriers.get(allOf) ?? [])
+          foldIntersection(json2);
       }
     }
   }
@@ -20230,8 +20230,8 @@ function finalize(ctx, schema) {
     delete result.id;
   const defs = ctx.external?.defs ?? {};
   if (!ctx.external || ctx.sharedEmitDoneFor !== ctx.external) {
-    for (const entry of ctx.seen.entries()) {
-      const seen = entry[1];
+    for (const entry2 of ctx.seen.entries()) {
+      const seen = entry2[1];
       if (seen.def && seen.defId) {
         if (seen.def.id === seen.defId)
           delete seen.def.id;
@@ -20384,31 +20384,31 @@ function inputOptin(schema) {
   }
   return schema._zod.optin;
 }
-function stringifyKeyNames(bySchema, json3, visited) {
-  if (json3.$ref) {
-    if (visited.has(json3))
-      return json3;
-    visited.add(json3);
-    const def = bySchema.get(json3)?.def;
+function stringifyKeyNames(bySchema, json2, visited) {
+  if (json2.$ref) {
+    if (visited.has(json2))
+      return json2;
+    visited.add(json2);
+    const def = bySchema.get(json2)?.def;
     if (!def)
-      return json3;
+      return json2;
     const inlined = stringifyKeyNames(bySchema, def, visited);
-    return inlined === def ? json3 : inlined;
+    return inlined === def ? json2 : inlined;
   }
   for (const keyword of ["anyOf", "oneOf"]) {
-    const branches = json3[keyword];
+    const branches = json2[keyword];
     if (!Array.isArray(branches))
       continue;
     const mapped = branches.map((branch) => stringifyKeyNames(bySchema, branch, visited));
     if (mapped.some((branch, i) => branch !== branches[i]))
-      json3 = { ...json3, [keyword]: mapped };
+      json2 = { ...json2, [keyword]: mapped };
   }
-  const types = Array.isArray(json3.type) ? json3.type : [json3.type];
+  const types = Array.isArray(json2.type) ? json2.type : [json2.type];
   const numericType = !types.includes("string") && types.some((t) => t === "number" || t === "integer");
-  const values = json3.enum ?? (json3.const !== void 0 ? [json3.const] : void 0);
+  const values = json2.enum ?? (json2.const !== void 0 ? [json2.const] : void 0);
   if (!numericType && !values?.some((v) => typeof v === "number"))
-    return json3;
-  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id2, ...rest } = json3;
+    return json2;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id2, ...rest } = json2;
   if (rest.enum)
     rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
   else if (typeof rest.const === "number")
@@ -20422,9 +20422,9 @@ function stringifyKeyNames(bySchema, json3, visited) {
 }
 function rewriteKeyNames(ctx) {
   const bySchema = /* @__PURE__ */ new Map();
-  for (const entry of ctx.seen.values()) {
-    if (entry.def && !bySchema.has(entry.schema))
-      bySchema.set(entry.schema, entry);
+  for (const entry2 of ctx.seen.values()) {
+    if (entry2.def && !bySchema.has(entry2.schema))
+      bySchema.set(entry2.schema, entry2);
   }
   const rewrites = /* @__PURE__ */ new Map();
   for (const record2 of pendingRecords.get(ctx) ?? []) {
@@ -20438,15 +20438,15 @@ function rewriteKeyNames(ctx) {
   }
   if (!rewrites.size)
     return;
-  for (const entry of ctx.seen.values()) {
-    for (const carrier of [entry.schema, entry.def]) {
+  for (const entry2 of ctx.seen.values()) {
+    for (const carrier of [entry2.schema, entry2.def]) {
       const rewritten = carrier && rewrites.get(carrier.propertyNames);
       if (rewritten)
         carrier.propertyNames = rewritten;
     }
   }
 }
-function serializeDefaultValue(value, schema, ctx, json3, params) {
+function serializeDefaultValue(value, schema, ctx, json2, params) {
   let unrepresentable = false;
   const serialized = JSON.stringify(value, (_, val2) => {
     if (typeof val2 !== "bigint")
@@ -20456,7 +20456,7 @@ function serializeDefaultValue(value, schema, ctx, json3, params) {
   });
   if (!unrepresentable)
     return JSON.parse(serialized);
-  handleUnrepresentable(schema, ctx, json3, params, "BigInt defaults cannot be represented in JSON Schema");
+  handleUnrepresentable(schema, ctx, json2, params, "BigInt defaults cannot be represented in JSON Schema");
   return UNREPRESENTABLE_DEFAULT;
 }
 function toJSONSchema(input3, params) {
@@ -20464,8 +20464,8 @@ function toJSONSchema(input3, params) {
     const registry2 = input3;
     const ctx2 = initializeContext({ ...params, processors: allProcessors });
     const defs = {};
-    for (const entry of registry2._idmap.entries()) {
-      const [_, schema] = entry;
+    for (const entry2 of registry2._idmap.entries()) {
+      const [_, schema] = entry2;
       processSchema(schema, ctx2);
     }
     const schemas = {};
@@ -20475,8 +20475,8 @@ function toJSONSchema(input3, params) {
       defs
     };
     ctx2.external = external;
-    for (const entry of registry2._idmap.entries()) {
-      const [key, schema] = entry;
+    for (const entry2 of registry2._idmap.entries()) {
+      const [key, schema] = entry2;
       extractDefs(ctx2, schema);
       assignProp(schemas, key, finalize(ctx2, schema));
     }
@@ -20574,29 +20574,29 @@ var init_json_schema_processors = __esm({
     ]);
     exactPattern = (p) => exactPatterns.get(p) ?? p;
     stringProcessor = (schema, ctx, _json, _params) => {
-      const json3 = _json;
-      json3.type = "string";
+      const json2 = _json;
+      json2.type = "string";
       const { minimum, maximum, format, patterns, contentEncoding, laxFormat } = aggregateChecks(schema);
       if (typeof minimum === "number")
-        json3.minLength = minimum;
+        json2.minLength = minimum;
       if (typeof maximum === "number")
-        json3.maxLength = maximum;
+        json2.maxLength = maximum;
       if (format) {
-        json3.format = formatMap[format] ?? format;
-        if (json3.format === "")
-          delete json3.format;
+        json2.format = formatMap[format] ?? format;
+        if (json2.format === "")
+          delete json2.format;
         if (format === "time" || laxFormat) {
-          delete json3.format;
+          delete json2.format;
         }
       }
       if (contentEncoding)
-        json3.contentEncoding = contentEncoding;
+        json2.contentEncoding = contentEncoding;
       if (patterns && patterns.size > 0) {
         const patternList = [...patterns].map(exactPattern);
         if (patternList.length === 1)
-          json3.pattern = patternList[0].source;
+          json2.pattern = patternList[0].source;
         else if (patternList.length > 1) {
-          json3.allOf = [
+          json2.allOf = [
             ...patternList.map((regex) => ({
               ...ctx.target === "draft-07" || ctx.target === "draft-04" || ctx.target === "openapi-3.0" ? { type: "string" } : {},
               pattern: regex.source
@@ -20606,31 +20606,31 @@ var init_json_schema_processors = __esm({
       }
     };
     numberProcessor = (schema, ctx, _json, params) => {
-      const json3 = _json;
+      const json2 = _json;
       const { minimum, maximum, multipleOf, exclusiveMaximum, exclusiveMinimum, isInt } = aggregateChecks(schema);
-      json3.type = isInt ? "integer" : "number";
+      json2.type = isInt ? "integer" : "number";
       const exMin = typeof exclusiveMinimum === "number" && exclusiveMinimum >= (minimum ?? Number.NEGATIVE_INFINITY);
       const exMax = typeof exclusiveMaximum === "number" && exclusiveMaximum <= (maximum ?? Number.POSITIVE_INFINITY);
       const legacy = ctx.target === "draft-04" || ctx.target === "openapi-3.0";
       if (exMin) {
         if (legacy) {
-          json3.minimum = exclusiveMinimum;
-          json3.exclusiveMinimum = true;
+          json2.minimum = exclusiveMinimum;
+          json2.exclusiveMinimum = true;
         } else {
-          json3.exclusiveMinimum = exclusiveMinimum;
+          json2.exclusiveMinimum = exclusiveMinimum;
         }
       } else if (typeof minimum === "number") {
-        json3.minimum = minimum;
+        json2.minimum = minimum;
       }
       if (exMax) {
         if (legacy) {
-          json3.maximum = exclusiveMaximum;
-          json3.exclusiveMaximum = true;
+          json2.maximum = exclusiveMaximum;
+          json2.exclusiveMaximum = true;
         } else {
-          json3.exclusiveMaximum = exclusiveMaximum;
+          json2.exclusiveMaximum = exclusiveMaximum;
         }
       } else if (typeof maximum === "number") {
-        json3.maximum = maximum;
+        json2.maximum = maximum;
       }
       if (multipleOf) {
         const divisors = /* @__PURE__ */ new Set();
@@ -20638,75 +20638,75 @@ var init_json_schema_processors = __esm({
           if (Number.isFinite(divisor) && divisor !== 0)
             divisors.add(Math.abs(divisor));
           else
-            handleUnrepresentable(schema, ctx, json3, params, `A multipleOf divisor of ${divisor} cannot be represented in JSON Schema`);
+            handleUnrepresentable(schema, ctx, json2, params, `A multipleOf divisor of ${divisor} cannot be represented in JSON Schema`);
         }
         const [first, ...rest] = divisors;
         if (first !== void 0)
-          json3.multipleOf = first;
+          json2.multipleOf = first;
         if (rest.length)
-          json3.allOf = [...json3.allOf ?? [], ...rest.map((m) => ({ multipleOf: m }))];
+          json2.allOf = [...json2.allOf ?? [], ...rest.map((m) => ({ multipleOf: m }))];
       }
     };
-    booleanProcessor = (_schema, _ctx, json3, _params) => {
-      json3.type = "boolean";
+    booleanProcessor = (_schema, _ctx, json2, _params) => {
+      json2.type = "boolean";
     };
-    bigintProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "BigInt cannot be represented in JSON Schema");
+    bigintProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "BigInt cannot be represented in JSON Schema");
     };
-    symbolProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "Symbols cannot be represented in JSON Schema");
+    symbolProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "Symbols cannot be represented in JSON Schema");
     };
-    nullProcessor = (_schema, ctx, json3, _params) => {
+    nullProcessor = (_schema, ctx, json2, _params) => {
       if (ctx.target === "openapi-3.0") {
-        json3.type = "string";
-        json3.nullable = true;
-        json3.enum = [null];
+        json2.type = "string";
+        json2.nullable = true;
+        json2.enum = [null];
       } else {
-        json3.type = "null";
+        json2.type = "null";
       }
     };
-    undefinedProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "Undefined cannot be represented in JSON Schema");
+    undefinedProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "Undefined cannot be represented in JSON Schema");
     };
-    voidProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "Void cannot be represented in JSON Schema");
+    voidProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "Void cannot be represented in JSON Schema");
     };
-    neverProcessor = (_schema, _ctx, json3, _params) => {
-      json3.not = {};
+    neverProcessor = (_schema, _ctx, json2, _params) => {
+      json2.not = {};
     };
     anyProcessor = (_schema, _ctx, _json, _params) => {
     };
     unknownProcessor = (_schema, _ctx, _json, _params) => {
     };
-    dateProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "Date cannot be represented in JSON Schema");
+    dateProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "Date cannot be represented in JSON Schema");
     };
-    enumProcessor = (schema, _ctx, json3, _params) => {
+    enumProcessor = (schema, _ctx, json2, _params) => {
       const def = schema._zod.def;
       const values = getEnumValues(def.entries);
       if (values.length === 0) {
-        json3.not = {};
+        json2.not = {};
         return;
       }
       if (values.every((v) => typeof v === "number"))
-        json3.type = "number";
+        json2.type = "number";
       if (values.every((v) => typeof v === "string"))
-        json3.type = "string";
-      json3.enum = values;
+        json2.type = "string";
+      json2.enum = values;
     };
-    literalProcessor = (schema, ctx, json3, params) => {
+    literalProcessor = (schema, ctx, json2, params) => {
       const def = schema._zod.def;
       if (def.values.length === 0) {
-        json3.not = {};
+        json2.not = {};
         return;
       }
       const vals = [];
       for (const val2 of def.values) {
         if (val2 === void 0) {
-          if (handleUnrepresentable(schema, ctx, json3, params, "Literal `undefined` cannot be represented in JSON Schema"))
+          if (handleUnrepresentable(schema, ctx, json2, params, "Literal `undefined` cannot be represented in JSON Schema"))
             return;
         } else if (typeof val2 === "bigint") {
-          if (handleUnrepresentable(schema, ctx, json3, params, "BigInt literals cannot be represented in JSON Schema"))
+          if (handleUnrepresentable(schema, ctx, json2, params, "BigInt literals cannot be represented in JSON Schema"))
             return;
           vals.push(Number(val2));
         } else {
@@ -20716,37 +20716,37 @@ var init_json_schema_processors = __esm({
       if (vals.length === 0) {
       } else if (vals.length === 1) {
         const val2 = vals[0];
-        json3.type = val2 === null ? "null" : typeof val2;
+        json2.type = val2 === null ? "null" : typeof val2;
         if (ctx.target === "draft-04" || ctx.target === "openapi-3.0") {
-          json3.enum = [val2];
+          json2.enum = [val2];
         } else {
-          json3.const = val2;
+          json2.const = val2;
         }
       } else {
         if (vals.every((v) => typeof v === "number"))
-          json3.type = "number";
+          json2.type = "number";
         if (vals.every((v) => typeof v === "string"))
-          json3.type = "string";
+          json2.type = "string";
         if (vals.every((v) => typeof v === "boolean"))
-          json3.type = "boolean";
+          json2.type = "boolean";
         if (vals.every((v) => v === null))
-          json3.type = "null";
-        json3.enum = vals;
+          json2.type = "null";
+        json2.enum = vals;
       }
     };
-    nanProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "NaN cannot be represented in JSON Schema");
+    nanProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "NaN cannot be represented in JSON Schema");
     };
-    templateLiteralProcessor = (schema, _ctx, json3, _params) => {
-      const _json = json3;
+    templateLiteralProcessor = (schema, _ctx, json2, _params) => {
+      const _json = json2;
       const pattern = schema._zod.pattern;
       if (!pattern)
         throw new Error("Pattern not found in template literal");
       _json.type = "string";
       _json.pattern = pattern.source;
     };
-    fileProcessor = (schema, _ctx, json3, _params) => {
-      const _json = json3;
+    fileProcessor = (schema, _ctx, json2, _params) => {
+      const _json = json2;
       _json.type = "string";
       _json.format = "binary";
       _json.contentEncoding = "binary";
@@ -20764,50 +20764,50 @@ var init_json_schema_processors = __esm({
       else
         _json.anyOf = mime.map((m) => ({ contentMediaType: m }));
     };
-    successProcessor = (_schema, _ctx, json3, _params) => {
-      json3.type = "boolean";
+    successProcessor = (_schema, _ctx, json2, _params) => {
+      json2.type = "boolean";
     };
-    customProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "Custom types cannot be represented in JSON Schema");
+    customProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "Custom types cannot be represented in JSON Schema");
     };
-    functionProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "Function types cannot be represented in JSON Schema");
+    functionProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "Function types cannot be represented in JSON Schema");
     };
-    transformProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "Transforms cannot be represented in JSON Schema");
+    transformProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "Transforms cannot be represented in JSON Schema");
     };
-    mapProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "Map cannot be represented in JSON Schema");
+    mapProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "Map cannot be represented in JSON Schema");
     };
-    setProcessor = (schema, ctx, json3, params) => {
-      handleUnrepresentable(schema, ctx, json3, params, "Set cannot be represented in JSON Schema");
+    setProcessor = (schema, ctx, json2, params) => {
+      handleUnrepresentable(schema, ctx, json2, params, "Set cannot be represented in JSON Schema");
     };
     arrayProcessor = (schema, ctx, _json, params) => {
-      const json3 = _json;
+      const json2 = _json;
       const def = schema._zod.def;
       const { minimum, maximum } = aggregateChecks(schema);
       if (typeof minimum === "number")
-        json3.minItems = minimum;
+        json2.minItems = minimum;
       if (typeof maximum === "number")
-        json3.maxItems = maximum;
-      json3.type = "array";
-      json3.items = processSchema(def.element, ctx, {
+        json2.maxItems = maximum;
+      json2.type = "array";
+      json2.items = processSchema(def.element, ctx, {
         ...params,
         path: [...params.path, "items"]
       });
     };
     objectProcessor = (schema, ctx, _json, params) => {
-      const json3 = _json;
+      const json2 = _json;
       const def = schema._zod.def;
       const shape2 = def.shape;
       const symbolKeys = Object.getOwnPropertySymbols(shape2);
-      if (symbolKeys.length && handleUnrepresentable(schema, ctx, json3, params, "Symbol keys cannot be represented in JSON Schema")) {
+      if (symbolKeys.length && handleUnrepresentable(schema, ctx, json2, params, "Symbol keys cannot be represented in JSON Schema")) {
         return;
       }
-      json3.type = "object";
-      json3.properties = {};
+      json2.type = "object";
+      json2.properties = {};
       for (const key in shape2) {
-        assignProp(json3.properties, key, processSchema(shape2[key], ctx, {
+        assignProp(json2.properties, key, processSchema(shape2[key], ctx, {
           ...params,
           path: [...params.path, "properties", key]
         }));
@@ -20820,21 +20820,21 @@ var init_json_schema_processors = __esm({
         }
       }
       if (requiredKeys.length > 0) {
-        json3.required = requiredKeys;
+        json2.required = requiredKeys;
       }
       if (def.catchall?._zod.def.type === "never") {
-        json3.additionalProperties = false;
+        json2.additionalProperties = false;
       } else if (!def.catchall) {
         if (ctx.io === "output")
-          json3.additionalProperties = false;
+          json2.additionalProperties = false;
       } else if (def.catchall) {
-        json3.additionalProperties = processSchema(def.catchall, ctx, {
+        json2.additionalProperties = processSchema(def.catchall, ctx, {
           ...params,
           path: [...params.path, "additionalProperties"]
         });
       }
     };
-    unionProcessor = (schema, ctx, json3, params) => {
+    unionProcessor = (schema, ctx, json2, params) => {
       const def = schema._zod.def;
       const isExclusive = def.inclusive === false;
       const options = def.options.map((x, i) => processSchema(x, ctx, {
@@ -20842,12 +20842,12 @@ var init_json_schema_processors = __esm({
         path: [...params.path, isExclusive ? "oneOf" : "anyOf", i]
       }));
       if (isExclusive) {
-        json3.oneOf = options;
+        json2.oneOf = options;
       } else {
-        json3.anyOf = options;
+        json2.anyOf = options;
       }
     };
-    intersectionProcessor = (schema, ctx, json3, params) => {
+    intersectionProcessor = (schema, ctx, json2, params) => {
       const def = schema._zod.def;
       const a = processSchema(def.left, ctx, {
         ...params,
@@ -20862,13 +20862,13 @@ var init_json_schema_processors = __esm({
         ...isSimpleIntersection(a) ? a.allOf : [a],
         ...isSimpleIntersection(b) ? b.allOf : [b]
       ];
-      json3.allOf = allOf;
+      json2.allOf = allOf;
       ctx.intersections.push(allOf);
     };
     tupleProcessor = (schema, ctx, _json, params) => {
-      const json3 = _json;
+      const json2 = _json;
       const def = schema._zod.def;
-      json3.type = "array";
+      json2.type = "array";
       const prefixPath = ctx.target === "draft-2020-12" ? "prefixItems" : "items";
       const restPath = ctx.target === "draft-2020-12" ? "items" : ctx.target === "openapi-3.0" ? "items" : "additionalItems";
       const prefixItems = def.items.map((x, i) => processSchema(x, ctx, {
@@ -20890,50 +20890,50 @@ var init_json_schema_processors = __esm({
       const maxItems = def.items.length;
       const isClosed = !def.rest;
       if (ctx.target === "draft-2020-12") {
-        json3.prefixItems = prefixItems;
+        json2.prefixItems = prefixItems;
         if (isClosed) {
-          json3.items = false;
+          json2.items = false;
         } else if (rest) {
-          json3.items = rest;
+          json2.items = rest;
         }
         if (minItems > 0)
-          json3.minItems = minItems;
+          json2.minItems = minItems;
         if (isClosed)
-          json3.maxItems = maxItems;
+          json2.maxItems = maxItems;
       } else if (ctx.target === "openapi-3.0") {
-        json3.items = {
+        json2.items = {
           anyOf: prefixItems
         };
         if (rest) {
-          json3.items.anyOf.push(rest);
+          json2.items.anyOf.push(rest);
         }
         if (minItems > 0)
-          json3.minItems = minItems;
+          json2.minItems = minItems;
         if (isClosed)
-          json3.maxItems = maxItems;
+          json2.maxItems = maxItems;
       } else {
-        json3.items = prefixItems;
+        json2.items = prefixItems;
         if (isClosed) {
-          json3.additionalItems = false;
+          json2.additionalItems = false;
         } else if (rest) {
-          json3.additionalItems = rest;
+          json2.additionalItems = rest;
         }
         if (minItems > 0)
-          json3.minItems = minItems;
+          json2.minItems = minItems;
         if (isClosed)
-          json3.maxItems = maxItems;
+          json2.maxItems = maxItems;
       }
       const { minimum, maximum } = aggregateChecks(schema);
       if (typeof minimum === "number")
-        json3.minItems = minimum;
+        json2.minItems = minimum;
       if (typeof maximum === "number")
-        json3.maxItems = maximum;
+        json2.maxItems = maximum;
     };
     pendingRecords = /* @__PURE__ */ new WeakMap();
     recordProcessor = (schema, ctx, _json, params) => {
-      const json3 = _json;
+      const json2 = _json;
       const def = schema._zod.def;
-      json3.type = "object";
+      json2.type = "object";
       const keyType = def.keyType;
       const patterns = aggregateChecks(keyType).patterns;
       if (def.mode === "loose" && patterns && patterns.size > 0) {
@@ -20941,13 +20941,13 @@ var init_json_schema_processors = __esm({
           ...params,
           path: [...params.path, "patternProperties", "*"]
         });
-        json3.patternProperties = {};
+        json2.patternProperties = {};
         for (const pattern of patterns) {
-          assignProp(json3.patternProperties, exactPattern(pattern).source, valueSchema);
+          assignProp(json2.patternProperties, exactPattern(pattern).source, valueSchema);
         }
       } else {
         if (ctx.target === "draft-07" || ctx.target === "draft-2020-12") {
-          json3.propertyNames = processSchema(def.keyType, ctx, {
+          json2.propertyNames = processSchema(def.keyType, ctx, {
             ...params,
             path: [...params.path, "propertyNames"]
           });
@@ -20959,7 +20959,7 @@ var init_json_schema_processors = __esm({
           }
           pending.push(schema);
         }
-        json3.additionalProperties = processSchema(def.valueType, ctx, {
+        json2.additionalProperties = processSchema(def.valueType, ctx, {
           ...params,
           path: [...params.path, "additionalProperties"]
         });
@@ -20969,19 +20969,19 @@ var init_json_schema_processors = __esm({
       if (keyValues && !def.partial && !omittableOnInput) {
         const validKeyValues = [...keyValues].filter((v) => typeof v === "string" || typeof v === "number");
         if (validKeyValues.length > 0) {
-          json3.required = validKeyValues.map(String);
+          json2.required = validKeyValues.map(String);
         }
       }
     };
-    nullableProcessor = (schema, ctx, json3, params) => {
+    nullableProcessor = (schema, ctx, json2, params) => {
       const def = schema._zod.def;
       const inner = processSchema(def.innerType, ctx, params);
       const seen = ctx.seen.get(schema);
       if (ctx.target === "openapi-3.0") {
         seen.ref = def.innerType;
-        json3.nullable = true;
+        json2.nullable = true;
       } else {
-        json3.anyOf = [inner, { type: "null" }];
+        json2.anyOf = [inner, { type: "null" }];
       }
     };
     nonoptionalProcessor = (schema, ctx, _json, params) => {
@@ -20991,27 +20991,27 @@ var init_json_schema_processors = __esm({
       seen.ref = def.innerType;
     };
     UNREPRESENTABLE_DEFAULT = Symbol();
-    defaultProcessor = (schema, ctx, json3, params) => {
+    defaultProcessor = (schema, ctx, json2, params) => {
       const def = schema._zod.def;
       processSchema(def.innerType, ctx, params);
       const seen = ctx.seen.get(schema);
       seen.ref = def.innerType;
-      const value = serializeDefaultValue(def.defaultValue, schema, ctx, json3, params);
+      const value = serializeDefaultValue(def.defaultValue, schema, ctx, json2, params);
       if (value !== UNREPRESENTABLE_DEFAULT)
-        json3.default = value;
+        json2.default = value;
     };
-    prefaultProcessor = (schema, ctx, json3, params) => {
+    prefaultProcessor = (schema, ctx, json2, params) => {
       const def = schema._zod.def;
       processSchema(def.innerType, ctx, params);
       const seen = ctx.seen.get(schema);
       seen.ref = def.innerType;
       if (ctx.io !== "input")
         return;
-      const value = serializeDefaultValue(def.defaultValue, schema, ctx, json3, params);
+      const value = serializeDefaultValue(def.defaultValue, schema, ctx, json2, params);
       if (value !== UNREPRESENTABLE_DEFAULT)
-        json3._prefault = value;
+        json2._prefault = value;
     };
-    catchProcessor = (schema, ctx, json3, params) => {
+    catchProcessor = (schema, ctx, json2, params) => {
       const def = schema._zod.def;
       processSchema(def.innerType, ctx, params);
       const seen = ctx.seen.get(schema);
@@ -21020,10 +21020,10 @@ var init_json_schema_processors = __esm({
       try {
         catchValue = def.catchValue(void 0);
       } catch {
-        handleUnrepresentable(schema, ctx, json3, params, "Dynamic catch values are not supported in JSON Schema");
+        handleUnrepresentable(schema, ctx, json2, params, "Dynamic catch values are not supported in JSON Schema");
         return;
       }
-      json3.default = catchValue;
+      json2.default = catchValue;
     };
     pipeProcessor = (schema, ctx, _json, params) => {
       const def = schema._zod.def;
@@ -21033,12 +21033,12 @@ var init_json_schema_processors = __esm({
       const seen = ctx.seen.get(schema);
       seen.ref = innerType;
     };
-    readonlyProcessor = (schema, ctx, json3, params) => {
+    readonlyProcessor = (schema, ctx, json2, params) => {
       const def = schema._zod.def;
       processSchema(def.innerType, ctx, params);
       const seen = ctx.seen.get(schema);
       seen.ref = def.innerType;
-      json3.readOnly = true;
+      json2.readOnly = true;
     };
     promiseProcessor = (schema, ctx, _json, params) => {
       const def = schema._zod.def;
@@ -22513,7 +22513,7 @@ var init_schemas2 = __esm({
       (inst, def) => {
         $ZodString.init(inst, def);
         ZodType.init(inst, def);
-        inst._zod.processJSONSchema = (ctx, json3, params) => stringProcessor(inst, ctx, json3, params);
+        inst._zod.processJSONSchema = (ctx, json2, params) => stringProcessor(inst, ctx, json2, params);
       },
       /* @__PURE__ */ util_exports.derived({
         format: (inst) => aggregateChecks(inst).format ?? null,
@@ -22767,7 +22767,7 @@ var init_schemas2 = __esm({
       (inst, def) => {
         $ZodNumber.init(inst, def);
         ZodType.init(inst, def);
-        inst._zod.processJSONSchema = (ctx, json3, params) => numberProcessor(inst, ctx, json3, params);
+        inst._zod.processJSONSchema = (ctx, json2, params) => numberProcessor(inst, ctx, json2, params);
         inst.isFinite = true;
       },
       /* @__PURE__ */ util_exports.derived({
@@ -22839,14 +22839,14 @@ var init_schemas2 = __esm({
     ZodBoolean = /* @__PURE__ */ $constructor("ZodBoolean", (inst, def) => {
       $ZodBoolean.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => booleanProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => booleanProcessor(inst, ctx, json2, params);
     });
     ZodBigInt = /* @__PURE__ */ $constructor(
       "ZodBigInt",
       (inst, def) => {
         $ZodBigInt.init(inst, def);
         ZodType.init(inst, def);
-        inst._zod.processJSONSchema = (ctx, json3, params) => bigintProcessor(inst, ctx, json3, params);
+        inst._zod.processJSONSchema = (ctx, json2, params) => bigintProcessor(inst, ctx, json2, params);
       },
       /* @__PURE__ */ util_exports.derived({
         minValue: (inst) => aggregateChecks(inst).minimum ?? null,
@@ -22895,44 +22895,44 @@ var init_schemas2 = __esm({
     ZodSymbol = /* @__PURE__ */ $constructor("ZodSymbol", (inst, def) => {
       $ZodSymbol.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => symbolProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => symbolProcessor(inst, ctx, json2, params);
     });
     ZodUndefined = /* @__PURE__ */ $constructor("ZodUndefined", (inst, def) => {
       $ZodUndefined.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => undefinedProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => undefinedProcessor(inst, ctx, json2, params);
     });
     ZodNull = /* @__PURE__ */ $constructor("ZodNull", (inst, def) => {
       $ZodNull.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => nullProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => nullProcessor(inst, ctx, json2, params);
     });
     ZodAny = /* @__PURE__ */ $constructor("ZodAny", (inst, def) => {
       $ZodAny.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => anyProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => anyProcessor(inst, ctx, json2, params);
     });
     ZodUnknown = /* @__PURE__ */ $constructor("ZodUnknown", (inst, def) => {
       $ZodUnknown.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => unknownProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => unknownProcessor(inst, ctx, json2, params);
     });
     ZodNever = /* @__PURE__ */ $constructor("ZodNever", (inst, def) => {
       $ZodNever.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => neverProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => neverProcessor(inst, ctx, json2, params);
     });
     ZodVoid = /* @__PURE__ */ $constructor("ZodVoid", (inst, def) => {
       $ZodVoid.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => voidProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => voidProcessor(inst, ctx, json2, params);
     });
     ZodDate = /* @__PURE__ */ $constructor(
       "ZodDate",
       (inst, def) => {
         $ZodDate.init(inst, def);
         ZodType.init(inst, def);
-        inst._zod.processJSONSchema = (ctx, json3, params) => dateProcessor(inst, ctx, json3, params);
+        inst._zod.processJSONSchema = (ctx, json2, params) => dateProcessor(inst, ctx, json2, params);
         inst.min = (value, params) => inst.check(_gte(value, params));
         inst.max = (value, params) => inst.check(_lte(value, params));
       },
@@ -22951,7 +22951,7 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodArray.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => arrayProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => arrayProcessor(inst, ctx, json2, params);
       inst.element = def.element;
     }, {
       min(n, params) {
@@ -22974,7 +22974,7 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodObjectJIT.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => objectProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => objectProcessor(inst, ctx, json2, params);
       util_exports.installLazyProp(inst, "shape", (self) => self._zod.def.shape, false);
     }, {
       keyof() {
@@ -23023,13 +23023,13 @@ var init_schemas2 = __esm({
     ZodUnion = /* @__PURE__ */ $constructor("ZodUnion", (inst, def) => {
       $ZodUnion.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => unionProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => unionProcessor(inst, ctx, json2, params);
       inst.options = def.options;
     });
     ZodXor = /* @__PURE__ */ $constructor("ZodXor", (inst, def) => {
       ZodUnion.init(inst, def);
       $ZodXor.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => unionProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => unionProcessor(inst, ctx, json2, params);
       inst.options = def.options;
     });
     ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("ZodDiscriminatedUnion", (inst, def) => {
@@ -23039,13 +23039,13 @@ var init_schemas2 = __esm({
     ZodIntersection = /* @__PURE__ */ $constructor("ZodIntersection", (inst, def) => {
       $ZodIntersection.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => intersectionProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => intersectionProcessor(inst, ctx, json2, params);
     });
     ZodTuple = /* @__PURE__ */ $constructor("ZodTuple", (inst, def) => {
       _ensureDefaultMemoizer();
       $ZodTuple.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => tupleProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => tupleProcessor(inst, ctx, json2, params);
     }, {
       rest(rest) {
         return this.clone({
@@ -23067,7 +23067,7 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodRecord.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => recordProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => recordProcessor(inst, ctx, json2, params);
       inst.keyType = def.keyType;
       inst.valueType = def.valueType;
     });
@@ -23075,7 +23075,7 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodMap.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => mapProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => mapProcessor(inst, ctx, json2, params);
       inst.keyType = def.keyType;
       inst.valueType = def.valueType;
       inst.min = (...args2) => inst.check(_minSize(...args2));
@@ -23087,7 +23087,7 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodSet.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => setProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => setProcessor(inst, ctx, json2, params);
       inst.min = (...args2) => inst.check(_minSize(...args2));
       inst.nonempty = (params) => inst.check(_minSize(1, params));
       inst.max = (...args2) => inst.check(_maxSize(...args2));
@@ -23096,7 +23096,7 @@ var init_schemas2 = __esm({
     ZodEnum = /* @__PURE__ */ $constructor("ZodEnum", (inst, def) => {
       $ZodEnum.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => enumProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => enumProcessor(inst, ctx, json2, params);
       inst.enum = def.entries;
       inst.options = [...inst._zod.values];
       const keys = new Set(Object.keys(def.entries));
@@ -23134,7 +23134,7 @@ var init_schemas2 = __esm({
     ZodLiteral = /* @__PURE__ */ $constructor("ZodLiteral", (inst, def) => {
       $ZodLiteral.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => literalProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => literalProcessor(inst, ctx, json2, params);
       inst.values = new Set(def.values);
       Object.defineProperty(inst, "value", {
         get() {
@@ -23148,7 +23148,7 @@ var init_schemas2 = __esm({
     ZodFile = /* @__PURE__ */ $constructor("ZodFile", (inst, def) => {
       $ZodFile.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => fileProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => fileProcessor(inst, ctx, json2, params);
       inst.min = (size3, params) => inst.check(_minSize(size3, params));
       inst.max = (size3, params) => inst.check(_maxSize(size3, params));
       inst.mime = (types, params) => inst.check(_mime(Array.isArray(types) ? types : [types], params));
@@ -23157,7 +23157,7 @@ var init_schemas2 = __esm({
       _ensureDefaultMemoizer();
       $ZodTransform.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => transformProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => transformProcessor(inst, ctx, json2, params);
       inst._zod.parse = (payload, _ctx) => {
         if (_ctx.direction === "backward") {
           throw new $ZodEncodeError(inst.constructor.name);
@@ -23190,62 +23190,62 @@ var init_schemas2 = __esm({
     ZodOptional = /* @__PURE__ */ $constructor("ZodOptional", (inst, def) => {
       $ZodOptional.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => optionalProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => optionalProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodExactOptional = /* @__PURE__ */ $constructor("ZodExactOptional", (inst, def) => {
       $ZodExactOptional.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => optionalProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => optionalProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodNullable = /* @__PURE__ */ $constructor("ZodNullable", (inst, def) => {
       $ZodNullable.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => nullableProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => nullableProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodDefault = /* @__PURE__ */ $constructor("ZodDefault", (inst, def) => {
       $ZodDefault.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => defaultProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => defaultProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.innerType;
       inst.removeDefault = inst.unwrap;
     });
     ZodPrefault = /* @__PURE__ */ $constructor("ZodPrefault", (inst, def) => {
       $ZodPrefault.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => prefaultProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => prefaultProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodNonOptional = /* @__PURE__ */ $constructor("ZodNonOptional", (inst, def) => {
       $ZodNonOptional.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => nonoptionalProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => nonoptionalProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodSuccess = /* @__PURE__ */ $constructor("ZodSuccess", (inst, def) => {
       $ZodSuccess.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => successProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => successProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodCatch = /* @__PURE__ */ $constructor("ZodCatch", (inst, def) => {
       $ZodCatch.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => catchProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => catchProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.innerType;
       inst.removeCatch = inst.unwrap;
     });
     ZodNaN = /* @__PURE__ */ $constructor("ZodNaN", (inst, def) => {
       $ZodNaN.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => nanProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => nanProcessor(inst, ctx, json2, params);
     });
     ZodPipe = /* @__PURE__ */ $constructor("ZodPipe", (inst, def) => {
       $ZodPipe.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => pipeProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => pipeProcessor(inst, ctx, json2, params);
       inst.in = def.in;
       inst.out = def.out;
     });
@@ -23260,35 +23260,35 @@ var init_schemas2 = __esm({
     ZodReadonly = /* @__PURE__ */ $constructor("ZodReadonly", (inst, def) => {
       $ZodReadonly.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => readonlyProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => readonlyProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodTemplateLiteral = /* @__PURE__ */ $constructor("ZodTemplateLiteral", (inst, def) => {
       $ZodTemplateLiteral.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => templateLiteralProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => templateLiteralProcessor(inst, ctx, json2, params);
     });
     ZodLazy = /* @__PURE__ */ $constructor("ZodLazy", (inst, def) => {
       $ZodLazy.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => lazyProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => lazyProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.getter();
     });
     ZodPromise = /* @__PURE__ */ $constructor("ZodPromise", (inst, def) => {
       $ZodPromise.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => promiseProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => promiseProcessor(inst, ctx, json2, params);
       inst.unwrap = () => inst._zod.def.innerType;
     });
     ZodFunction = /* @__PURE__ */ $constructor("ZodFunction", (inst, def) => {
       $ZodFunction.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => functionProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => functionProcessor(inst, ctx, json2, params);
     });
     ZodCustom = /* @__PURE__ */ $constructor("ZodCustom", (inst, def) => {
       $ZodCustom.init(inst, def);
       ZodType.init(inst, def);
-      inst._zod.processJSONSchema = (ctx, json3, params) => customProcessor(inst, ctx, json3, params);
+      inst._zod.processJSONSchema = (ctx, json2, params) => customProcessor(inst, ctx, json2, params);
     });
     describe2 = describe;
     meta2 = meta;
@@ -25652,13 +25652,13 @@ function isPlainObject$7(value) {
 function isImpliedCapabilityMember(capability, member, declaredValue) {
   return capability === "elicitation" && member === "form" && declaredValue["form"] === void 0 && declaredValue["url"] === void 0;
 }
-function requiredClientCapabilitiesForInputRequest(entry) {
-  switch (entry.method) {
+function requiredClientCapabilitiesForInputRequest(entry2) {
+  switch (entry2.method) {
     case "elicitation/create":
-      if (entry.params?.["mode"] === "url") return { elicitation: { url: {} } };
+      if (entry2.params?.["mode"] === "url") return { elicitation: { url: {} } };
       return { elicitation: { form: {} } };
     case "sampling/createMessage": {
-      const params = entry.params;
+      const params = entry2.params;
       if (params !== void 0 && (params["tools"] !== void 0 || params["toolChoice"] !== void 0)) return { sampling: { tools: {} } };
       return { sampling: {} };
     }
@@ -26591,8 +26591,8 @@ function build$1() {
 function buildSchemas2025() {
   return memo$1 ??= build$1();
 }
-function isNonObjectJsonSchemaRoot(json3) {
-  return json3["type"] !== "object";
+function isNonObjectJsonSchemaRoot(json2) {
+  return json2["type"] !== "object";
 }
 function establishesNewBase(id2) {
   return id2 !== void 0 && !(typeof id2 === "string" && id2.startsWith("#"));
@@ -28151,9 +28151,9 @@ function buildInputRequired(spec) {
 }
 function inputResponse(responses, key) {
   if (responses === void 0 || typeof responses !== "object" || responses === null) return { kind: "missing" };
-  const entry = responses[key];
-  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return { kind: "missing" };
-  const candidate = entry;
+  const entry2 = responses[key];
+  if (entry2 === null || typeof entry2 !== "object" || Array.isArray(entry2)) return { kind: "missing" };
+  const candidate = entry2;
   if (candidate["action"] === "accept" || candidate["action"] === "decline" || candidate["action"] === "cancel") {
     const content2 = candidate["content"];
     return {
@@ -28313,12 +28313,12 @@ function partitionInputResponses(inputResponses) {
     accepted,
     droppedKeys
   };
-  for (const [key, entry] of Object.entries(inputResponses)) {
-    if (!isPlainObject2(entry) || "method" in entry || "result" in entry) {
+  for (const [key, entry2] of Object.entries(inputResponses)) {
+    if (!isPlainObject2(entry2) || "method" in entry2 || "result" in entry2) {
       droppedKeys.push(key);
       continue;
     }
-    accepted[key] = entry;
+    accepted[key] = entry2;
   }
   return {
     accepted,
@@ -35234,7 +35234,7 @@ var init_ajvProvider_DyjnscPj = __esm({
             const count4 = gen.let("count", 0);
             validateItems(schValid, () => gen.if(schValid, () => checkLimits(count4)));
           }
-          function validateItems(_valid, block3) {
+          function validateItems(_valid, block4) {
             gen.forRange("i", 0, len, (i) => {
               cxt.subschema({
                 keyword: "contains",
@@ -35242,7 +35242,7 @@ var init_ajvProvider_DyjnscPj = __esm({
                 dataPropType: util_1.Type.Num,
                 compositeRule: true
               }, _valid);
-              block3();
+              block4();
             });
           }
           function checkLimits(count4) {
@@ -37723,9 +37723,9 @@ function resolveLegacyShimOptions(options) {
     legacyShim: options?.legacyShim ?? true
   };
 }
-function coerceEmbeddedInputRequest(method, key, entry) {
-  if (entry === null || typeof entry !== "object" || typeof entry.method !== "string") throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an invalid input request '${key}': each inputRequests entry must be an embedded elicitation/create, sampling/createMessage, or roots/list request`);
-  const embedded = entry;
+function coerceEmbeddedInputRequest(method, key, entry2) {
+  if (entry2 === null || typeof entry2 !== "object" || typeof entry2.method !== "string") throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an invalid input request '${key}': each inputRequests entry must be an embedded elicitation/create, sampling/createMessage, or roots/list request`);
+  const embedded = entry2;
   const required2 = requiredClientCapabilitiesForInputRequest(embedded);
   if (required2 === void 0) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key}' of kind '${embedded.method}', which is not an embedded request the 2026-07-28 revision defines`);
   return {
@@ -37795,10 +37795,10 @@ function createToolExecutor(inputSchema, handler) {
   return async (_args, ctx) => callback(ctx);
 }
 function convertListedInputSchema(name, inputSchema) {
-  const json3 = standardSchemaToJsonSchema(inputSchema, "input");
-  const scan = scanXMcpHeaderDeclarations(json3);
+  const json2 = standardSchemaToJsonSchema(inputSchema, "input");
+  const scan = scanXMcpHeaderDeclarations(json2);
   if (!scan.valid) console.warn(`[mcp-sdk] tool '${name}' carries an invalid x-mcp-header declaration and will be excluded by conforming Streamable HTTP clients: ${scan.reason}`);
-  return json3;
+  return json2;
 }
 function convertOutputSchemaJson(outputSchema) {
   if (outputSchema === void 0) return void 0;
@@ -38089,8 +38089,8 @@ data: ${JSON.stringify(message)}
           if (hasInputRequests) {
             const declared = this._host.resolvedClientCapabilities(ctx);
             const coerced = [];
-            for (const [key, entry] of Object.entries(inputRequests)) {
-              const { embedded, required: required2 } = coerceEmbeddedInputRequest(method, key, entry);
+            for (const [key, entry2] of Object.entries(inputRequests)) {
+              const { embedded, required: required2 } = coerceEmbeddedInputRequest(method, key, entry2);
               if (embedded.method !== "roots/list" && embedded.params === void 0) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input request '${key}' of kind '${embedded.method}' without params`);
               if (missingClientCapabilities(required2, declared) !== void 0) return legacyShimFailure(method, `Cannot request input '${key}' (${embedded.method}): the client on this 2025-era connection did not declare the required capability${declared === void 0 ? " (no client capabilities are available on this connection \u2014 per-request legacy serving cannot receive server-to-client requests)" : ""}`);
               coerced.push([key, embedded]);
@@ -38405,8 +38405,8 @@ data: ${JSON.stringify(message)}
         if (!hasInputRequests && !hasRequestState) throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned an input-required result with neither inputRequests nor requestState (every InputRequiredResult must include at least one of the two)`);
         if (hasInputRequests) {
           const declared = this._inputRequestCapabilityView(ctx);
-          for (const [key, entry] of Object.entries(inputRequests)) {
-            const { embedded, required: required2 } = coerceEmbeddedInputRequest(method, key, entry);
+          for (const [key, entry2] of Object.entries(inputRequests)) {
+            const { embedded, required: required2 } = coerceEmbeddedInputRequest(method, key, entry2);
             const missing = missingClientCapabilities(required2, declared);
             if (missing !== void 0) throw new MissingRequiredClientCapabilityError({ requiredCapabilities: missing }, `Cannot request input '${key}' (${embedded.method}): the request's client capabilities do not declare the required capability`);
           }
@@ -38811,9 +38811,9 @@ data: ${JSON.stringify(message)}
         if (Object.hasOwn(this._toolInputSchemaJson, name)) return this._toolInputSchemaJson[name];
         if (tool.inputSchema === void 0) return EMPTY_OBJECT_JSON_SCHEMA;
         try {
-          const json3 = standardSchemaToJsonSchema(tool.inputSchema, "input");
-          this._toolInputSchemaJson[name] = json3;
-          return json3;
+          const json2 = standardSchemaToJsonSchema(tool.inputSchema, "input");
+          this._toolInputSchemaJson[name] = json2;
+          return json2;
         } catch {
           return;
         }
@@ -39655,11 +39655,11 @@ var init_zod = __esm({
 // service/src/mcp.ts
 function lean(schema, open3 = false) {
   const std = schema["~standard"];
-  const strip2 = (j) => {
-    const { $schema: _drop, additionalProperties: strict2, ...rest } = j;
-    return open3 ? rest : { ...rest, additionalProperties: strict2 };
+  const strip = (j) => {
+    const { $schema: _drop, additionalProperties: strict, ...rest } = j;
+    return open3 ? rest : { ...rest, additionalProperties: strict };
   };
-  const wrapped = { "~standard": { ...std, jsonSchema: { input: (o) => strip2(std.jsonSchema.input(o)), output: (o) => strip2(std.jsonSchema.output(o)) } } };
+  const wrapped = { "~standard": { ...std, jsonSchema: { input: (o) => strip(std.jsonSchema.input(o)), output: (o) => strip(std.jsonSchema.output(o)) } } };
   return wrapped;
 }
 function confirmed(ctx) {
@@ -39877,7 +39877,7 @@ function classifyOpeningMessage(message) {
 }
 function serveStdio(factory, options = {}) {
   const legacyMode = options.legacy ?? "serve";
-  const wire2 = options.transport ?? new StdioServerTransport();
+  const wire = options.transport ?? new StdioServerTransport();
   let state = { phase: "opening" };
   let discarding;
   let closing2 = false;
@@ -39888,7 +39888,7 @@ function serveStdio(factory, options = {}) {
     } catch {
     }
   };
-  const writeErrorResponse = (id2, code, message, data) => wire2.send({
+  const writeErrorResponse = (id2, code, message, data) => wire.send({
     jsonrpc: "2.0",
     id: id2,
     error: {
@@ -39902,7 +39902,7 @@ function serveStdio(factory, options = {}) {
     if (!isJSONRPCNotification(message)) return void 0;
     const routed = listenRouter.routeOutbound(message);
     if (routed === "passthrough") return void 0;
-    for (const stamped of routed) wire2.send({
+    for (const stamped of routed) wire.send({
       jsonrpc: "2.0",
       ...stamped
     }).catch((error62) => reportError(toError(error62)));
@@ -39940,7 +39940,7 @@ function serveStdio(factory, options = {}) {
           }
         };
       } else reply2 = listenRouter.serve(message);
-      await wire2.send("error" in reply2 ? reply2 : {
+      await wire.send("error" in reply2 ? reply2 : {
         jsonrpc: "2.0",
         method: reply2.method,
         params: reply2.params
@@ -39975,7 +39975,7 @@ function serveStdio(factory, options = {}) {
       installModernOnlyHandlers(server, SUPPORTED_MODERN_PROTOCOL_VERSIONS);
       listenRouter.setServerCapabilities(server.getCapabilities(), serverIdentityOf(server));
     }
-    const channel = new StdioConnectionChannel(wire2, () => onInstanceClosed(channel), era === "modern" ? modernOutboundIntercept : void 0);
+    const channel = new StdioConnectionChannel(wire, () => onInstanceClosed(channel), era === "modern" ? modernOutboundIntercept : void 0);
     await product.connect(channel);
     return {
       product,
@@ -40121,26 +40121,26 @@ function serveStdio(factory, options = {}) {
     closing2 = true;
     const current = state;
     state = { phase: "closed" };
-    for (const result of listenRouter.teardownAll()) await wire2.send(result).catch((error62) => reportError(toError(error62)));
+    for (const result of listenRouter.teardownAll()) await wire.send(result).catch((error62) => reportError(toError(error62)));
     if (current.phase === "probe" || current.phase === "pinned") await current.instance.product.close().catch((error62) => reportError(toError(error62)));
-    await wire2.close().catch((error62) => reportError(toError(error62)));
+    await wire.close().catch((error62) => reportError(toError(error62)));
   };
-  wire2.onmessage = (message) => {
+  wire.onmessage = (message) => {
     queue.push(message);
     pump();
   };
-  wire2.onerror = (error62) => {
+  wire.onerror = (error62) => {
     reportError(error62);
     if (state.phase === "probe" || state.phase === "pinned") state.instance.channel.onerror?.(error62);
   };
-  wire2.onclose = () => {
+  wire.onclose = () => {
     if (closing2 || state.phase === "closed") return;
     closing2 = true;
     const current = state;
     state = { phase: "closed" };
     if (current.phase === "probe" || current.phase === "pinned") current.instance.product.close().catch((error62) => reportError(toError(error62)));
   };
-  const started = wire2.start().catch((error62) => {
+  const started = wire.start().catch((error62) => {
     reportError(toError(error62));
     throw error62;
   });
@@ -40236,7 +40236,7 @@ var init_stdio = __esm({
       send(message) {
         if (this._closed) return Promise.reject(/* @__PURE__ */ new Error("StdioServerTransport is closed"));
         return new Promise((resolve2, reject) => {
-          const json3 = serializeMessage(message);
+          const json2 = serializeMessage(message);
           let settled = false;
           const onError = (error62) => {
             if (settled) return;
@@ -40253,7 +40253,7 @@ var init_stdio = __esm({
             resolve2();
           };
           this._stdout.once("error", onError);
-          if (this._stdout.write(json3)) {
+          if (this._stdout.write(json2)) {
             if (settled) return;
             settled = true;
             this._stdout.off("error", onError);
@@ -40502,6 +40502,17 @@ var init_hooks = __esm({
 });
 
 // local/src/edit.ts
+function dated(text3) {
+  const day3 = /^(\d{4})-(\d{2})-(\d{2})/.exec(text3);
+  const time3 = /(?:^|[Tt ])(\d{2}):(\d{2}):(\d{2})/.exec(text3);
+  const zone = time3 ? /[+-](\d{2}):(\d{2})$/.exec(text3) : null;
+  if (day3) {
+    const [year, month2, date5] = day3.slice(1).map(Number);
+    if (month2 < 1 || month2 > 12 || date5 < 1 || date5 > new Date(Date.UTC(year, month2, 0)).getUTCDate()) return false;
+  }
+  if (time3 && (Number(time3[1]) > 23 || Number(time3[2]) > 59 || Number(time3[3]) > 59)) return false;
+  return !zone || Number(zone[1]) < 24 && Number(zone[2]) < 60;
+}
 function loose(text3) {
   try {
     return JSON.parse(text3 ?? "");
@@ -40677,11 +40688,16 @@ function peek(text3, path) {
   const { items } = find(study(text3), path);
   return items.length === path.length ? plain2(path.length ? items[items.length - 1].node : study(text3)) : void 0;
 }
-function add(text3, box, label3, value, nl, unit) {
+function add(text3, box, label3, value, nl, unit, first) {
   const close = box.to - 1;
   const last = box.items.at(-1);
   const edge = head(text3, close);
   const draw = (lead2) => JSON.stringify(value, null, unit).split("\n").join(nl + lead2);
+  const one = box.items[0];
+  if (first && one) {
+    const own4 = blank3(text3.slice(head(text3, one.at), one.at));
+    return own4 ? `${text3.slice(0, head(text3, one.at))}${pad(text3, one.at)}${label3}${draw(pad(text3, one.at))},${nl}${text3.slice(head(text3, one.at))}` : `${text3.slice(0, one.at)}${label3}${JSON.stringify(value)}, ${text3.slice(one.at)}`;
+  }
   if (blank3(text3.slice(edge, close))) {
     const lead2 = last && blank3(text3.slice(head(text3, last.at), last.at)) ? pad(text3, last.at) : pad(text3, box.from) + unit;
     const row = `${lead2}${label3}${draw(lead2)}${last && last.comma >= 0 ? "," : ""}${nl}`;
@@ -40721,7 +40737,7 @@ function drop2(text3, box, at2) {
   }
   return rest;
 }
-function put(text3, path, value) {
+function put(text3, path, value, first = false) {
   const { boxes, items } = find(study(text3), path);
   const nl = text3.includes("\r\n") ? "\r\n" : "\n";
   const unit = /\n([ \t]+)"/.exec(text3)?.[1] ?? "  ";
@@ -40736,15 +40752,16 @@ function put(text3, path, value) {
   const step = path[items.length];
   const box = boxes[boxes.length - 1];
   if (path.slice(items.length + 1).some((one) => typeof one === "number") || typeof step === "number" && step !== box.items.length) throw new Odd(LAYOUT);
-  return proven(text3, add(text3, box, typeof step === "number" ? "" : `${JSON.stringify(step)}: `, nest(path.slice(items.length + 1)), nl, unit), path, false, value);
+  return proven(text3, add(text3, box, typeof step === "number" ? "" : `${JSON.stringify(step)}: `, nest(path.slice(items.length + 1)), nl, unit, first), path, false, value);
 }
 function pull(text3, path, kept) {
   const { boxes, items, index } = find(study(text3), path);
   if (items.length < path.length) return text3;
-  const lone = (box) => box.items.length === 1 && blank3(text3.slice(box.from + 1, box.items[0].at)) && blank3(text3.slice(box.items[0].node.to, box.to - 1).replace(",", ""));
+  const lone = (box2) => box2.items.length === 1 && blank3(text3.slice(box2.from + 1, box2.items[0].at)) && blank3(text3.slice(box2.items[0].node.to, box2.to - 1).replace(",", ""));
   let depth = path.length - 1;
   while (depth > 0 && lone(boxes[depth]) && !kept(path.slice(0, depth).map(String))) depth -= 1;
-  return proven(text3, drop2(text3, boxes[depth], index[depth]), path, true);
+  const box = boxes[depth];
+  return proven(text3, depth > 0 && lone(box) ? `${text3.slice(0, box.from)}${box.kind === "a" ? "[]" : "{}"}${text3.slice(box.to)}` : drop2(text3, box, index[depth]), path, true);
 }
 function closing(text3, at2) {
   for (let i = at2 + 1; i < text3.length; i += 1) {
@@ -40786,6 +40803,7 @@ function chart(source2) {
   });
   let at2 = 0;
   let depth = 0;
+  const anchors = /* @__PURE__ */ new Set();
   const odd = () => {
     throw new Odd(LAYOUT);
   };
@@ -40806,8 +40824,13 @@ function chart(source2) {
       if (c >= text3.length) {
         [r, c] = [r + 1, 0];
         if (r >= rows.length || MARKS2.test(rows[r].text)) odd();
-      } else if (text3[c] === "\\" && mark2 === '"') c += 2;
-      else if (text3[c] !== mark2) c += 1;
+      } else if (text3[c] === "\\" && mark2 === '"') {
+        const next = text3[c + 1];
+        const size3 = next === "x" ? 2 : next === "u" ? 4 : next === "U" ? 8 : 0;
+        if (size3 && !new RegExp(`^[0-9a-fA-F]{${size3}}$`).test(text3.slice(c + 2, c + 2 + size3))) odd();
+        if (next !== void 0 && !size3 && !'0abt	nvfre "/\\N_LP'.includes(next)) odd();
+        c += next === void 0 ? 1 : 2 + size3;
+      } else if (text3[c] !== mark2) c += 1;
       else if (mark2 === "'" && text3[c + 1] === "'") c += 2;
       else return [r, c + 1];
     }
@@ -40872,6 +40895,7 @@ function chart(source2) {
       while (wide(text3[i])) i += 1;
       const prop = /^[&!][^ \t]*/.exec(text3.slice(i))?.[0];
       if (!prop) break;
+      if (prop[0] === "&") anchors.add(prop.slice(1));
       mark2 += `${prop} `;
       i += prop.length;
     }
@@ -40884,7 +40908,8 @@ function chart(source2) {
       at2 = row + 1;
       skip();
       const next = rows[at2];
-      const node3 = next && next.dent > dent ? block3(next.dent) : next && beside2 && next.dent === dent && dash(next.body) ? seq(dent) : null;
+      const deeper = next && next.dent > dent ? next : null;
+      const node3 = deeper ? deeper.tab ? odd() : dash(deeper.body) || keyed(deeper.body) ? block4(deeper.dent) : value(at2, deeper.dent, dent, false) : next && beside2 && next.dent === dent && dash(next.body) ? seq(dent) : null;
       if (!node3) return leaf(row + 1, i, null, null);
       node3.mark = mark2 + node3.mark;
       return node3;
@@ -40894,11 +40919,18 @@ function chart(source2) {
       if (!top || top[2] && top[4]) return odd();
       let deep = top[3] ? dent + Number(top[3]) : -1;
       let last = row + 1;
+      let lead2 = 0;
       let k = row + 1;
       for (; k < rows.length; k += 1) {
-        if (blank3(rows[k].text)) continue;
-        if (deep < 0 && rows[k].dent > dent) deep = rows[k].dent;
-        if (deep < 0 || rows[k].dent < deep) break;
+        const line3 = rows[k];
+        if (blank3(line3.text)) {
+          if (deep < 0) lead2 = line3.text.includes("	") ? odd() : Math.max(lead2, line3.text.length);
+          else if (line3.dent < deep && line3.text.length > line3.dent) odd();
+          else if (line3.text.length > deep) last = k + 1;
+          continue;
+        }
+        if (deep < 0 && line3.dent > dent) deep = lead2 > line3.dent ? odd() : line3.dent;
+        if (deep < 0 || line3.dent < deep) break;
         last = k + 1;
       }
       const keep2 = (top[2] || top[4]) === "+";
@@ -40918,11 +40950,12 @@ function chart(source2) {
       tailed(pos.r, pos.c);
       return leaf(pos.r + 1, pos.r === row ? pos.c : -1, ["flow", held3], held3);
     }
-    if (rest[0] === "*") return /^\*[^ \t]+[ \t]*(#.*)?$/.test(rest) ? leaf(row + 1, text3.length, ["alias", bare2(rest)], void 0) : odd();
+    if (rest[0] === "*") return /^\*[^ \t]+[ \t]*(#.*)?$/.test(rest) && anchors.has(bare2(rest).slice(1)) ? leaf(row + 1, text3.length, ["alias", bare2(rest)], void 0) : odd();
     const first = bare2(rest);
     const parts = [first];
     let end2 = row + 1;
-    if (/:[ \t]|:$/.test(first) || dash(first) || first.startsWith("? ")) odd();
+    let shut2 = /[ \t]#/.test(rest);
+    if (/:[ \t]|:$/.test(first) || dash(first) || first.startsWith("? ") || /^[%@`,\]}]/.test(rest)) odd();
     for (let k = row + 1; k < rows.length; k += 1) {
       const line3 = rows[k];
       if (blank3(line3.text)) {
@@ -40931,7 +40964,8 @@ function chart(source2) {
       }
       if (line3.dent <= dent || line3.body[0] === "#") break;
       const more = bare2(line3.body);
-      if (line3.tab || /:[ \t]|:$/.test(more)) odd();
+      if (shut2 || line3.tab || /:[ \t]|:$/.test(more)) odd();
+      shut2 = /[ \t]#/.test(line3.body);
       parts.push(more);
       end2 = k + 1;
     }
@@ -40978,7 +41012,7 @@ function chart(source2) {
       if (rest !== "" && rest[0] !== "#" && (dash(rest) || keyed(rest))) {
         line3.dent = dent + 1 + inner.length - rest.length;
         line3.body = rest;
-        item = block3(line3.dent);
+        item = block4(line3.dent);
       } else item = value(at2, dent + 1, dent, false);
       node3.items.push(item);
       node3.end = item.end;
@@ -40986,7 +41020,7 @@ function chart(source2) {
     depth -= 1;
     return node3;
   };
-  const block3 = (dent) => {
+  const block4 = (dent) => {
     const line3 = rows[at2];
     if (line3.tab) odd();
     return dash(line3.body) ? seq(dent) : keyed(line3.body) ? map2(dent) : odd();
@@ -40996,7 +41030,7 @@ function chart(source2) {
   skip();
   if (!rows[at2]) return { rows, ended, bom, root: null };
   if (rows[at2].dent !== 0 || MARKS2.test(rows[at2].text) || rows[at2].text[0] === "%") odd();
-  const root2 = block3(0);
+  const root2 = block4(0);
   skip();
   if (root2.kind !== "map" || rows[at2]) odd();
   return { rows, ended, bom, root: root2 };
@@ -41015,7 +41049,7 @@ function bed(text3, top) {
   if (pairs2.some((one) => !one.quoted && !PLAINKEY.test(one.key)) || hits.length > 1 || hits.some((one) => one.quoted || one.node.mark)) throw new Odd(LAYOUT);
   const pair = hits[0] ?? null;
   const node3 = pair?.node;
-  const empty = node3?.kind === "leaf" && node3.stop >= 0 && (node3.value === null || isObj(node3.value) && !Object.keys(node3.value).length);
+  const empty = node3?.kind === "leaf" && node3.row === pair?.row && node3.stop >= 0 && (node3.value === null || isObj(node3.value) && !Object.keys(node3.value).length);
   if (node3 && node3.kind !== "map" && !empty) throw new Odd(LAYOUT);
   const kids = node3?.kind === "map" ? node3.pairs : [];
   if (kids.some((kid) => !kid.quoted && !PLAINKEY.test(kid.key))) throw new Odd(LAYOUT);
@@ -41038,6 +41072,14 @@ function own3(b, name) {
 function held2(text3, top, name) {
   const kid = own3(bed(text3, top), name);
   return kid ? worth(kid.node) ?? null : void 0;
+}
+function tops(text3, top) {
+  try {
+    return bed(text3 ?? "", top).pair !== null;
+  } catch (error62) {
+    if (!(error62 instanceof Odd)) throw error62;
+    return false;
+  }
 }
 function plant(text3, top, name, fields, vital) {
   const b = bed(text3, top);
@@ -41066,17 +41108,17 @@ function plant(text3, top, name, fields, vital) {
     }
   } else {
     const lead2 = " ".repeat(b.kids[0]?.dent ?? 2);
-    const block3 = [`${lead2}${name}:`, ...fields.map(([key, value]) => `${lead2}${lead2}${key}: ${value}`)].map((row) => row + cr);
+    const block4 = [`${lead2}${name}:`, ...fields.map(([key, value]) => `${lead2}${lead2}${key}: ${value}`)].map((row) => row + cr);
     const node3 = b.pair?.node;
     if (!b.pair || !node3) {
-      lines2.push(`${top}:${cr}`, ...block3);
+      lines2.push(`${top}:${cr}`, ...block4);
       ended = true;
     } else if (node3.kind === "leaf") {
       const raw2 = lines2[b.pair.row];
       const [lead0, tail] = [raw2.slice(0, node3.col), raw2.slice(node3.stop)];
       lines2[b.pair.row] = blank3(tail) ? lead0.trimEnd() + cr : lead0 + tail.trimStart();
-      lines2.splice(b.pair.row + 1, 0, ...block3);
-    } else lines2.splice(node3.end, 0, ...block3);
+      lines2.splice(b.pair.row + 1, 0, ...block4);
+    } else lines2.splice(node3.end, 0, ...block4);
   }
   const out = bound(b, lines2, ended);
   const back = bed(out, top);
@@ -41109,17 +41151,24 @@ function tabled(text3) {
   const bad = () => {
     throw new Odd(TABLED);
   };
+  const plain4 = (c, long) => {
+    const code = c.charCodeAt(0);
+    return c === "	" || long && (c === "\n" || c === "\r" && text3[i + 1] === "\n") || code >= 32 && code !== 127;
+  };
+  const remark = () => {
+    while (i < text3.length && text3[i] !== "\n" && !(text3[i] === "\r" && text3[i + 1] === "\n")) i = plain4(text3[i], false) ? i + 1 : bad();
+  };
   const gap = (lines2) => {
     for (; ; ) {
       const c = text3[i];
-      if (c === " " || c === "	" || lines2 && (c === "\n" || c === "\r")) i += 1;
-      else if (lines2 && c === "#") i = text3.indexOf("\n", i) < 0 ? text3.length : text3.indexOf("\n", i);
+      if (c === " " || c === "	" || lines2 && (c === "\n" || c === "\r" && text3[i + 1] === "\n")) i += 1;
+      else if (lines2 && c === "#") remark();
       else return;
     }
   };
   const close = () => {
     gap(false);
-    if (text3[i] === "#") i = text3.indexOf("\n", i) < 0 ? text3.length : text3.indexOf("\n", i);
+    if (text3[i] === "#") remark();
     if (text3[i] === "\r") i += 1;
     if (i < text3.length && text3[i] !== "\n") bad();
     i = Math.min(i + 1, text3.length);
@@ -41128,7 +41177,7 @@ function tabled(text3) {
   const word3 = () => {
     const mark2 = text3[i];
     const long = text3.startsWith(mark2.repeat(3), i);
-    const codes = { b: "\b", t: "	", n: "\n", f: "\f", r: "\r", e: "\x1B", '"': '"', "\\": "\\" };
+    const codes = { b: "\b", t: "	", n: "\n", f: "\f", r: "\r", '"': '"', "\\": "\\" };
     let out2 = "";
     i += long ? 3 : 1;
     if (long && text3[i] === "\r") i += 1;
@@ -41143,12 +41192,13 @@ function tabled(text3) {
         return out2 + (long ? mark2.repeat(run4 - 3) : "");
       }
       if (c !== "\\" || mark2 !== '"') {
+        if (!plain4(c, long)) bad();
         out2 += c;
         i += 1;
         continue;
       }
       const next = text3[i + 1] ?? "";
-      const size3 = next === "u" ? 4 : next === "U" ? 8 : next === "x" ? 2 : 0;
+      const size3 = next === "u" ? 4 : next === "U" ? 8 : 0;
       const hex3 = text3.slice(i + 2, i + 2 + size3);
       if (Object.hasOwn(codes, next)) {
         out2 += codes[next];
@@ -41188,19 +41238,20 @@ function tabled(text3) {
     if (c !== "[" && c !== "{") {
       BARE.lastIndex = i;
       const found = BARE.exec(text3)?.[0] ?? "";
-      if (!FORMS.test(found)) bad();
+      if (!FORMS.test(found) || !dated(found)) bad();
       i += found.length;
       return { from, to: i, value: { raw: found }, items: [], pairs: [] };
     }
     if ((depth += 1) > LEVELS) throw new Odd(DEEP);
     const end2 = c === "[" ? "]" : "}";
+    const list4 = c === "[";
     const items = [];
     const pairs2 = [];
     i += 1;
     for (; ; ) {
-      gap(true);
-      if (text3[i] === end2) break;
-      if (c === "[") items.push(value());
+      gap(list4);
+      if (text3[i] === end2 && (list4 || !pairs2.length)) break;
+      if (list4) items.push(value());
       else {
         const keys = path();
         if (text3[i] !== "=") bad();
@@ -41208,9 +41259,10 @@ function tabled(text3) {
         gap(false);
         pairs2.push({ path: keys, value: value() });
       }
-      gap(true);
+      gap(list4);
       if (text3[i] === ",") i += 1;
       else if (text3[i] !== end2) bad();
+      else if (!list4) break;
     }
     i += 1;
     depth -= 1;
@@ -41221,7 +41273,7 @@ function tabled(text3) {
   const out = [];
   for (; ; ) {
     gap(true);
-    if (i >= text3.length) return out;
+    if (i >= text3.length) return settle2(out, text3);
     const from = head(text3, i);
     if (text3[i] !== "[") {
       const keys2 = path();
@@ -41239,6 +41291,59 @@ function tabled(text3) {
     i += array2 ? 2 : 1;
     out.push({ from, to: close(), head: true, array: array2, path: keys, value: null });
   }
+}
+function settle2(rows, text3) {
+  const bad = () => {
+    throw new Odd(TABLED);
+  };
+  const step = (from, key, make) => {
+    const next = from.keys.get(key);
+    if (!next) {
+      const made = room(make);
+      from.keys.set(key, made);
+      return made;
+    }
+    if (next.kind === "list") return next.items[next.items.length - 1];
+    return next.kind === "leaf" || next.how === "fixed" ? bad() : next;
+  };
+  const shape2 = (value) => {
+    if (text3[value.from] === "[") value.items.forEach(shape2);
+    if (text3[value.from] !== "{") return { kind: "leaf" };
+    const made = room("fixed");
+    for (const pair of value.pairs) fill(made, pair.path, pair.value);
+    return made;
+  };
+  const fill = (into, path, value) => {
+    let at2 = into;
+    for (const key of path.slice(0, -1)) {
+      const next = at2.keys.get(key);
+      if (next && (next.kind !== "table" || next.how !== "dots")) bad();
+      at2 = step(at2, key, "dots");
+    }
+    if (at2.keys.has(path[path.length - 1])) bad();
+    at2.keys.set(path[path.length - 1], shape2(value));
+  };
+  const root2 = room("root");
+  let now = root2;
+  for (const row of rows) {
+    if (!row.head) {
+      if (row.value) fill(now, row.path, row.value);
+      continue;
+    }
+    let at2 = root2;
+    for (const key of row.path.slice(0, -1)) at2 = step(at2, key, "soft");
+    const last = row.path[row.path.length - 1];
+    const was = at2.keys.get(last);
+    now = room("head");
+    if (row.array && was?.kind === "list") was.items.push(now);
+    else if (row.array && !was) at2.keys.set(last, { kind: "list", items: [now] });
+    else if (!row.array && !was) at2.keys.set(last, now);
+    else if (!row.array && was?.kind === "table" && was.how === "soft") {
+      was.how = "head";
+      now = was;
+    } else bad();
+  }
+  return rows;
 }
 function lined(text3) {
   const starts = [0];
@@ -41321,8 +41426,11 @@ function enlist(text3, list4, name, fields, vital) {
     if (!todo.length) return null;
     for (const spot of todo) out = out.slice(0, spot.at.from) + want.get(spot.key) + out.slice(spot.at.to);
   } else if (r.root?.value) {
-    if (r.root.value.items.length) throw new Odd(`has ${list4} in a form unsafe for a text edit`);
-    out = `${text3.slice(0, r.root.value.from + 1)}{ ${fields.map(([key, value]) => `${key} = ${value}`).join(", ")} }${text3.slice(r.root.value.from + 1)}`;
+    const items = r.root.value.items;
+    const table = `{ ${fields.map(([key, value]) => `${key} = ${value}`).join(", ")} }`;
+    const last = items.at(-1);
+    if (items.some((item) => text3[item.from] !== "{")) throw new Odd(`has ${list4} in a form unsafe for a text edit`);
+    out = last ? `${text3.slice(0, last.to)}, ${table}${text3.slice(last.to)}` : `${text3.slice(0, r.root.value.from + 1)}${table}${text3.slice(r.root.value.from + 1)}`;
   } else {
     const rows = [`[[${list4}]]`, ...fields.map(([key, value]) => `${key} = ${value}`)].map((row) => row + cr);
     out = `${text3}${text3 === "" || text3.endsWith("\n") ? "" : `${cr}
@@ -41344,10 +41452,25 @@ function delist(text3, list4, name) {
     const prev = head(text3, from - 1);
     return [from > 0 && blank3(text3.slice(prev, from)) ? prev : from, part[part.length - 1].to];
   });
-  if (seat.item) {
-    const after2 = /^\s*,[ \t]*/.exec(text3.slice(seat.item.to))?.[0].length ?? 0;
-    const before = after2 ? 0 : /,\s*$/.exec(text3.slice(0, seat.item.from))?.[0].length ?? 0;
-    cuts.push([seat.item.from - before, seat.item.to + after2]);
+  if (seat.item && r.root?.value) {
+    const item = seat.item;
+    const items = r.root.value.items;
+    const k = items.indexOf(item);
+    const comma = (from, to) => {
+      for (let at2 = from; at2 < to; at2 += 1) {
+        if (text3[at2] === "#") at2 = text3.indexOf("\n", at2) < 0 ? to : text3.indexOf("\n", at2);
+        else if (text3[at2] === ",") return at2;
+      }
+      return -1;
+    };
+    const after2 = comma(item.to, items[k + 1]?.from ?? r.root.value.to - 1);
+    const before = after2 < 0 && k > 0 ? comma(items[k - 1].to, item.from) : -1;
+    const wide2 = (at2) => at2 + 1 + (/^[ \t]*/.exec(text3.slice(at2 + 1))?.[0].length ?? 0);
+    if (after2 >= 0 && !text3.slice(item.to, after2).includes("#")) cuts.push([item.from, wide2(after2)]);
+    else if (after2 >= 0) cuts.push([item.from, item.to], [after2, wide2(after2)]);
+    else if (before >= 0 && !text3.slice(before, item.from).includes("#")) cuts.push([before, item.to]);
+    else if (before >= 0) cuts.push([before, before + 1], [item.from, item.to]);
+    else cuts.push([item.from, item.to]);
   }
   let out = text3;
   for (const [from, to] of cuts.sort((x, y) => y[0] - x[0])) out = out.slice(0, from) + out.slice(to);
@@ -41355,7 +41478,7 @@ function delist(text3, list4, name) {
   if (back.mine.length || sketch(text3, r) !== sketch(out, back)) throw new Odd(`has ${list4} in a form unsafe for a text edit`);
   return out;
 }
-var LAYOUT, UNSAFE, NOTED, DEEP, MARKED, TABLED, BOM, LEVELS, TOKEN, PLAINKEY, MARKS2, BARE, FORMS, Odd, isObj, same2, blank3, head, pad, wide, set2, known2, bound;
+var LAYOUT, UNSAFE, NOTED, DEEP, MARKED, TABLED, BOM, LEVELS, TOKEN, PLAINKEY, MARKS2, BARE, FORMS, Odd, room, isObj, same2, blank3, head, pad, wide, set2, known2, bound;
 var init_edit = __esm({
   "local/src/edit.ts"() {
     "use strict";
@@ -41371,9 +41494,10 @@ var init_edit = __esm({
     PLAINKEY = /^[A-Za-z0-9_][\w .@/+-]*$/;
     MARKS2 = /^(---|\.\.\.)([ \t]|$)/;
     BARE = /[^\s,\]}#]+(?: \d{2}:[^\s,\]}#]+)?/y;
-    FORMS = /^(true|false|[+-]?(inf|nan)|0x[0-9A-Fa-f_]+|0o[0-7_]+|0b[01_]+|[+-]?\d[\d_]*(\.\d[\d_]*)?([eE][+-]?\d[\d_]*)?|\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:\d{2})?)?|\d{2}:\d{2}(:\d{2}(\.\d+)?)?)$/;
+    FORMS = /^(true|false|[+-]?(inf|nan)|0x[0-9A-Fa-f](_?[0-9A-Fa-f])*|0o[0-7](_?[0-7])*|0b[01](_?[01])*|[+-]?(0|[1-9](_?\d)*)(\.\d(_?\d)*)?([eE][+-]?\d(_?\d)*)?|\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})?)?|\d{2}:\d{2}:\d{2}(\.\d+)?)$/;
     Odd = class extends Error {
     };
+    room = (how) => ({ kind: "table", how, keys: /* @__PURE__ */ new Map() });
     isObj = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
     same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     blank3 = (text3) => text3.trim() === "";
@@ -41389,14 +41513,6 @@ var init_edit = __esm({
 // local/src/install.ts
 import fs from "node:fs";
 import { dirname, isAbsolute, join as join2, posix, relative, win32 } from "node:path";
-function strict(text3) {
-  const doc = loose(text3);
-  if (doc === void 0) throw new Odd(STRICT);
-  if (!isObj(doc)) throw new Odd(LAYOUT);
-  const wide2 = text3.replace(/"(?:[^"\\]|\\.)*"/g, "").match(/(?<![\d.eE+-])-?\d{16,}(?![\d.eE])/g) ?? [];
-  if (risky(doc) || wide2.some((digits) => !Number.isSafeInteger(Number(digits)))) throw new Odd(NUMBERS);
-  return doc;
-}
 function dig(value, ...keys) {
   let at2 = value;
   for (const key of keys) at2 = isObj(at2) && Object.hasOwn(at2, key) ? at2[key] : void 0;
@@ -41466,6 +41582,10 @@ function former(server) {
   if (typeof args2[0] === "string" && args2[1] === "mcp" && args2[2] === "--agent") return [args2[0]];
   return typeof command2 === "string" && args2[0] === "mcp" && args2[1] === "--agent" ? [command2] : [];
 }
+function local2(value) {
+  const run4 = dig(value, "command");
+  return former(Array.isArray(run4) ? { command: run4[0], args: run4.slice(1) } : value).length > 0;
+}
 function owned(p, apps) {
   const marks = apps.filter(Boolean).flatMap((app) => {
     const [hook, one] = [beside(app, p), beside(app, p, NAME)];
@@ -41475,19 +41595,6 @@ function owned(p, apps) {
     const text3 = dig(value, "command");
     return typeof text3 === "string" && text3.includes(" --agent ") && marks.some((mark2) => text3.includes(mark2));
   };
-}
-function earlier(file3) {
-  const text3 = read2(file3 + BACKUP);
-  const doc = loose(text3) ?? relaxed(text3);
-  const had = (...path) => {
-    let at2 = doc;
-    for (const key of path) {
-      if (!isObj(at2) || !Object.hasOwn(at2, key)) return false;
-      at2 = at2[key];
-    }
-    return true;
-  };
-  return { backed: text3 !== null, had };
 }
 function print(doc, before) {
   const indent = /\n([ \t]+)"/.exec(before ?? "")?.[1] ?? "  ";
@@ -41530,117 +41637,227 @@ function guarded(target, p, on, hand, make) {
   if (!why) return out;
   return on || edit || HINT.test(before ?? "") ? [alone(file3, before, why, on, hand)] : [];
 }
-function fit2(target, p, on, things, hand, craft) {
+function book(p) {
+  if (!p.state) return null;
+  const file3 = join2(p.state, RECORD);
+  const all = loose(read2(file3));
+  return { file: file3, all: isObj(all) ? all : {} };
+}
+function mind(p, file3, kept, craft, legacy) {
+  const entry2 = book(p)?.all[file3];
+  const made = dig(entry2, "made");
+  if (Array.isArray(made)) return { made: (keys) => made.some((one) => same3(one, keys)), sure: true, whole: dig(entry2, "whole") === true };
+  if (kept !== null) return { made: (keys) => !craft.has(kept, keys), sure: true, whole: false };
+  return { made: () => legacy, sure: false, whole: null };
+}
+function fit2(target, p, on, hand, craft, legacy = false) {
   return guarded(target, p, on, hand, (file3, before) => {
-    if (on) {
-      const next = craft.add(before);
-      const verb = before === null ? "created" : next?.had ? "updated" : "added";
-      return next ? [{ file: file3, what: say(file3, things, verb, p.app), before, after: next.text, copy: !next.had }] : [];
-    }
-    const rest = before === null ? null : craft.cut(before);
-    if (rest === null) return [];
     const raw2 = fs.existsSync(file3 + BACKUP) ? fs.readFileSync(file3 + BACKUP) : null;
     const kept = raw2 === null ? null : raw2.toString("utf8");
-    let made = null;
+    const valid = raw2 === null || Buffer.from(kept ?? "", "utf8").equals(raw2);
+    const known3 = mind(p, file3, valid ? kept : null, craft, legacy);
+    const record2 = book(p)?.file;
+    if (on) {
+      const next = craft.add(before, known3);
+      if (!next) return [];
+      const verb = before === null ? "created" : next.had ? "updated" : "added";
+      const note2 = record2 ? { note: { record: record2, made: next.made, whole: before === null, fresh: !next.had } } : {};
+      return [{ file: file3, what: say(file3, list2(next.names), verb, p.app), before, after: next.text, copy: !next.had, ...note2 }];
+    }
+    if (before === null) return [];
+    const rest = craft.cut(before, known3);
+    if (rest === null) return [];
+    let after2 = rest.text;
     try {
-      const again = raw2 === null || Buffer.from(kept ?? "", "utf8").equals(raw2) ? craft.add(kept) : null;
-      made = again && !again.had ? craft.cut(again.text) : null;
+      const again = valid && (kept !== null || known3.whole !== false) ? craft.add(kept, { made: () => false, sure: true }) : null;
+      const sharp = kept === null ? known3 : { made: (keys) => !!again?.made.some((one) => same3(one, keys)), sure: true };
+      const made = again && !again.had ? craft.cut(again.text, sharp) : null;
+      if (made !== null && craft.like(made.text) === craft.like(rest.text)) after2 = kept;
     } catch (error62) {
       if (!(error62 instanceof Odd) && !(error62 instanceof RangeError)) throw error62;
     }
-    const after2 = made !== null && craft.like(made) === craft.like(rest) ? kept : rest;
-    return [{ file: file3, what: say(file3, things, after2 === null ? "gone" : "removed", p.app), before, after: after2 }];
+    return [{ file: file3, what: say(file3, list2(rest.names), after2 === null ? "gone" : "removed", p.app), before, after: after2, ...record2 ? { note: { record: record2 } } : {} }];
   });
 }
-function strip(items, nested, mine) {
-  const kept = [];
-  let at2 = -1;
-  for (const item of items) {
-    const inner = nested ? dig(item, "hooks") : void 0;
-    const rest = Array.isArray(inner) ? inner.filter((hook) => !mine(hook)) : [];
-    const hit = Array.isArray(inner) ? rest.length < inner.length : !nested && mine(item);
-    if (hit && at2 < 0) at2 = kept.length;
-    if (!hit) kept.push(item);
-    else if (rest.length && isObj(item)) kept.push({ ...item, hooks: rest });
+function has(text3, keys) {
+  if (hollow(text3)) return false;
+  try {
+    return peek(text3, keys) !== void 0;
+  } catch (error62) {
+    if (error62 instanceof Odd) return true;
+    throw error62;
   }
-  return { kept, at: at2 };
 }
-function wire(doc, target, on, mine, file3) {
-  const { backed, had } = earlier(file3);
-  const parts = [];
-  let next = doc;
-  let old = false;
-  const stamped = (mark2, body2) => {
-    if (on && !Object.hasOwn(next, mark2)) next = { [mark2]: 1, ...next };
-    if (!on && next[mark2] === 1 && !had(mark2) && (backed || !Object.hasOwn(next, body2))) next = drop3(next, mark2);
+function absent(text3, path) {
+  return path.slice(0, -1).flatMap((_key, n) => peek(text3, path.slice(0, n + 1)) === void 0 ? [path.slice(0, n + 1)] : []);
+}
+function exact(text3) {
+  const doc = loose(text3.startsWith(BOM) ? text3.slice(1) : text3);
+  if (!isObj(doc)) throw new Odd(doc === void 0 ? STRICT : LAYOUT);
+}
+function entry(path, server, fresh2, strict, stamp2 = "") {
+  const whole = [...path, NAME];
+  const names = [`the server ${NAME}`];
+  const now = (text3) => {
+    if (strict) exact(text3);
+    const mark2 = stamp2 ? peek(text3, [stamp2]) : void 0;
+    if (mark2 !== void 0 && mark2 !== 1) throw new Odd(LAYOUT);
+    const had = peek(text3, whole);
+    if (had !== void 0 && !local2(had)) throw new Odd(isObj(had) ? FOREIGN : UNSAFE);
+    return had;
   };
-  if (target.server) {
-    const under = target.under ?? SERVERS;
-    const servers = doc[under] === void 0 ? {} : doc[under];
-    if (!isObj(servers) || target.stamp && Object.hasOwn(doc, target.stamp) && doc[target.stamp] !== 1) throw new Odd(LAYOUT);
-    const now = Object.hasOwn(servers, NAME) ? servers[NAME] : void 0;
-    const want = !on ? void 0 : isObj(now) && typeof now.command === "string" ? { ...now, ...target.server } : target.server;
-    if (!same3(now, want)) {
-      const rest = on ? { ...servers, [NAME]: want } : drop3(servers, NAME);
-      next = Object.keys(rest).length || had(under) ? { ...next, [under]: rest } : drop3(next, under);
-      if (target.stamp) stamped(target.stamp, under);
-      parts.push(`the server ${NAME}`);
-      old = now !== void 0;
-    }
-  }
-  if (target.block) {
-    const now = Object.hasOwn(doc, NAME) ? doc[NAME] : void 0;
-    if (!same3(now, on ? target.block : void 0)) {
-      next = on ? { ...next, [NAME]: target.block } : drop3(next, NAME);
-      parts.push(`the ${NAME} hooks for ${list2(Object.keys(target.block))}`);
-      old = now !== void 0;
-    }
-  }
-  if (target.hooks) {
-    const { events, nested, version: version2, entry, groups, root: root2 } = target.hooks;
-    const fresh2 = (event) => groups?.[event] ?? [entry];
-    const hooks = root2 ? doc : doc.hooks === void 0 ? {} : doc.hooks;
-    const above = root2 ? [] : ["hooks"];
-    if (!isObj(hooks)) throw new Odd(LAYOUT);
-    const out = [];
-    let hit = false;
-    for (const [event, items] of Object.entries(hooks)) {
-      const wanted = on && events.includes(event);
-      if (!Array.isArray(items)) {
-        if (wanted) throw new Odd(LAYOUT);
-        out.push([event, items]);
-        continue;
+  const stamped = (text3, made) => {
+    if (!stamp2 || peek(text3, [stamp2]) !== void 0) return text3;
+    made.push([stamp2]);
+    return put(text3, [stamp2], 1, true);
+  };
+  return {
+    like: squeezed,
+    has,
+    add(text3) {
+      if (text3 === null || hollow(text3)) {
+        const doc = whole.reduceRight((inner, key) => ({ [key]: inner }), fresh2);
+        const made2 = [...whole.slice(0, -1).map((_key, n) => whole.slice(0, n + 1)), ...stamp2 ? [[stamp2]] : []];
+        return { text: (text3?.startsWith(BOM) ? BOM : "") + print(stamp2 ? { [stamp2]: 1, ...doc } : doc, null), had: false, made: made2, names };
       }
-      const { kept, at: at2 } = strip(items, nested, mine);
-      hit ||= at2 >= 0;
-      if (wanted) kept.splice(at2 < 0 ? kept.length : at2, 0, ...fresh2(event));
-      if (kept.length || at2 < 0 || had(...above, event)) out.push([event, kept]);
+      const had = now(text3);
+      const made = [];
+      if (had === void 0) {
+        made.push(...absent(text3, whole));
+        return { text: stamped(put(text3, whole, fresh2), made), had: false, made, names };
+      }
+      const out = stamped(Object.keys(server).reduce((next, key) => same3(dig(had, key), server[key]) ? next : put(next, [...whole, key], server[key]), text3), made);
+      return out === text3 ? null : { text: out, had: true, made, names };
+    },
+    cut(text3, known3) {
+      if (hollow(text3) || now(text3) === void 0) return null;
+      let out = pull(text3, whole, (keys) => !known3.made(keys));
+      if (stamp2 && known3.sure && known3.made([stamp2])) out = pull(out, [stamp2], () => true);
+      return { text: out, names };
     }
-    if (on) out.push(...events.filter((event) => !Object.hasOwn(hooks, event)).map((event) => [event, fresh2(event)]));
-    const rest = Object.fromEntries(out);
-    if ((on || hit) && !same3(hooks, rest)) {
-      next = root2 ? rest : out.length || had("hooks") ? { ...next, hooks: rest } : drop3(next, "hooks");
-      if (version2) stamped("version", "hooks");
-      parts.push(`the ${NAME} hooks for ${list2(events)}`);
-      old ||= hit;
-    }
-  }
-  return { doc: next, parts, old };
+  };
 }
-function json2(target, p, on, apps) {
-  const hand = [
-    target.server ? `add "${NAME}": ${JSON.stringify(target.server)} under ${target.under ?? SERVERS}` : "",
-    target.block ? `add "${NAME}": ${JSON.stringify(target.block)} at the top level` : "",
-    target.hooks ? `add ${JSON.stringify(target.hooks.entry)} under ${target.hooks.root ? "" : "hooks for "}${list2(target.hooks.events)}` : ""
-  ].filter(Boolean).join(" and ");
-  return guarded(target.file, p, on, hand, (file3, before) => {
-    if (before === null && !on) return [];
-    const { doc, parts, old } = wire(before === null ? {} : strict(before), target, on, owned(p, apps), file3);
-    if (!parts.length) return [];
-    const gone = !on && !Object.keys(doc).length && !fs.existsSync(file3 + BACKUP);
-    const verb = before === null ? "created" : gone ? "gone" : !on ? "removed" : old ? "updated" : "added";
-    return [{ file: file3, what: say(file3, parts.join(" and "), verb, p.app), before, after: gone ? null : print(doc, before), copy: on && !old }];
-  });
+function turns(hooks, mine, strict) {
+  const { events, entry: lone, groups, root: root2, nested, version: version2 } = hooks;
+  const above = root2 ? [] : ["hooks"];
+  const names = [`the ${NAME} hooks for ${list2(events)}`];
+  const fresh2 = (event) => groups?.[event] ?? [lone];
+  const units = (item) => {
+    const all = nested ? dig(item, "hooks") : [item];
+    return Array.isArray(all) ? all : [];
+  };
+  const base = (text3) => {
+    if (strict) exact(text3);
+    const all = peek(text3, above);
+    if (all === void 0 && above.length) return {};
+    if (!isObj(all)) throw new Odd(LAYOUT);
+    return all;
+  };
+  const strip = (text3, event, keep2) => {
+    const items = peek(text3, [...above, event]);
+    let out = text3;
+    for (let at2 = Array.isArray(items) ? items.length - 1 : -1; at2 >= 0; at2 -= 1) {
+      const all = units(items[at2]);
+      const hits = all.flatMap((hook, k) => mine(hook) ? [k] : []).reverse();
+      if (hits.length && hits.length === all.length) out = pull(out, [...above, event, at2], keep2);
+      else for (const k of hits) out = pull(out, [...above, event, at2, "hooks", k], keep2);
+    }
+    return out;
+  };
+  return {
+    like: squeezed,
+    has,
+    add(text3, known3) {
+      const all = Object.fromEntries(events.map((event) => [event, fresh2(event)]));
+      if (text3 === null || hollow(text3)) {
+        const doc = root2 ? all : { ...version2 ? { version: 1 } : {}, hooks: all };
+        const made2 = [...root2 ? [] : [["hooks"]], ...events.map((event) => [...above, event]), ...version2 ? [["version"]] : []];
+        return { text: (text3?.startsWith(BOM) ? BOM : "") + print(doc, null), had: false, made: made2, names };
+      }
+      const held3 = base(text3);
+      let out = text3;
+      let had = false;
+      for (const event of Object.keys(held3).filter((name) => !events.includes(name) && Array.isArray(held3[name]))) {
+        const next = strip(out, event, (keys) => !known3.made(keys));
+        had ||= next !== out;
+        out = next;
+      }
+      const made = !root2 && peek(out, ["hooks"]) === void 0 ? [["hooks"]] : [];
+      for (const event of events) {
+        const items = Object.hasOwn(held3, event) ? held3[event] ?? null : null;
+        const want = fresh2(event);
+        if (items !== null && !Array.isArray(items)) throw new Odd(LAYOUT);
+        const hits = (items ?? []).flatMap((group, at2) => units(group).some(mine) ? [at2] : []);
+        if (items !== null && hits.length === want.length && hits.every((at2, k) => same3(items[at2], want[k]))) continue;
+        had ||= hits.length > 0;
+        const one = items !== null && hits.length === 1 && want.length === 1 ? items[hits[0]] : null;
+        const command2 = dig(units(want[0])[0], "command");
+        if (items === null) {
+          out = put(out, [...above, event], want);
+          if (!Object.hasOwn(held3, event)) made.push([...above, event]);
+        } else if (nested && isObj(one) && units(one).length === 1 && same3({ ...one, hooks: [{ ...units(one)[0], command: command2 }] }, want[0])) out = put(out, [...above, event, hits[0], "hooks", 0, "command"], command2);
+        else if (!nested && isObj(one) && same3({ ...one, command: command2 }, want[0])) out = put(out, [...above, event, hits[0], "command"], command2);
+        else {
+          out = strip(out, event, () => true);
+          const left = peek(out, [...above, event]).length;
+          want.forEach((group, k) => void (out = put(out, [...above, event, left + k], group)));
+        }
+      }
+      if (out !== text3 && version2 && peek(out, ["version"]) === void 0) {
+        out = put(out, ["version"], 1, true);
+        made.push(["version"]);
+      }
+      return out === text3 ? null : { text: out, had, made, names };
+    },
+    cut(text3, known3) {
+      if (hollow(text3)) return null;
+      const held3 = base(text3);
+      let out = Object.keys(held3).reduce((next, event) => Array.isArray(held3[event]) ? strip(next, event, (keys) => !known3.made(keys)) : next, text3);
+      if (out === text3) return null;
+      if (version2 && known3.sure && known3.made(["version"])) out = pull(out, ["version"], () => true);
+      return { text: out, names };
+    }
+  };
+}
+function block2(value, agent) {
+  const names = [`the ${NAME} hooks for ${list2(Object.keys(value))}`];
+  const commands2 = (node3) => Array.isArray(node3) ? node3.flatMap(commands2) : isObj(node3) ? Object.entries(node3).flatMap(([key, inner]) => key === "command" && typeof inner === "string" ? [inner] : commands2(inner)) : [];
+  const now = (text3) => {
+    exact(text3);
+    const had = peek(text3, [NAME]);
+    const runs = commands2(had);
+    if (had !== void 0 && !(isObj(had) && runs.length && runs.every((one) => one.includes(` --agent ${agent}`)))) throw new Odd(UNSAFE);
+    return had;
+  };
+  return {
+    like: squeezed,
+    has,
+    add(text3) {
+      if (text3 === null || hollow(text3)) return { text: (text3?.startsWith(BOM) ? BOM : "") + print({ [NAME]: value }, null), had: false, made: [], names };
+      const had = now(text3);
+      return same3(had, value) ? null : { text: put(text3, [NAME], value), had: had !== void 0, made: [], names };
+    },
+    cut: (text3) => hollow(text3) || now(text3) === void 0 ? null : { text: pull(text3, [NAME], () => true), names }
+  };
+}
+function both(one, two) {
+  return {
+    like: one.like,
+    has: one.has,
+    add(text3, known3) {
+      const first = one.add(text3, known3);
+      const next = two.add(first?.text ?? text3, known3);
+      const last = next ?? first;
+      if (!last) return null;
+      return { text: last.text, had: !!(first?.had || next?.had), made: [...first?.made ?? [], ...next?.made ?? []], names: [...first?.names ?? [], ...next?.names ?? []] };
+    },
+    cut(text3, known3) {
+      const first = one.cut(text3, known3);
+      const next = two.cut(first?.text ?? text3, known3);
+      const last = next ?? first;
+      return last && { text: last.text, names: [...first?.names ?? [], ...next?.names ?? []] };
+    }
+  };
 }
 function survey(text3) {
   const lines2 = text3.split("\n");
@@ -41683,18 +41900,19 @@ function toml(target, p, on, command2, args2) {
 ` }] : [];
     const { lines: lines2, hush, end: end2, pairs: pairs2, mine, main, clash, cut: cut3 } = survey(before);
     if (clash) return [alone(file3, before, UNSAFE, on, hand)];
+    const body2 = main ? pairs2(main) : [];
+    const values = (name) => body2.flatMap((pair) => pair?.name === name ? [pair.held] : []);
+    if (main && !local2({ command: values("command")[0]?.[0], args: values("args")[0] })) return [alone(file3, before, FOREIGN, on, hand)];
     if (!on) {
       const text4 = cut3();
       const gone = text4.trim() === "" && !fs.existsSync(file3 + BACKUP);
       return mine.length ? [{ file: file3, what: say(file3, things, gone ? "gone" : "removed", p.app), before, after: gone ? null : text4 }] : [];
     }
-    const body2 = main ? pairs2(main) : [];
-    const values = (name) => body2.flatMap((pair) => pair?.name === name ? [pair.held] : []);
     if (same3(values("command"), [[command2]]) && same3(values("args"), [args2])) return [];
     const cr = before.includes("\r\n") ? "\r" : "";
     const fresh2 = rows.map((row) => row + cr);
     const change = (after2) => [{ file: file3, what: say(file3, things, mine.length ? "updated" : "added", p.app), before, after: after2, copy: !mine.length }];
-    if (main && values("command").length) {
+    if (main) {
       const from = main.from + 1;
       const old = lines2.slice(from, end2(main));
       if (!old.every((line3, n) => body2[n] || idle(line3) && !hush[from + n])) return [alone(file3, before, UNSAFE, on, hand)];
@@ -41710,113 +41928,51 @@ function toml(target, p, on, command2, args2) {
 `);
   });
 }
-function local2(value) {
-  const run4 = dig(value, "command");
-  return former(Array.isArray(run4) ? { command: run4[0], args: run4.slice(1) } : value).length > 0;
+function noted(target, path, server, fresh2, p, on, how = {}) {
+  return fit2(target, p, on, how.typed || `add "${NAME}": ${JSON.stringify(fresh2)} under ${path.join(".")}`, entry(path, server, fresh2, !!how.strict, how.stamp), how.legacy);
 }
-function noted(target, path, server, fresh2, p, on, typed2 = "", exact = false) {
-  const whole = [...path, NAME];
-  const made = (text3) => (text3?.startsWith(BOM) ? BOM : "") + print(whole.reduceRight((inner, key) => ({ [key]: inner }), fresh2), null);
-  const now = (text3) => {
-    const doc = exact ? loose(text3.startsWith(BOM) ? text3.slice(1) : text3) : {};
-    if (!isObj(doc)) throw new Odd(doc === void 0 ? STRICT : LAYOUT);
-    return peek(text3, whole);
-  };
-  return fit2(target, p, on, `the server ${NAME}`, typed2 || `add "${NAME}": ${JSON.stringify(fresh2)} under ${path.join(".")}`, {
-    like: squeezed,
-    add(text3) {
-      if (text3 === null || hollow(text3)) return { text: made(text3), had: false };
-      const had = now(text3);
-      if (had === void 0) return { text: put(text3, whole, fresh2), had: false };
-      if (!local2(had)) throw new Odd(isObj(had) ? FOREIGN : UNSAFE);
-      const out = Object.keys(server).reduce((next, key) => same3(dig(had, key), server[key]) ? next : put(next, [...whole, key], server[key]), text3);
-      return out === text3 ? null : { text: out, had: true };
-    },
-    cut: (text3) => !hollow(text3) && local2(now(text3)) ? pull(text3, whole, () => true) : null
-  });
-}
-function turns(hooks, mine) {
-  const { events, entry, groups, root: root2 } = hooks;
-  const above = root2 ? [] : ["hooks"];
-  const fresh2 = (event) => groups?.[event] ?? [entry];
-  const inner = (group) => {
-    const all = dig(group, "hooks");
-    return Array.isArray(all) ? all : [];
-  };
-  const base = (text3) => {
-    const all = peek(text3, above) ?? {};
-    if (!isObj(all)) throw new Odd(LAYOUT);
-    return all;
-  };
-  const strip2 = (text3, event) => {
-    const items = peek(text3, [...above, event]);
-    let out = text3;
-    for (let at2 = Array.isArray(items) ? items.length - 1 : -1; at2 >= 0; at2 -= 1) {
-      const all = inner(items[at2]);
-      const hits = all.flatMap((hook, k) => mine(hook) ? [k] : []).reverse();
-      if (hits.length && hits.length === all.length) out = pull(out, [...above, event, at2], () => true);
-      else for (const k of hits) out = pull(out, [...above, event, at2, "hooks", k], () => true);
-    }
-    return out;
-  };
-  return {
-    like: squeezed,
-    add(text3) {
-      const all = Object.fromEntries(events.map((event) => [event, fresh2(event)]));
-      if (text3 === null || hollow(text3)) return { text: (text3?.startsWith(BOM) ? BOM : "") + print(root2 ? all : { hooks: all }, null), had: false };
-      const held3 = base(text3);
-      let out = text3;
-      let had = false;
-      for (const event of events) {
-        const items = Object.hasOwn(held3, event) ? held3[event] ?? null : null;
-        const want = fresh2(event);
-        if (items !== null && !Array.isArray(items)) throw new Odd(LAYOUT);
-        const hits = (items ?? []).flatMap((group, at2) => inner(group).some(mine) ? [at2] : []);
-        if (items !== null && hits.length === want.length && hits.every((at2, k) => same3(items[at2], want[k]))) continue;
-        had ||= hits.length > 0;
-        const one = items !== null && hits.length === 1 && want.length === 1 ? items[hits[0]] : null;
-        const line3 = dig(inner(want[0])[0], "command");
-        if (items === null) out = put(out, [...above, event], want);
-        else if (isObj(one) && inner(one).length === 1 && same3({ ...one, hooks: [{ ...inner(one)[0], command: line3 }] }, want[0])) out = put(out, [...above, event, hits[0], "hooks", 0, "command"], line3);
-        else {
-          out = strip2(out, event);
-          const left = peek(out, [...above, event]).length;
-          want.forEach((group, k) => void (out = put(out, [...above, event, left + k], group)));
-        }
-      }
-      return out === text3 ? null : { text: out, had };
-    },
-    cut(text3) {
-      const out = hollow(text3) ? text3 : Object.keys(base(text3)).reduce(strip2, text3);
-      return out === text3 ? null : out;
-    }
-  };
+function hooked(hooks) {
+  return `add ${JSON.stringify(hooks.entry)} under ${hooks.root ? "" : "hooks for "}${list2(hooks.events)}`;
 }
 function yaml(target, p, on, command2, args2) {
   const fields = [["type", "stdio"], ["name", NAME], ["enabled", "true"], ["cmd", quote3(command2)], ["args", `[${args2.map(quote3).join(", ")}]`], ["env_keys", "[]"], ["envs", "{}"], ["timeout", "300"]];
   const hand = `add the block ${NAME} under ${GROWN} with ${list2(fields.map(([key, value]) => `${key}: ${value}`))}`;
-  const mine = (now) => local2({ command: dig(now, "cmd"), args: dig(now, "args") });
-  return fit2(target, p, on, `the extension ${NAME}`, hand, {
+  const names = [`the extension ${NAME}`];
+  const now = (text3) => {
+    const had = held2(text3, GROWN, NAME);
+    if (had !== void 0 && !local2({ command: dig(had, "cmd"), args: dig(had, "args") })) throw new Odd(isObj(had) ? FOREIGN : UNSAFE);
+    return had;
+  };
+  return fit2(target, p, on, hand, {
     like: (text3) => text3.trimEnd(),
+    has: (text3, keys) => keys[0] !== GROWN || tops(text3, GROWN),
     add(text3) {
-      const now = held2(text3 ?? "", GROWN, NAME);
-      if (now !== void 0 && !mine(now)) throw new Odd(isObj(now) ? FOREIGN : UNSAFE);
-      return plant(text3 ?? "", GROWN, NAME, fields, ["cmd", "args"]);
+      now(text3 ?? "");
+      const grew = !tops(text3, GROWN);
+      const next = plant(text3 ?? "", GROWN, NAME, fields, ["cmd", "args"]);
+      return next && { ...next, made: grew && !next.had ? [[GROWN]] : [], names };
     },
-    cut: (text3) => mine(held2(text3, GROWN, NAME)) ? uproot(text3, GROWN, NAME, true) : null
+    cut: (text3, known3) => now(text3) === void 0 ? null : { text: uproot(text3, GROWN, NAME, !known3.made([GROWN])) ?? text3, names }
   });
 }
 function vibe(target, p, on, command2, args2) {
   const fields = [["name", quote3(NAME)], ["transport", '"stdio"'], ["command", quote3(command2)], ["args", `[${args2.map(quote3).join(", ")}]`]];
   const hand = `add a server with ${list2(fields.map(([key, value]) => `${key} = ${value}`))} to ${LIST}`;
-  return fit2(target, p, on, `the ${NAME} table of ${LIST}`, hand, {
+  const names = [`the ${NAME} table of ${LIST}`];
+  const now = (text3) => {
+    const had = listed(text3, LIST, NAME);
+    if (had !== void 0 && !local2(had)) throw new Odd(FOREIGN);
+    return had;
+  };
+  return fit2(target, p, on, hand, {
     like: (text3) => text3.trimEnd(),
+    has: () => true,
     add(text3) {
-      const now = listed(text3 ?? "", LIST, NAME);
-      if (now !== void 0 && !local2(now)) throw new Odd(FOREIGN);
-      return enlist(text3 ?? "", LIST, NAME, fields, ["command", "args"]);
+      now(text3 ?? "");
+      const next = enlist(text3 ?? "", LIST, NAME, fields, ["command", "args"]);
+      return next && { ...next, made: [], names };
     },
-    cut: (text3) => local2(listed(text3, LIST, NAME)) ? delist(text3, LIST, NAME) : null
+    cut: (text3) => now(text3) === void 0 ? null : { text: delist(text3, LIST, NAME) ?? text3, names }
   });
 }
 function tidy(folder2, edits) {
@@ -41832,26 +41988,32 @@ function plugin(p, on) {
   const what = `The plugin ${NAME} is ${on ? "installed in" : "removed from"} Claude Code with the command ${run4.join(" ")}.`;
   return [{ file: "", what, before: null, after: null, run: run4 }];
 }
-function direct(p, on) {
-  const now = dig(loose(load(join2(p.home, ".claude.json"), p)), "mcpServers", NAME);
+function direct(p, on, quiet = false) {
+  const listing = join2(p.home, ".claude.json");
+  const text3 = load(listing, p);
+  const now = dig(loose(text3), "mcpServers", NAME);
   const [command2, args2] = launch(p, "claude-code");
+  const add2 = ["add", "--scope", "user", NAME, "--", command2, ...args2];
+  const foreign2 = now !== void 0 && !local2(now);
+  if (foreign2 && (on || quiet)) return quiet ? [] : [alone(listing, text3, FOREIGN, true, `type claude mcp ${add2.map((part) => word2(part, p)).join(" ")} in a terminal once the other connection is removed`)];
   const fine = on && same3(dig(now, "command"), command2) && same3(dig(now, "args"), args2);
-  const calls = [...!fine && (on ? now !== void 0 : former(now).length) ? [["remove", NAME, "--scope", "user"]] : [], ...on && !fine ? [["add", "--scope", "user", NAME, "--", command2, ...args2]] : []];
+  const calls = foreign2 ? [] : [...!fine && (on ? now !== void 0 : former(now).length) ? [["remove", NAME, "--scope", "user"]] : [], ...on && !fine ? [add2] : []];
   const runs = calls.map((rest) => {
     const run4 = ["claude", "mcp", ...rest];
     const what = `The server ${NAME} is ${rest[0] === "add" ? "added to" : "removed from"} Claude Code with the command ${run4.map((part) => word2(part, p)).join(" ")}.`;
     return { file: "", what, before: null, after: null, run: run4 };
   });
-  const text3 = line(p, "claude-code");
-  const groups = Object.fromEntries(Object.entries(hooks_default.hooks).map(([event, all]) => [event, all.map((group) => ({ ...group, hooks: group.hooks.map((hook) => ({ ...hook, command: text3 })) }))]));
-  const hooks = { events: Object.keys(groups), nested: true, version: false, entry: { hooks: [{ type: "command", command: text3 }] }, groups };
-  return [...runs, ...json2({ file: join2(p.home, ".claude", "settings.json"), hooks }, p, on, [p.app, ...former(now)])];
+  const hook = line(p, "claude-code");
+  const groups = Object.fromEntries(Object.entries(hooks_default.hooks).map(([event, all]) => [event, all.map((group) => ({ ...group, hooks: group.hooks.map((one) => ({ ...one, command: hook })) }))]));
+  const hooks = { events: Object.keys(groups), nested: true, version: false, entry: { hooks: [{ type: "command", command: hook }] }, groups };
+  const notes = foreign2 ? [alone(listing, text3, FOREIGN, false, "")] : [];
+  return [...runs, ...notes, ...fit2(join2(p.home, ".claude", "settings.json"), p, on, hooked(hooks), turns(hooks, owned(p, [p.app, ...former(now)]), true), true)];
 }
 function claude(p, on) {
   if (!on) return [...plugin(p, false), ...direct(p, false)];
-  if (p.node) return [...plugin(p, true), ...direct(p, false)];
+  if (p.node) return [...plugin(p, true), ...direct(p, false, true)];
   if (plugin(p, true).length) return direct(p, true);
-  return [{ file: "", what: `The plugin ${NAME} is already installed in Claude Code and stays the one connection.`, before: null, after: null }, ...direct(p, false)];
+  return [{ file: "", what: `The plugin ${NAME} is already installed in Claude Code and stays the one connection.`, before: null, after: null }, ...direct(p, false, true)];
 }
 function later(agent, p, on) {
   const [command2, args2] = launch(p, agent);
@@ -41863,22 +42025,22 @@ function later(agent, p, on) {
   if (agent === "amp" || agent === "opencode") {
     const files2 = (agent === "amp" ? ["settings.json", "settings.jsonc"] : ["opencode.json", "opencode.jsonc"]).map((name) => join2(folder2, name));
     const there = files2.filter((file4) => fs.existsSync(file4));
-    const entry = agent === "amp" ? server : { command: [command2, ...args2] };
-    const fresh2 = agent === "amp" ? server : { type: "local", ...entry };
+    const entry2 = agent === "amp" ? server : { command: [command2, ...args2] };
+    const fresh2 = agent === "amp" ? server : { type: "local", ...entry2 };
     const path = agent === "amp" ? ["amp.mcpServers"] : ["mcp", "servers"];
     const typed2 = agent === "amp" ? "" : `type opencode mcp add ${NAME} --global -- ${[command2, ...args2].map((part) => word2(part, p)).join(" ")} in a terminal`;
     const hand = typed2 || `add "${NAME}": ${JSON.stringify(fresh2)} under ${path.join(".")}`;
     const older = (file4) => agent === "amp" ? void 0 : dig(relaxed(load(file4, p)), "mcp", NAME, "command");
-    if (!on) return there.flatMap((file4) => Array.isArray(older(file4)) ? [alone(file4, load(file4, p), OLDER, false, hand)] : noted(file4, path, entry, fresh2, p, false, typed2));
+    if (!on) return there.flatMap((file4) => Array.isArray(older(file4)) ? [alone(file4, load(file4, p), OLDER, false, hand)] : noted(file4, path, entry2, fresh2, p, false, { typed: typed2 }));
     if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, hand)];
     const servers = there.length ? dig(relaxed(load(there[0], p)), ...path) : void 0;
     const sure = agent === "amp" || isObj(servers) && !["type", "command", "url"].some((key) => Object.hasOwn(servers, key));
-    if (sure) return noted(there[0] ?? files2[0], path, entry, fresh2, p, true, typed2);
-    return there.length && same3(older(there[0]), entry.command) ? [] : [alone(there[0] ?? files2[0], there.length ? load(there[0], p) : null, VERSION2, true, hand)];
+    if (sure) return noted(there[0] ?? files2[0], path, entry2, fresh2, p, true, { typed: typed2 });
+    return there.length && same3(older(there[0]), entry2.command) ? [] : [alone(there[0] ?? files2[0], there.length ? load(there[0], p) : null, VERSION2, true, hand)];
   }
   const { at: at2, lead: lead2, tail } = PLAIN2[agent];
   const file3 = join2(folder2, ...at2);
-  const edits = noted(file3, [SERVERS], server, { ...lead2, ...server, ...tail }, p, on, "", true);
+  const edits = noted(file3, [SERVERS], server, { ...lead2, ...server, ...tail }, p, on, { strict: true });
   for (let dir = dirname(file3); !on && dir !== folder2; dir = dirname(dir)) {
     const empty = tidy(dir, edits);
     if (!empty.length) break;
@@ -41889,40 +42051,45 @@ function later(agent, p, on) {
   const group = { hooks: [{ type: "command", command: line(p, agent) }] };
   const groups = { PostToolUse: [{ matcher: agent === "devin" ? "^exec$" : "Create|Edit|Execute", ...group }] };
   const hooks = { events: TURN, nested: true, version: false, entry: group, groups, root: agent === "droid" };
-  const hooked = join2(folder2, agent === "devin" ? "config.json" : "hooks.json");
+  const target = join2(folder2, agent === "devin" ? "config.json" : "hooks.json");
   if (agent === "droid" && on) {
     const [old, set3] = [join2(folder2, "hooks", "hooks.json"), join2(folder2, "settings.json")];
-    const now = relaxed(load(hooked, p));
+    const now = relaxed(load(target, p));
     const text3 = load(set3, p);
     const other = dig(loose(text3), "hooks");
     const open3 = TURN.filter((event) => !isObj(now) || !Object.hasOwn(now, event));
     const taken = open3.filter((event) => isObj(other) && Object.hasOwn(other, event));
-    const why = !fs.existsSync(hooked) && fs.existsSync(old) ? `is absent while the older file ${old} is in use` : taken.length ? `has priority over the hooks for ${list2(taken)} in ${set3}` : open3.length && text3 !== null && loose(text3) === void 0 && text3.includes("hooks") ? `lies beside ${set3}, which is not strict JSON` : "";
-    if (why) return [...edits, alone(hooked, load(hooked, p), why, true, `add ${JSON.stringify(group)} under ${list2(TURN)}`)];
+    const why = !fs.existsSync(target) && fs.existsSync(old) ? `is absent while the older file ${old} is in use` : taken.length ? `has priority over the hooks for ${list2(taken)} in ${set3}` : open3.length && text3 !== null && loose(text3) === void 0 && text3.includes("hooks") ? `lies beside ${set3}, which is not strict JSON` : "";
+    if (why) return [...edits, alone(target, load(target, p), why, true, hooked(hooks))];
   }
-  return [...edits, ...fit2(hooked, p, on, `the ${NAME} hooks for ${list2(TURN)}`, `add ${JSON.stringify(group)} under ${agent === "droid" ? "" : "hooks for "}${list2(TURN)}`, turns(hooks, owned(p, apps)))];
+  return [...edits, ...fit2(target, p, on, hooked(hooks), turns(hooks, owned(p, apps), false))];
 }
 function changes(agent, p, on) {
   if (agent === "claude-code") return claude(p, on);
   if (Object.hasOwn(folders(p), agent)) return later(agent, p, on);
   const [command2, args2] = launch(p, agent);
   const server = { command: command2, args: args2 };
-  if (agent === "claude-desktop") return json2({ file: desktop(p), server }, p, on, [p.app]);
+  if (agent === "claude-desktop") return noted(desktop(p), [SERVERS], server, server, p, on, OLD);
   if (agent === "grok") return toml(join2(p.home, ".grok", "config.toml"), p, on, command2, args2);
-  if (agent === "muse") return json2({ file: join2(p.home, ".config", "muse", "settings.json"), server: { transport: "stdio", ...server, mode: "optional" }, under: "mcp_servers", stamp: "schema_version" }, p, on, [p.app]);
+  if (agent === "muse") {
+    const entry2 = { transport: "stdio", ...server, mode: "optional" };
+    return noted(join2(p.home, ".config", "muse", "settings.json"), [LIST], entry2, entry2, p, on, { ...OLD, stamp: "schema_version" });
+  }
   const folder2 = agent === "antigravity" ? join2(p.home, ".gemini", "config") : join2(p.home, `.${agent}`);
   const run4 = { type: "command", command: line(p, agent) };
   if (agent === "antigravity") {
     const at2 = (event) => ({ ...run4, command: `${run4.command} --event ${event}` });
-    const block3 = { PreInvocation: [at2("PreInvocation")], PostToolUse: [{ matcher: KEPT2, hooks: [at2("PostToolUse")] }], Stop: [at2("Stop")] };
-    const edits = [...json2({ file: join2(folder2, "mcp_config.json"), server }, p, on, [p.app]), ...json2({ file: join2(folder2, "hooks.json"), block: block3 }, p, on, [p.app])];
+    const value = { PreInvocation: [at2("PreInvocation")], PostToolUse: [{ matcher: KEPT2, hooks: [at2("PostToolUse")] }], Stop: [at2("Stop")] };
+    const hand2 = `add "${NAME}": ${JSON.stringify(value)} at the top level`;
+    const edits = [...noted(join2(folder2, "mcp_config.json"), [SERVERS], server, server, p, on, OLD), ...fit2(join2(folder2, "hooks.json"), p, on, hand2, block2(value, agent), true)];
     return on ? edits : [...edits, ...tidy(folder2, edits)];
   }
   if (agent === "cursor") {
     const file4 = join2(folder2, "mcp.json");
-    const apps2 = [p.app, ...former(dig(loose(load(file4, p)), "mcpServers", NAME))];
+    const apps2 = [p.app, ...former(dig(loose(load(file4, p)), SERVERS, NAME))];
     const hooks2 = { events: ["sessionStart", "beforeSubmitPrompt", "postToolUse", "afterAgentResponse", "stop"], nested: false, version: true, entry: { command: run4.command } };
-    return [...json2({ file: file4, server: { type: "stdio", ...server } }, p, on, apps2), ...json2({ file: join2(folder2, "hooks.json"), hooks: hooks2 }, p, on, apps2)];
+    const entry2 = { type: "stdio", ...server };
+    return [...noted(file4, [SERVERS], entry2, entry2, p, on, OLD), ...fit2(join2(folder2, "hooks.json"), p, on, hooked(hooks2), turns(hooks2, owned(p, apps2), true), true)];
   }
   if (agent === "codex") {
     const file4 = join2(folder2, "config.toml");
@@ -41937,12 +42104,13 @@ function changes(agent, p, on) {
     };
     const apps2 = [p.app, ...former({ command: value("command")[0], args: value("args") })];
     const hooks2 = { events: ["UserPromptSubmit", "PostToolUse", "Stop"], nested: true, version: false, entry: { hooks: [run4] } };
-    return [...toml(file4, p, on, command2, args2), ...json2({ file: join2(folder2, "hooks.json"), hooks: hooks2 }, p, on, apps2)];
+    return [...toml(file4, p, on, command2, args2), ...fit2(join2(folder2, "hooks.json"), p, on, hooked(hooks2), turns(hooks2, owned(p, apps2), true), true)];
   }
   const file3 = join2(folder2, "settings.json");
-  const apps = [p.app, ...former(dig(loose(load(file3, p)), "mcpServers", NAME))];
+  const apps = [p.app, ...former(dig(loose(load(file3, p)), SERVERS, NAME))];
   const hooks = { events: ["BeforeAgent", "AfterTool", "AfterAgent"], nested: true, version: false, entry: { hooks: [{ name: NAME, ...run4 }] } };
-  return json2({ file: file3, server, hooks }, p, on, apps);
+  const hand = `add "${NAME}": ${JSON.stringify(server)} under ${SERVERS} and ${hooked(hooks)}`;
+  return fit2(file3, p, on, hand, both(entry([SERVERS], server, server, true), turns(hooks, owned(p, apps), true)), true);
 }
 function detect(p) {
   const marks = [
@@ -41967,34 +42135,55 @@ function unplan(agent, p) {
 function connected(agent, p) {
   return plan(agent, p).every((change) => !change.file && !change.run);
 }
+function remember(file3, note2) {
+  const all = loose(read2(note2.record));
+  const book2 = isObj(all) ? { ...all } : {};
+  const was = dig(book2, file3, "made");
+  if (!note2.made) delete book2[file3];
+  else if (note2.fresh || !Array.isArray(was)) book2[file3] = { whole: !!note2.whole, made: note2.made };
+  else book2[file3] = { whole: dig(book2, file3, "whole") === true, made: [...was, ...note2.made.filter((one) => !was.some((two) => same3(one, two)))] };
+  if (!Object.keys(book2).length) {
+    fs.rmSync(note2.record, { force: true });
+    return;
+  }
+  fs.mkdirSync(dirname(note2.record), { recursive: true });
+  const temp = `${note2.record}.${NAME}-tmp`;
+  try {
+    fs.writeFileSync(temp, `${JSON.stringify(book2, null, 2)}
+`, { mode: 384 });
+    fs.renameSync(temp, note2.record);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+}
 function apply(changes2) {
   const edits = changes2.filter((change) => !change.run && !change.folder && change.after !== change.before);
   for (const { file: file3, before } of edits) {
     if (read2(file3) !== before) throw new Error(`${file3} changed after the plan was made, so nothing was written.`);
   }
-  for (const { file: file3, before, after: after2, copy } of edits) {
-    if (after2 === null) {
-      fs.unlinkSync(file3);
-      continue;
+  for (const { file: file3, before, after: after2, copy, note: note2 } of edits) {
+    if (after2 === null) fs.unlinkSync(file3);
+    else {
+      fs.mkdirSync(dirname(file3), { recursive: true });
+      const mode = before === null ? 384 : fs.statSync(file3).mode & 4095;
+      if (copy && before !== null && !fs.existsSync(file3 + BACKUP)) {
+        fs.copyFileSync(file3, file3 + BACKUP);
+        fs.chmodSync(file3 + BACKUP, mode);
+      }
+      const temp = `${file3}.${NAME}-tmp`;
+      try {
+        fs.writeFileSync(temp, after2, { mode });
+        fs.chmodSync(temp, mode);
+        fs.renameSync(temp, file3);
+      } finally {
+        fs.rmSync(temp, { force: true });
+      }
     }
-    fs.mkdirSync(dirname(file3), { recursive: true });
-    const mode = before === null ? 384 : fs.statSync(file3).mode & 4095;
-    if (copy && before !== null && !fs.existsSync(file3 + BACKUP)) {
-      fs.copyFileSync(file3, file3 + BACKUP);
-      fs.chmodSync(file3 + BACKUP, mode);
-    }
-    const temp = `${file3}.${NAME}-tmp`;
-    try {
-      fs.writeFileSync(temp, after2, { mode });
-      fs.chmodSync(temp, mode);
-      fs.renameSync(temp, file3);
-    } finally {
-      fs.rmSync(temp, { force: true });
-    }
+    if (note2) remember(file3, note2);
   }
   for (const { file: file3, folder: folder2 } of changes2) if (folder2 && fs.existsSync(file3) && !fs.readdirSync(file3).length) fs.rmdirSync(file3);
 }
-var NAME, BACKUP, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, OLDER, GROWN, NUMBERS, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, LIMIT2, PLAIN2, risky, same3, read2, drop3, list2, idle, ours, quote3;
+var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, OLDER, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3;
 var init_install = __esm({
   "local/src/install.ts"() {
     "use strict";
@@ -42002,6 +42191,7 @@ var init_install = __esm({
     init_edit();
     NAME = "agent-ctx";
     BACKUP = `.${NAME}-backup`;
+    RECORD = "made.json";
     HOOK = "hook.mjs";
     SERVERS = "mcpServers";
     LIST = "mcp_servers";
@@ -42012,7 +42202,6 @@ var init_install = __esm({
     VERSION2 = "has no certain entry form for the OpenCode version on this computer";
     OLDER = `has ${NAME} in the entry form of OpenCode 1`;
     GROWN = "extensions";
-    NUMBERS = "has numbers unsafe for a rewrite";
     STRICT = "is not strict JSON";
     BYTES = "holds bytes outside UTF-8";
     LARGE = "is larger than 4 MB";
@@ -42020,6 +42209,7 @@ var init_install = __esm({
     TWIN = "has a second name on this disk";
     FOREIGN = `has a connection named ${NAME} to another place`;
     LIMIT2 = 4 * 1024 * 1024;
+    OLD = { strict: true, legacy: true };
     PLAIN2 = {
       copilot: { at: ["mcp-config.json"], lead: { type: "local" }, tail: { tools: ["*"] } },
       devin: { at: ["mcp_config.json"] },
@@ -42029,10 +42219,8 @@ var init_install = __esm({
       warp: { at: [".mcp.json"] },
       droid: { at: ["mcp.json"], lead: { type: "stdio" }, tail: { disabled: false } }
     };
-    risky = (value) => typeof value === "number" ? !Number.isFinite(value) : Array.isArray(value) ? value.some(risky) : isObj(value) && Object.entries(value).some(([name, inner]) => /^(0|[1-9]\d*)$/.test(name) || risky(inner));
     same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     read2 = (file3) => fs.existsSync(file3) ? fs.readFileSync(file3, "utf8") : null;
-    drop3 = (doc, key) => Object.fromEntries(Object.entries(doc).filter(([name]) => name !== key));
     list2 = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
     idle = (line3) => /^(#.*)?$/.test(line3.trim());
     ours = (path) => path[0] === LIST && path[1] === NAME;
@@ -42274,18 +42462,18 @@ function field2(name, value) {
   const v = flat(value);
   return v ? `>   ${name}: ${cut2(v, FIELD_CHARS)}` : "";
 }
-function block2(i, fields) {
+function block3(i, fields) {
   return [`> ${day2(i.created)} ${agentOf2(i)}`, ...fields].filter(Boolean).join("\n");
 }
 function cardBlock(i) {
   const b = i.body;
   const changed = (b.changed ?? []).map((c) => c.what ? `${c.path} ${c.what}` : c.path).join(", ");
   const decided = (b.decisions ?? []).map((d) => field2("decided", d.why ? `${d.what} because ${d.why}` : d.what));
-  return block2(i, [field2("goal", b.goal), field2("changed", changed), ...decided]);
+  return block3(i, [field2("goal", b.goal), field2("changed", changed), ...decided]);
 }
 function handoffBlock(i) {
   const b = i.body;
-  return block2(i, [field2("goal", b.goal), field2("done", b.done), field2("next", b.next), field2("blockers", (b.blockers ?? []).join(", ")), field2("files", (b.files ?? []).join(", ")), field2("check", b.check), field2("question", b.question)]);
+  return block3(i, [field2("goal", b.goal), field2("done", b.done), field2("next", b.next), field2("blockers", (b.blockers ?? []).join(", ")), field2("files", (b.files ?? []).join(", ")), field2("check", b.check), field2("question", b.question)]);
 }
 function activeRule(i) {
   const b = i.body;
@@ -44039,9 +44227,9 @@ var init_hono_base = __esm({
           });
           return this;
         };
-        const { strict: strict2, ...optionsWithoutStrict } = options;
+        const { strict, ...optionsWithoutStrict } = options;
         Object.assign(this, optionsWithoutStrict);
-        this.getPath = strict2 ?? true ? options.getPath ?? getPath : getPathNoStrict;
+        this.getPath = strict ?? true ? options.getPath ?? getPath : getPathNoStrict;
       }
       #clone() {
         const clone2 = new Hono2({
@@ -46095,7 +46283,7 @@ function node2() {
 }
 function paths() {
   const platform = process.platform === "darwin" || process.platform === "win32" ? process.platform : "linux";
-  return { home: homedir3(), app: join5(folder(), "app", FILES[0]), node: PROGRAM ? "" : node2(), platform };
+  return { home: homedir3(), app: join5(folder(), "app", FILES[0]), node: PROGRAM ? "" : node2(), platform, state: folder() };
 }
 function enter(line3) {
   say3(line3);
@@ -46337,21 +46525,21 @@ function usage() {
 }
 async function run3(args2) {
   const command2 = args2.find((arg) => !arg.startsWith("-"));
-  const has = (flag) => args2.includes(flag);
-  if (has("--help") || has("-h")) {
+  const has2 = (flag) => args2.includes(flag);
+  if (has2("--help") || has2("-h")) {
     say3(...about());
     return 0;
   }
-  if (has("--version")) {
+  if (has2("--version")) {
     say3("0.3.1");
     return 0;
   }
-  if (command2 === void 0 || command2 === "install") return install(has("--yes"));
-  if (command2 === "uninstall") return uninstall(has("--yes"));
+  if (command2 === void 0 || command2 === "install") return install(has2("--yes"));
+  if (command2 === "uninstall") return uninstall(has2("--yes"));
   if (command2 === "status") return status2();
   if (command2 === "page") return (await Promise.resolve().then(() => (init_page(), page_exports))).page({ paths, program: program2, place: place2, signs: SIGNS2 });
   if (command2 === "rules") return rules(args2.slice(args2.indexOf("rules") + 1).filter((arg) => !arg.startsWith("-")));
-  if (command2 === "mirror" || command2 === "sync" || command2 === "restore") return command(command2, args2.slice(args2.indexOf(command2) + 1).filter((arg) => !arg.startsWith("-")), { say: say3, me: typed(), agreed: () => agreed(has("--yes")) });
+  if (command2 === "mirror" || command2 === "sync" || command2 === "restore") return command(command2, args2.slice(args2.indexOf(command2) + 1).filter((arg) => !arg.startsWith("-")), { say: say3, me: typed(), agreed: () => agreed(has2("--yes")) });
   process.stderr.write(`${[`No command named ${command2.replace(/[^\w.-]+/g, "").slice(0, 40)} exists in this version.`, ...about()].join("\n")}
 `);
   return 1;
