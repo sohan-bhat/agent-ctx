@@ -14,8 +14,8 @@ const GUIDE = 'https://sohanbhat.me/agent-ctx/setup.md';
 const LINE = `Follow ${GUIDE}`;
 const HOME = `https://github.com/${REPO}`;
 const DIST = path.join(web, 'dist-site');
-const STORY = 38000;
-const RULED = 33200;
+const STORY = 32300;
+const RULED = 28250;
 const MOMENTS = ['save', 'carry on', 'find', 'rule'];
 const NAMES = ['Claude Code', 'Cursor', 'Codex', 'Antigravity', 'Grok Build', 'Muse Code', 'Claude desktop'];
 const OPEN = 'Your context follows you';
@@ -1265,9 +1265,9 @@ async function loop(b, site) {
         kinds:
           save.rows.at(-1)[4] - save.rows[0][4] === 1 && most(save, 5) === 1 && save.rows.at(-1)[5] === 0 && most(save, 6) === 0 && most(carry, 6) >= 3 && carry.rows.at(-1)[4] === carry.rows[0][4] && most(find, 7) === 1 && most(find, 8) >= 2 && most(find, 6) === 1 && flight > swept && [carry, rule, back, save].every((r) => most(r, 7) === 0 && most(r, 8) === 0) && [save, carry, find].every((r) => most(r, 9) === 0) && rule.rows[0][9] === 0 && rule.rows.at(-1)[9] === 1 && most(rule, 6) === 0,
         kindsText: `save adds ${save ? save.rows.at(-1)[4] - save.rows[0][4] : '?'} sheet with ${most(save, 5)} note on the way, carry on has ${most(carry, 6)} notes in flight to one agent, find has ${most(find, 7)} sweep, ${most(find, 8)} lit notes and ${most(find, 6)} note in flight ${Math.round(flight - swept)} ms after the sweep, the frames go from ${rule?.rows[0][9]} to ${rule?.rows.at(-1)[9]} in rule`,
-        pace: whole >= 34000 && whole <= 44000 && back.rows.length > 25 && glide.every((v, i) => v <= (i ? 0 : 120) && v >= -0.034 * STORY) && back.rows.at(-1)[1] < 400 && Math.abs(took(back, save) - 2400) < 500 && save.rows[0][1] < 400,
+        pace: whole >= 30000 && whole <= 40000 && back.rows.length > 25 && glide.every((v, i) => v <= (i ? 0 : 120) && v >= -0.034 * STORY) && back.rows.at(-1)[1] < 400 && Math.abs(took(back, save) - 2040) < 500 && save.rows[0][1] < 400,
         paceText: `a whole loop in ${secs(whole)}, the return in ${secs(took(back, save))} in ${back?.rows.length} steps of at most ${Math.max(0, ...glide.map((v) => -v)).toFixed(0)} ms of the story`,
-        calm: [calm(carry, 16200, 18800), calm(rule, 34000, 37500)],
+        calm: [calm(carry, 13770, 15980), calm(rule, 28900, 31875)],
       };
     };
     const first = await lap(0);
@@ -1278,7 +1278,7 @@ async function loop(b, site) {
     });
     check('within one loop the four lines appear in the order save, carry on, find and rule, each for at least 6 seconds, and the demo names the present moment in an attribute', day.lines, day.linesText);
     check('one note enters the memory in save, at least three notes leave together to one agent in carry on, a sweep and lit notes exist only in find before one note leaves, and the frame stands only from rule on with every lane through the frame', day.kinds && lanes[0] === lanes[1] && lanes[1] === 3, `${day.kindsText}, ${lanes[0]} of ${lanes[1]} lanes through the frame`);
-    check('the loop takes between 34 and 44 seconds, glides back in steps of at most 3.4 percent of the story and plays a second time', day.pace, first.pace ? day.paceText : `${day.paceText}, after a first lap with ${first.paceText}`);
+    check('the loop takes between 30 and 40 seconds, glides back in steps of at most 3.4 percent of the story and plays a second time', day.pace, first.pace ? day.paceText : `${day.paceText}, after a first lap with ${first.paceText}`);
     check('no frame is drawn in the calm after a moment', day.calm.every((v) => v === 0), `${day.calm.join(' and ')} draws in the calm after carry on and after rule`);
     check('nothing else on the page moves while the demo plays, rests and returns', places.length >= 7 && new Set(places).size === 1, [...new Set(places)].join(' | '));
 
