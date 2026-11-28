@@ -15,6 +15,8 @@ const REAL = join(homedir(), '.agent-ctx');
 const TMP = mkdtempSync(join(process.env.E2E_TMP ?? tmpdir(), 'agent-ctx-e2e-'));
 const NODE_DIR = dirname(process.execPath);
 const OWN = ['recall', 'checkpoint', 'handoff', 'rule'].flatMap((tool) => [`mcp__plugin_agent-ctx_agent-ctx__${tool}`, `mcp__agent-ctx__${tool}`]);
+const LATER = ['.copilot', '.config/devin', '.kiro', '.junie', '.config/opencode', '.config/zed', '.cline', '.warp', '.config/goose', '.config/amp', '.factory', '.vibe'];
+const NOTED = { '.config/zed/settings.json': '// Zed settings\n{\n  "ui_font_size": 16, // points\n}\n', '.config/opencode/opencode.jsonc': '{\n  // servers for every project\n  "mcp": {\n    "servers": {},\n  },\n}\n' };
 const TARGET_MS = 130;
 const RUNS = 12;
 const KEY = ['sk', 'proj', 'Zx9Qw8Er7Ty6Ui5Op4As3Df2'].join('-');
@@ -128,8 +130,9 @@ class Server {
 function home(name) {
   const root = join(TMP, name);
   const where = { root, HOME: join(root, 'home'), ctx: join(root, 'memory'), bin: join(root, 'bin'), log: join(root, 'claude.log') };
-  for (const dir of [where.bin, ...['.claude', '.cursor', '.codex', '.gemini', '.gemini/antigravity-cli', '.grok', '.config/muse'].map((d) => join(where.HOME, d))]) mkdirSync(dir, { recursive: true });
+  for (const dir of [where.bin, ...['.claude', '.cursor', '.codex', '.gemini', '.gemini/antigravity-cli', '.grok', '.config/muse', ...LATER].map((d) => join(where.HOME, d))]) mkdirSync(dir, { recursive: true });
   writeFileSync(join(where.HOME, '.gemini', 'settings.json'), '{\n  "theme": "dark"\n}\n');
+  for (const [file, text] of Object.entries(NOTED)) writeFileSync(join(where.HOME, file), text);
   const record = '"$HOME/.claude/plugins/installed_plugins.json"';
   const server = '{"mcpServers":{"agent-ctx":{"type":"stdio","command":"%s","args":["mcp","--agent","claude-code"],"env":{}}}}';
   writeFileSync(
@@ -234,15 +237,16 @@ async function install() {
   const second = program(['install', '--yes'], where.env);
   const same = JSON.stringify([tree(where.HOME), tree(where.ctx)]) === JSON.stringify(once);
   const app = join(where.ctx, 'app');
-  const written = [...(PROGRAM ? ['.claude/settings.json'] : []), '.cursor/mcp.json', '.cursor/hooks.json', '.codex/config.toml', '.codex/hooks.json', '.gemini/settings.json', '.gemini/config/mcp_config.json', '.gemini/config/hooks.json', '.grok/config.toml', '.config/muse/settings.json'].map((f) => readFileSync(join(where.HOME, f), 'utf8'));
+  const written = [...(PROGRAM ? ['.claude/settings.json'] : []), '.cursor/mcp.json', '.cursor/hooks.json', '.codex/config.toml', '.codex/hooks.json', '.gemini/settings.json', '.gemini/config/mcp_config.json', '.gemini/config/hooks.json', '.grok/config.toml', '.config/muse/settings.json', '.copilot/mcp-config.json', '.config/devin/mcp_config.json', '.config/devin/config.json', '.kiro/settings/mcp.json', '.junie/mcp/mcp.json', '.cline/data/settings/cline_mcp_settings.json', '.warp/.mcp.json', '.config/goose/config.yaml', '.config/amp/settings.json', '.factory/mcp.json', '.factory/hooks.json', '.vibe/config.toml', ...Object.keys(NOTED)].map((f) => readFileSync(join(where.HOME, f), 'utf8'));
+  const noted = Object.values(NOTED).every((text) => text.split('\n').filter((line) => line.includes('//')).every((line) => written.some((body) => body.includes(`${line}\n`))));
   const paths = written.flatMap((text) => [...text.matchAll(/[^\s"']+\/app\/(?:agent-ctx(?:\.mjs)?|hook\.mjs)(?![\w.-])/g)].map((m) => m[0]));
-  const inApp = paths.length >= 18 && paths.every((p) => dirname(p) === app && existsSync(p));
+  const inApp = paths.length >= 36 && paths.every((p) => dirname(p) === app && existsSync(p));
   const bare = !PROGRAM || (readdirSync(app).join() === 'agent-ctx' && written.every((text) => !/\bnode\b|\.mjs/.test(text.split(TMP).join(''))));
   const calls = readFileSync(where.log, 'utf8').trim().split('\n');
   const want = PROGRAM ? `mcp add --scope user agent-ctx -- ${join(app, 'agent-ctx')} mcp --agent claude-code` : 'plugin install agent-ctx --marketplace sohan-bhat/agent-ctx';
-  const pass = first.code === 0 && second.code === 0 && same && inApp && bare && calls.length === 1 && calls[0] === want && second.out.includes('already connected, so nothing was changed.');
+  const pass = first.code === 0 && second.code === 0 && same && inApp && bare && noted && calls.length === 1 && calls[0] === want && second.out.includes('already connected, so nothing was changed.');
   const form = PROGRAM ? `with one program of ${statSync(PROGRAM).size.toLocaleString('en-US')} bytes and no node on PATH, every written command is free of node and of script files ${bare}. ` : '';
-  return { pass, evidence: `${form}the stub got "claude ${calls.join(' | ')}", ${written.length} files were written for ${PROGRAM ? 'Claude Code, ' : ''}Cursor, Codex, Gemini CLI, Antigravity, Grok Build and Muse Code, all ${paths.length} program paths lie in ${relative(TMP, app)}, and the second run printed "${second.out.trim().split('\n').pop()}" with every file unchanged ${same}` };
+  return { pass, evidence: `${form}the stub got "claude ${calls.join(' | ')}", ${written.length} files were written for ${PROGRAM ? 'Claude Code, ' : ''}Cursor, Codex, Gemini CLI, Antigravity, Grok Build, Muse Code, GitHub Copilot, Devin, Kiro, Junie, OpenCode, Zed, Cline, Warp, goose, Amp, Droid and Mistral Vibe, all ${paths.length} program paths lie in ${relative(TMP, app)}, every comment line of the Zed and OpenCode files is still there ${noted}, and the second run printed "${second.out.trim().split('\n').pop()}" with every file unchanged ${same}` };
 }
 
 async function removal() {
