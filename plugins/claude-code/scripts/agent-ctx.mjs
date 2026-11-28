@@ -40858,7 +40858,7 @@ function chart(source2) {
       while (end2 < text3.length && !",]}".includes(text3[end2]) && !(text3[end2] === ":" && (end2 + 1 === text3.length || " 	,]}".includes(text3[end2 + 1]))) && !(text3[end2] === "#" && wide(text3[end2 - 1]))) end2 += 1;
       const word3 = text3.slice(pos.c, end2).trim();
       pos.c = end2;
-      if (word3 === "" || /^[&*!]/.test(word3)) odd();
+      if (word3 === "" || /^([&*!|>%@`?:]|-([ \t]|$))/.test(word3)) odd();
       return word3 === "~" || word3 === "null" ? null : word3;
     }
     if ((depth += 1) > LEVELS) throw new Odd(DEEP);
