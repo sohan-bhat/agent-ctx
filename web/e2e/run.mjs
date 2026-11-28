@@ -491,6 +491,12 @@ async function theme(b, url, w, h) {
     await page.goto(url);
     await ready(page);
     await page.waitForTimeout(800);
+    const radios = page.locator('[aria-label=Projects]');
+    const mine = w < 600 ? ((await radios.locator('[role=radio][aria-checked=true]').textContent()) ?? '').trim() : '';
+    if (mine) {
+      await radios.getByRole('radio', { name: 'harbor', exact: true }).click();
+      await page.waitForTimeout(900);
+    }
     const kept = await page.evaluate(() => {
       const el = document.querySelector('[aria-roledescription=space]');
       return { stacks: Number(el.dataset.stacks), frames: Number(el.dataset.frames), plates: [...el.querySelectorAll('[data-label=plate]')].map((e) => e.textContent), names: [...document.querySelectorAll('[aria-label=Projects] [role=radio]')].map((e) => e.textContent), sliders: document.querySelectorAll('[data-slot=slider]').length };
@@ -506,6 +512,10 @@ async function theme(b, url, w, h) {
       kept.stacks === kept.plates.length && kept.stacks === (w < 600 ? 1 : 3) && kept.plates.every((n) => kept.names.includes(n)) && kept.sliders === 1 && kept.frames >= 1 && pale.n > 100 && deep.n > 100 && pale.token !== deep.token && [pale, deep].every((v) => v.want >= 62 && v.want <= 80),
       `${kept.stacks} stacks named ${kept.plates.join(', ')}, ${kept.sliders} slider, ${kept.frames} frames, ${pale.n} pixels in ${pale.token} and ${deep.n} pixels in ${deep.token}`,
     );
+    if (mine) {
+      await radios.getByRole('radio', { name: mine, exact: true }).click();
+      await page.waitForTimeout(900);
+    }
     const opened = await openByPress(page, touch);
     await page.waitForTimeout(700);
     const sheets0 = (await space(page)).sheets;
