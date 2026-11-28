@@ -54,9 +54,10 @@ export interface SpaceProps {
   prefer?: string | null;
   segments?: boolean;
   wait?: boolean;
+  onReady?: () => void;
 }
 
-export function Space({ projects, agents, items, reads, queue, start, end, time, clockOnly = false, actions, notice, aside, label, onTime, onHold, onPanel, prefer = null, segments = true, wait = false }: SpaceProps) {
+export function Space({ projects, agents, items, reads, queue, start, end, time, clockOnly = false, actions, notice, aside, label, onTime, onHold, onPanel, prefer = null, segments = true, wait = false, onReady }: SpaceProps) {
   const narrow = useNarrow();
   const webgl = useMemo(hasWebGL, []);
   const [focus, setFocus] = useState<string | null>(null);
@@ -144,7 +145,7 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
                       setFocus((now) => (now === key ? null : key));
                     }}
                     onHold={(h) => onHold?.(h)}
-                    onReady={() => {}}
+                    onReady={() => onReady?.()}
                   />
                 )}
               </Suspense>

@@ -692,9 +692,10 @@ function Demo() {
   const [near, setNear] = useState(false);
   const [time, setTime] = useState(DEMO_START);
   const [phase, setPhase] = useState("play");
+  const [here, setHere] = useState(false);
   const wait = !useSyncExternalStore(watchDrawn, isRested);
   const loop = useRef({ held: false, open: false, at: 0 });
-  const awake = near && !hidden && !reduced && !wait;
+  const awake = near && !hidden && !reduced && here;
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
@@ -749,6 +750,7 @@ function Demo() {
   const onPanel = useCallback((open: boolean) => {
     loop.current.open = open;
   }, []);
+  const onReady = useCallback(() => setHere(true), []);
   const scroll = (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
   };
@@ -777,6 +779,7 @@ function Demo() {
         label="Demo of the shared space, one day of work by three agents"
         onHold={onHold}
         onPanel={onPanel}
+        onReady={onReady}
       />
     </div>
   );
