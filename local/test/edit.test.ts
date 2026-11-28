@@ -120,7 +120,6 @@ describe('JSON with comments', () => {
       '{ "a": [1 2] }',
       '{ "a": tru }',
       '{ "a": 01 }',
-      '\ufeff{ "a": 1 }',
       '{ "context_servers": [] }',
       '{ "context_servers": "none" }',
       '{ "context_servers": {}, "context_servers": {} }',
@@ -130,6 +129,7 @@ describe('JSON with comments', () => {
     for (const text of broken) {
       for (const edit of [() => peek(text, PATH), () => put(text, PATH, ENTRY), () => pull(text, PATH, none)]) assert.throws(edit, Odd, text.slice(0, 40));
     }
+    assert.equal(put('\ufeff{ "a": 1 }', PATH, ENTRY).slice(0, 2), '\ufeff{');
     assert.equal(relaxed('{ "a": 1'), undefined);
     assert.equal(relaxed(null), undefined);
     assert.equal(squeezed('{ /* open'), '{ /* open');
@@ -206,18 +206,19 @@ describe('YAML blocks', () => {
     for (const [text, want] of rows) {
       assert.deepEqual(grow(text), { text: want, had: false }, text);
       const had = tops(text, 'extensions');
-      assert.equal(cut(want, had)?.trimEnd(), text.trimEnd(), text);
+      assert.equal(cut(want, had)?.trimEnd(), had ? text.trimEnd().replace(/^extensions:(?= #|$)/m, 'extensions: {}') : text.trimEnd(), text);
     }
     assert.equal(cut(`extensions:\n${BLOCK}`, false), '');
-    assert.equal(cut(`extensions:\n${BLOCK}`, true), 'extensions:\n');
+    assert.equal(cut(`extensions:\n${BLOCK}`, true), 'extensions: {}\n');
     assert.deepEqual([tops('a: 1\nextensions:\n', 'extensions'), tops('a: 1\n  extensions:\n', 'extensions'), tops(null, 'extensions')], [true, false, false]);
   });
 
   test('a block in the form of the vendor program is read as the same entry and a moved program changes two lines', () => {
     const saved = 'extensions:\n  agent-ctx:\n    args:\n    - mcp\n    - --agent\n    - goose\n    cmd: /opt/agent-ctx/app/agent-ctx\n    enabled: false\n    name: agent-ctx\n    type: stdio\n  memory:\n    type: builtin\nGOOSE_MODE: auto\n';
     assert.equal(grow(saved), null);
-    const moved = grow(saved, FIELDS.map(([key, value]) => [key, key === 'cmd' ? "'/new/agent-ctx'" : value]));
-    assert.deepEqual(moved, { text: saved.replace('    args:\n    - mcp\n    - --agent\n    - goose\n    cmd: /opt/agent-ctx/app/agent-ctx\n', '    args: ["mcp", "--agent", "goose"]\n    cmd: \'/new/agent-ctx\'\n'), had: true });
+    const moved = grow(saved, FIELDS.map(([key, value]) => [key, key === 'cmd' ? "'/new/node'" : key === 'args' ? '["/new/agent-ctx.js", "mcp", "--agent", "goose"]' : value]));
+    assert.deepEqual(moved, { text: saved.replace('    args:\n    - mcp\n    - --agent\n    - goose\n    cmd: /opt/agent-ctx/app/agent-ctx\n', '    args: ["/new/agent-ctx.js", "mcp", "--agent", "goose"]\n    cmd: \'/new/node\'\n'), had: true });
+    assert.equal(grow(saved, FIELDS.map(([key, value]) => [key, key === 'cmd' ? "'/new/agent-ctx'" : value]))?.text, saved.replace('cmd: /opt/agent-ctx/app/agent-ctx', "cmd: '/new/agent-ctx'"));
     assert.equal(cut(saved), 'extensions:\n  memory:\n    type: builtin\nGOOSE_MODE: auto\n');
     const deep = saved.replace('    args:\n    - mcp\n    - --agent\n    - goose\n', '    args:\n      - "mcp"\n      - \'--agent\'\n      - goose # last\n');
     assert.equal(grow(deep), null);
@@ -234,16 +235,14 @@ describe('YAML blocks', () => {
     const refused = [
       '{ "extensions": {} }\n',
       '- extensions\n',
-      '---\nextensions:\n',
-      'extensions: {}\n',
       'extensions: |\n  text\n',
       '"extensions":\n  memory:\n    type: builtin\n',
       'extensions:\n  memory:\n    type: builtin\nextensions:\n  other:\n    type: builtin\n',
       '  extensions:\n    memory:\n      type: builtin\n',
       'extensions:\n\tmemory:\n\t\ttype: builtin\n',
       'extensions:\n  - memory\n',
-      'extensions:\n  memory:\n    note: "open\n  agent-ctx: here"\n',
-      'extensions:\n  memory:\n    tools: [a,\n  b]\n',
+      'extensions:\n  memory:\n    note: "open\n',
+      'extensions:\n  memory:\n    tools: [a,\n',
       'extensions:\n  agent-ctx:\n    cmd: a\n  agent-ctx:\n    cmd: b\n',
     ];
     for (const text of refused) {

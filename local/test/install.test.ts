@@ -804,10 +804,10 @@ describe('plain entries', () => {
 
   test('a plain entry keeps the fields a person changed and takes only the command and the arguments', (t) => {
     const rows: [Agent, string, Files][] = [
-      ['copilot', '.copilot/mcp-config.json', { type: 'stdio', command: 'node', args: ['/old/agent-ctx.js'], env: { LEVEL: 'debug' }, tools: ['recall'] }],
-      ['kiro', '.kiro/settings/mcp.json', { command: 'node', args: ['/old/agent-ctx.js'], disabled: true, autoApprove: ['recall'] }],
-      ['cline', '.cline/data/settings/cline_mcp_settings.json', { command: 'node', args: [], disabled: true, autoApprove: ['recall', 'checkpoint'] }],
-      ['droid', '.factory/mcp.json', { command: 'node', args: ['/old/agent-ctx.js'], disabledTools: ['event'] }],
+      ['copilot', '.copilot/mcp-config.json', { type: 'stdio', command: 'node', args: ['/old/agent-ctx.js', 'mcp', '--agent', 'copilot'], env: { LEVEL: 'debug' }, tools: ['recall'] }],
+      ['kiro', '.kiro/settings/mcp.json', { command: 'node', args: ['/old/agent-ctx.js', 'mcp', '--agent', 'kiro'], disabled: true, autoApprove: ['recall'] }],
+      ['cline', '.cline/data/settings/cline_mcp_settings.json', { command: '/old/agent-ctx', args: ['mcp', '--agent', 'cline'], disabled: true, autoApprove: ['recall', 'checkpoint'] }],
+      ['droid', '.factory/mcp.json', { command: 'node', args: ['/old/agent-ctx.js', 'mcp', '--agent', 'droid'], disabledTools: ['event'] }],
     ];
     for (const [agent, file, now] of rows) {
       const p = make(t);
@@ -816,9 +816,10 @@ describe('plain entries', () => {
       assert.equal(change.what, `The server agent-ctx is updated in ${join(p.home, file)} for the program path ${APP}.`);
       assert.deepEqual(look(join(p.home, file)), { mcpServers: { 'agent-ctx': { ...now, ...launched(agent, p) } } }, agent);
       assert.deepEqual(plan(agent, p).filter((one) => one.file === join(p.home, file)), [], agent);
-      put(join(p.home, file), { mcpServers: { 'agent-ctx': { type: 'http', url: 'https://agent-ctx.invalid/mcp' } } });
-      connect(agent, p);
-      check(p, { [file]: kitOf(agent).ours(p)[file] });
+      const remote = { mcpServers: { 'agent-ctx': { type: 'http', url: 'https://agent-ctx.invalid/mcp' } } };
+      put(join(p.home, file), remote);
+      assert.match(connect(agent, p)[0].what, / has a connection named agent-ctx to another place and was left alone\. To connect by hand, add /);
+      assert.deepEqual([look(join(p.home, file)), unplan(agent, p).filter((one) => one.file === join(p.home, file))], [remote, []], agent);
     }
   });
 
@@ -1008,7 +1009,7 @@ const gooseBlock = (p: Paths): string => `  agent-ctx:\n    type: stdio\n    nam
 const gooseKit: Kit = {
   agent: 'goose',
   seed: { [GOOSE]: GOOSE_TEXT },
-  broken: { [GOOSE]: 'extensions: {}\n' },
+  broken: { [GOOSE]: 'extensions: [developer\n' },
   ours: (p) => ({ [GOOSE]: `extensions:\n${gooseBlock(p)}` }),
   both: (p) => ({ [GOOSE]: GOOSE_TEXT.replace('    timeout: 300\n\n# Observability', `    timeout: 300\n${gooseBlock(p)}\n# Observability`) }),
 };
@@ -1038,7 +1039,7 @@ const vibeTable = (p: Paths): string => `[[mcp_servers]]\nname = "agent-ctx"\ntr
 const vibeKit: Kit = {
   agent: 'vibe',
   seed: { [VIBE]: VIBE_TEXT },
-  broken: { [VIBE]: 'active_model = "devstral-2"\nmcp_servers = []\n' },
+  broken: { [VIBE]: 'active_model = "devstral-2\nmcp_servers = []\n' },
   ours: (p) => ({ [VIBE]: vibeTable(p) }),
   both: (p) => ({ [VIBE]: `${VIBE_TEXT}\n${vibeTable(p)}` }),
 };
@@ -1111,9 +1112,9 @@ describe('goose', () => {
     assert.deepEqual([plan('goose', p), connected('goose', p)], [[], true]);
     const [change] = connect('goose', { ...p, app: MOVED });
     assert.equal(change.what, `The extension agent-ctx is updated in ${join(p.home, GOOSE)} for the program path ${MOVED}.`);
-    assert.equal(text(join(p.home, GOOSE)), `extensions:\n  agent-ctx:\n    args: ["${MOVED}", "mcp", "--agent", "goose"]\n    cmd: "${p.node}"\n    enabled: false\n    name: agent-ctx\n    type: stdio\nGOOSE_MODE: auto\n`);
+    assert.equal(text(join(p.home, GOOSE)), `extensions:\n  agent-ctx:\n    args: ["${MOVED}", "mcp", "--agent", "goose"]\n    cmd: ${p.node}\n    enabled: false\n    name: agent-ctx\n    type: stdio\nGOOSE_MODE: auto\n`);
     disconnect('goose', p);
-    assert.equal(text(join(p.home, GOOSE)), 'GOOSE_MODE: auto\n');
+    assert.equal(text(join(p.home, GOOSE)), 'extensions: {}\nGOOSE_MODE: auto\n');
     const file = (platform: Paths['platform']): string => plan('goose', { ...p, platform })[0].file;
     assert.equal(file('linux'), join(p.home, GOOSE));
     assert.equal(env('APPDATA', undefined, () => file('win32')), join(p.home, 'AppData/Roaming/Block/goose/config/config.yaml'));
@@ -1149,7 +1150,7 @@ describe('vibe', () => {
   });
 
   test('vibe leaves a list in one line and a plain table alone and says how to add the server', (t) => {
-    for (const body of ['mcp_servers = []\n', 'mcp_servers = [{ name = "fetch_server", transport = "stdio", command = "uvx" }]\n', '[mcp_servers]\nfetch = "uvx"\n', '[mcp_servers.fetch]\ncommand = "uvx"\n', `${vibeTable({ home: '', app: '/a', node: '/n', platform: 'darwin' })}\n${vibeTable({ home: '', app: '/b', node: '/n', platform: 'darwin' })}`]) {
+    for (const body of ['mcp_servers = [{ name = "fetch_server", transport = "stdio", command = "uvx" }]\n', '[mcp_servers]\nfetch = "uvx"\n', '[mcp_servers.fetch]\ncommand = "uvx"\n', `${vibeTable({ home: '', app: '/a', node: '/n', platform: 'darwin' })}\n${vibeTable({ home: '', app: '/b', node: '/n', platform: 'darwin' })}`]) {
       const p = make(t);
       put(join(p.home, VIBE), body);
       const [change] = plan('vibe', p);
@@ -1164,7 +1165,7 @@ describe('vibe', () => {
     const body = 'active_model = "devstral-2"\nnotes = \"\"\"\nnever closed\n';
     put(join(p.home, VIBE), body);
     const [change] = plan('vibe', p);
-    assert.equal(change.what.startsWith(`${join(p.home, VIBE)} has mcp_servers in a form unsafe for a text edit and was left alone. To connect by hand, add a server with `), true, change.what);
+    assert.equal(change.what.startsWith(`${join(p.home, VIBE)} is not TOML and was left alone. To connect by hand, add a server with `), true, change.what);
     assert.equal(change.after, body);
     apply([change]);
     assert.deepEqual([text(join(p.home, VIBE)), tree(p.home, true), unplan('vibe', p)], [body, {}, []]);
@@ -1253,7 +1254,7 @@ describe('opencode', () => {
     put(join(p.home, OPEN), empty);
     connect('opencode', p);
     assert.deepEqual(look(join(p.home, OPEN)), { mcp: { servers: { 'agent-ctx': openEntry(p) } } });
-    put(join(p.home, OPEN), { mcp: { servers: { 'agent-ctx': { type: 'local', command: ['node', '/old/agent-ctx.js'], disabled: true, timeout: 9000 } } } });
+    put(join(p.home, OPEN), { mcp: { servers: { 'agent-ctx': { type: 'local', command: ['node', '/old/agent-ctx.js', 'mcp', '--agent', 'opencode'], disabled: true, timeout: 9000 } } } });
     connect('opencode', p);
     assert.deepEqual(look(join(p.home, OPEN)), { mcp: { servers: { 'agent-ctx': { ...openEntry(p), disabled: true, timeout: 9000 } } } });
     put(join(p.home, OPEN), empty);
