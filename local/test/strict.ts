@@ -473,3 +473,251 @@ class Yaml {
 export function yamlValue(source: string): unknown {
   return new Yaml(source).doc();
 }
+
+interface Table { kind: 'table'; how: 'root' | 'head' | 'dots' | 'soft' | 'fixed'; keys: Map<string, Node> }
+interface List { kind: 'list'; items: Table[] }
+interface Leaf { kind: 'leaf'; value: unknown }
+type Node = Table | List | Leaf;
+
+const table = (how: Table['how']): Table => ({ kind: 'table', how, keys: new Map() });
+
+class Toml {
+  text: string;
+  i = 0;
+  root = table('root');
+
+  constructor(text: string) {
+    this.text = text;
+  }
+
+  bad(what: string): never {
+    return fail(what, this.i);
+  }
+
+  blank(lines: boolean): void {
+    for (;;) {
+      const c = this.text[this.i];
+      if (c === ' ' || c === '\t') this.i += 1;
+      else if (lines && (c === '\n' || (c === '\r' && this.text[this.i + 1] === '\n'))) this.i += c === '\n' ? 1 : 2;
+      else if (lines && c === '#') this.note();
+      else return;
+    }
+  }
+
+  note(): void {
+    while (this.i < this.text.length && this.text[this.i] !== '\n') {
+      const code = this.text.charCodeAt(this.i);
+      if ((code < 32 && code !== 9 && code !== 13) || code === 127) this.bad('control character in a comment');
+      this.i += 1;
+    }
+  }
+
+  close(): void {
+    this.blank(false);
+    if (this.text[this.i] === '#') this.note();
+    if (this.i < this.text.length && this.text[this.i] !== '\n' && !this.text.startsWith('\r\n', this.i)) this.bad('text after a statement');
+  }
+
+  parse(): unknown {
+    let now = this.root;
+    for (;;) {
+      this.blank(true);
+      if (this.i >= this.text.length) break;
+      if (this.text[this.i] === '[') {
+        const array = this.text[this.i + 1] === '[';
+        this.i += array ? 2 : 1;
+        const path = this.path();
+        if (!this.text.startsWith(array ? ']]' : ']', this.i)) this.bad('open header');
+        this.i += array ? 2 : 1;
+        this.close();
+        now = this.head(path, array);
+      } else {
+        const path = this.path();
+        if (this.text[this.i] !== '=') this.bad('equals sign expected');
+        this.i += 1;
+        this.blank(false);
+        this.set(now, path, this.value());
+        this.close();
+      }
+    }
+    return this.plain(this.root);
+  }
+
+  path(): string[] {
+    const out: string[] = [];
+    for (;;) {
+      this.blank(false);
+      const c = this.text[this.i];
+      if (c === '"' || c === "'") out.push(this.word());
+      else {
+        const bare = /^[A-Za-z0-9_-]+/.exec(this.text.slice(this.i, this.i + 400))?.[0];
+        if (!bare) this.bad('key expected');
+        out.push(bare as string);
+        this.i += (bare as string).length;
+      }
+      this.blank(false);
+      if (this.text[this.i] !== '.') return out;
+      this.i += 1;
+    }
+  }
+
+  word(): string {
+    const quote = this.text[this.i];
+    const long = this.text.startsWith(quote.repeat(3), this.i);
+    this.i += long ? 3 : 1;
+    if (long && this.text[this.i] === '\n') this.i += 1;
+    else if (long && this.text.startsWith('\r\n', this.i)) this.i += 2;
+    let out = '';
+    for (;;) {
+      const c = this.text[this.i];
+      if (c === undefined) this.bad('open string');
+      if (c === quote) {
+        if (!long) {
+          this.i += 1;
+          return out;
+        }
+        if (this.text.startsWith(quote.repeat(3), this.i)) {
+          let run = 3;
+          while (this.text[this.i + run] === quote && run < 5) run += 1;
+          this.i += run;
+          return out + quote.repeat(run - 3);
+        }
+        out += c;
+        this.i += 1;
+      } else if (c === '\n' || c === '\r') {
+        if (!long) this.bad('line end inside a string');
+        if (c === '\r' && this.text[this.i + 1] !== '\n') this.bad('lone carriage return');
+        out += c;
+        this.i += 1;
+      } else if (c === '\\' && quote === '"') {
+        const next = this.text[this.i + 1];
+        const map: Record<string, string> = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', '"': '"', '\\': '\\' };
+        if (next in map) {
+          out += map[next];
+          this.i += 2;
+        } else if (next === 'u' || next === 'U') {
+          const size = next === 'u' ? 4 : 8;
+          const hex = this.text.slice(this.i + 2, this.i + 2 + size);
+          if (!new RegExp(`^[0-9a-fA-F]{${size}}$`).test(hex)) this.bad('bad escape');
+          out += String.fromCodePoint(parseInt(hex, 16));
+          this.i += 2 + size;
+        } else if (long && /^\\[ \t]*\r?\n/.test(this.text.slice(this.i, this.i + 400))) {
+          this.i += 1;
+          while (' \t\r\n'.includes(this.text[this.i] ?? 'x')) this.i += 1;
+        } else this.bad('bad escape');
+      } else {
+        const code = c.charCodeAt(0);
+        if ((code < 32 && code !== 9) || code === 127) this.bad('control character in a string');
+        out += c;
+        this.i += 1;
+      }
+    }
+  }
+
+  value(): Node {
+    const c = this.text[this.i];
+    if (c === '"' || c === "'") return { kind: 'leaf', value: this.word() };
+    if (c === '[') {
+      this.i += 1;
+      const items: unknown[] = [];
+      for (;;) {
+        this.blank(true);
+        if (this.text[this.i] === ']') break;
+        items.push(this.plain(this.value()));
+        this.blank(true);
+        if (this.text[this.i] === ',') this.i += 1;
+        else if (this.text[this.i] !== ']') this.bad('comma expected');
+      }
+      this.i += 1;
+      return { kind: 'leaf', value: items };
+    }
+    if (c === '{') {
+      this.i += 1;
+      const inner = table('fixed');
+      this.blank(false);
+      if (this.text[this.i] === '}') {
+        this.i += 1;
+        return inner;
+      }
+      for (;;) {
+        const path = this.path();
+        if (this.text[this.i] !== '=') this.bad('equals sign expected');
+        this.i += 1;
+        this.blank(false);
+        this.set(inner, path, this.value(), true);
+        this.blank(false);
+        if (this.text[this.i] === '}') break;
+        if (this.text[this.i] !== ',') this.bad('comma expected');
+        this.i += 1;
+        this.blank(false);
+        if (this.text[this.i] === '}') this.bad('trailing comma in an inline table');
+      }
+      this.i += 1;
+      return inner;
+    }
+    const bare = /^[^\s,\]}#]+( \d{2}:[^\s,\]}#]+)?/.exec(this.text.slice(this.i, this.i + 400))?.[0] ?? '';
+    const forms = /^(true|false|[+-]?(inf|nan)|0x[0-9A-Fa-f](_?[0-9A-Fa-f])*|0o[0-7](_?[0-7])*|0b[01](_?[01])*|[+-]?(0|[1-9](_?\d)*)(\.\d(_?\d)*)?([eE][+-]?\d(_?\d)*)?|\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})?)?|\d{2}:\d{2}:\d{2}(\.\d+)?)$/;
+    if (!forms.test(bare)) this.bad('value expected');
+    this.i += bare.length;
+    return { kind: 'leaf', value: { raw: bare } };
+  }
+
+  step(from: Table, key: string, make: Table['how']): Table {
+    const next = from.keys.get(key);
+    if (!next) {
+      const made = table(make);
+      from.keys.set(key, made);
+      return made;
+    }
+    if (next.kind === 'list') return next.items[next.items.length - 1];
+    if (next.kind === 'leaf' || next.how === 'fixed') return this.bad(`${key} is no table`);
+    return next;
+  }
+
+  head(path: string[], array: boolean): Table {
+    let at = this.root;
+    for (const key of path.slice(0, -1)) at = this.step(at, key, 'soft');
+    const last = path[path.length - 1];
+    const now = at.keys.get(last);
+    if (array) {
+      if (now && now.kind !== 'list') this.bad(`${last} is defined in another way`);
+      const made = table('head');
+      if (now) now.items.push(made);
+      else at.keys.set(last, { kind: 'list', items: [made] });
+      return made;
+    }
+    if (!now) {
+      const made = table('head');
+      at.keys.set(last, made);
+      return made;
+    }
+    if (now.kind !== 'table' || now.how !== 'soft') this.bad(`${last} is defined twice`);
+    (now as Table).how = 'head';
+    return now as Table;
+  }
+
+  set(into: Table, path: string[], value: Node, fixed = false): void {
+    let at = into;
+    for (const key of path.slice(0, -1)) {
+      const next = at.keys.get(key);
+      if (next && (next.kind !== 'table' || next.how !== 'dots')) this.bad(`${key} is defined in another way`);
+      at = this.step(at, key, 'dots');
+    }
+    const last = path[path.length - 1];
+    if (at.keys.has(last)) this.bad(`${last} is defined twice`);
+    at.keys.set(last, value);
+    void fixed;
+  }
+
+  plain(node: Node): unknown {
+    if (node.kind === 'leaf') return node.value;
+    if (node.kind === 'list') return node.items.map((item) => this.plain(item));
+    const out = bag();
+    for (const [key, inner] of node.keys) out[key] = this.plain(inner);
+    return out;
+  }
+}
+
+export function tomlValue(text: string): unknown {
+  return new Toml(text).parse();
+}
