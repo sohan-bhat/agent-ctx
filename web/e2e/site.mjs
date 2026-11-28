@@ -550,7 +550,8 @@ const watch = (page) =>
         });
         units.forEach((u, i) => {
           let life = t.lives[i].at(-1);
-          if (!life || (keys[i] && life.ended)) t.lives[i].push((life = { name: '', faces: [], ready: t.loaded !== null, ended: false }));
+          if (document.documentElement.getAttribute('data-intro') === 'hide') return;
+          if (!life || (keys[i] && life.ended)) t.lives[i].push((life = { name: '', faces: [], had: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '')), ended: false }));
           if (!keys[i]) life.ended = true;
           if (!keys[i] || life.ended) return;
           const now = `${fam(u)}|${getComputedStyle(u).fontWeight}|${parseFloat(getComputedStyle(u).fontSize).toFixed(2)}`;
@@ -658,7 +659,7 @@ const typedOf = (page) =>
       gone: list(t.gone),
       rested: window.__rested ?? null,
       starts: t.moved.filter((v) => v !== null),
-      timing: { paint: performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint')?.startTime ?? NaN, fonts: performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.woff2')).map((e) => [e.name.split('/').pop(), e.startTime, e.responseEnd]) },
+      timing: { paint: performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint')?.startTime ?? NaN, fonts: performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.woff2')).map((e) => [e.name.split('/').pop(), e.startTime, e.responseEnd]), marks: performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.svg') && !/favicon/.test(e.name)).map((e) => [e.name.split('/').pop(), e.startTime]) },
       open: list(t.open),
       stack: [first, words[0], spots[0]?.getBoundingClientRect(), words[1], spots[1]?.getBoundingClientRect(), end].map(row),
       place: t.place.map(list),
@@ -1295,20 +1296,23 @@ async function random(b, site) {
     const shapes = NAMES.filter((n) => WEARS[n]).map((n) => [n, typed.shape[n]]);
     check('the visible shape of each mark is as tall as the capital letters of that name within one pixel, sits on the baseline and is lower than the mark in the h1', shapes.every(([, v]) => v && Math.abs(v.tall - v.cap) <= 1 && Math.abs(v.sit) <= 1 && v.logo > 0 && v.tall < v.logo), shapes.map(([n, v]) => (v ? `${n} ${v.tall.toFixed(1)} of ${v.cap.toFixed(1)} px, ${v.sit.toFixed(1)} px off the baseline` : `${n} not measured`)).join(', '));
     check('a clear space of a third of the capital height stands on both sides of each mark', shapes.every(([, v]) => v && v.before >= v.cap / 3 - 0.3 && v.after >= v.cap / 3 - 0.3), shapes.map(([n, v]) => (v ? `${n} ${v.before.toFixed(1)} and ${v.after.toFixed(1)} px for ${(v.cap / 3).toFixed(1)} px` : `${n} not measured`)).join(', '));
-    const page0 = typed.lives.flatMap((v) => v.slice(0, 1).concat(v.slice(1).filter((x) => x.name && !x.ready)));
-    const later = typed.lives.flatMap((v) => v.slice(1).filter((x) => x.name && x.ready));
+    const named = typed.lives.flat().filter((v) => v.name);
     const set = (v) => v.faces[0]?.split('|') ?? [];
     const fine = (v) => set(v)[0] === FACES[v.name][0] && Number(set(v)[1]) === FACES[v.name][1] && Math.abs(Number(set(v)[2]) - typed.em * FACES[v.name][2]) < 0.02;
     const base = (v) => /Atkinson/.test(set(v)[0]) && Math.abs(Number(set(v)[2]) - typed.em) < 0.02;
-    check('each name is typed in the open face of that name once the faces have loaded, and in the page font before', typed.loaded !== null && page0.length >= 2 && page0.every(base) && NAMES.every((n) => later.some((v) => v.name === n)) && later.every(fine), `${page0.length} names before the faces with ${[...new Set(page0.map((v) => set(v)[0]))].join(' and ')}, ${later.filter(fine).length} of ${later.length} names after the faces in the face of the name, faces loaded after ${Math.round(typed.loaded)} ms`);
+    const due = (v) => (v.had.includes(FACES[v.name][0]) ? fine(v) : base(v));
+    check('each name is typed in the open face of that name when that face has loaded before the name appears, and in the page font otherwise', typed.loaded !== null && named.length > 10 && named.every(due) && NAMES.every((n) => named.some((v) => v.name === n && fine(v))), `${named.filter(due).length} of ${named.length} names in the due face, the first pair in ${typed.lives.map((v) => set(v[0])[0]).join(' and ')}, all faces loaded after ${Math.round(typed.loaded)} ms`);
     const turned = typed.lives.flat().filter((v) => v.faces.length > 1);
     check('no letter changes face while that letter is on screen', typed.lives.flat().length > 10 && !turned.length, `${typed.lives.flat().length} typed names, ${turned.length} with a change of face${turned.length ? `, ${turned[0].name || 'a name'} from ${turned[0].faces.join(' to ')}` : ''}`);
     const drawn = NAMES.map((n) => [n, typed.face[n]]);
     check('the letters of each name are drawn in the open face at the weight and the size factor of the table', drawn.every(([n, v]) => v && v.family === FACES[n][0] && Number(v.weight) === FACES[n][1] && Math.abs(v.size - typed.em * FACES[n][2]) < 0.02 && Math.abs(v.text - v.wide) < 0.6 && Math.abs(v.wide - v.other) > 0.6), drawn.map(([n, v]) => (v ? `${n} ${v.family} ${v.weight} at ${v.size.toFixed(2)} px, ${v.text.toFixed(1)} px wide for ${v.wide.toFixed(1)} px in that face and ${v.other.toFixed(1)} px in the page font` : `${n} not seen`)).join(', '));
     check('the small letters of each face are as tall as the small letters of the page font within half a pixel', drawn.every(([, v]) => v && Math.abs(v.low - v.base) <= 0.5), drawn.map(([n, v]) => (v ? `${n} ${v.low.toFixed(2)} of ${v.base.toFixed(2)} px` : `${n} not seen`)).join(', '));
     const loads = typed.timing.fonts.filter(([f]) => FILES.some((k) => f.startsWith(`${k}-`)));
-    const own = typed.timing.fonts.filter(([f]) => f.startsWith('atkinson-'));
-    check('no face is requested before the first paint, before the page font has arrived or before the intro of the logo has gone', loads.length === FILES.length && own.length > 0 && typed.rested !== null && loads.every(([, at]) => at >= typed.timing.paint && at >= typed.rested && own.every(([, , end]) => at >= end)), `${loads.length} faces asked from ${Math.round(Math.min(...loads.map((v) => v[1])))} ms, first paint with content at ${Math.round(typed.timing.paint)} ms, page font there at ${Math.round(Math.max(...own.map((v) => v[2])))} ms, intro gone at ${Math.round(typed.rested)} ms`);
+    const kinds = [...FILES, ...Object.keys(MARKS).map((k) => k.replace('.svg', ''))].sort((a, z) => z.length - a.length);
+    const kind = (f) => kinds.find((k) => f.startsWith(`${k}-`)) ?? f;
+    const soon = (list) => list.filter(([, at]) => at < typed.rested).map(([f]) => kind(f)).sort();
+    const late = (list) => list.filter(([, at]) => at >= typed.rested).map(([f]) => kind(f)).sort();
+    check('before the intro has gone only the two face files and the two mark files of the first pair are asked for, and the three other faces and the other marks after', typed.rested !== null && soon(loads).join() === 'castoro,hedvig-letters-sans' && soon(typed.timing.marks).join() === 'claude,cursor-on-dark' && late(loads).join() === 'figtree,google-sans-flex,tiktok-sans' && late(typed.timing.marks).length >= 4, `before ${[...soon(loads), ...soon(typed.timing.marks)].join(' ') || 'nothing'}, after ${[...late(loads), ...late(typed.timing.marks)].join(' ') || 'nothing'}, intro gone at ${Math.round(typed.rested ?? NaN)} ms`);
     const beats = typed.blink.map(rhythm);
     const both = [near(beats[0], beats[1], 40), near(beats[1], beats[0], 40)];
     check(
@@ -1343,6 +1347,104 @@ async function random(b, site) {
   } finally {
     await one.ctx.close();
   }
+}
+
+function paired() {
+  const seen = (window.__fade = { first: null });
+  const first = (window.__first = { seen: null, tall: [] });
+  const face = (u) => getComputedStyle(u).fontFamily.split(',')[0].replace(/"/g, '').trim();
+  const look = () => {
+    const p = document.querySelector('[data-site=typed]');
+    const units = p ? [...p.querySelectorAll('[data-site=unit]')] : [];
+    if (units.length === 2 && document.documentElement.getAttribute('data-intro') !== 'hide') {
+      first.seen ??= units.map(face);
+      first.tall.push(Math.round(p.getBoundingClientRect().height * 10) / 10);
+    }
+    if (first.tall.length < 90) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+  new MutationObserver(() => {
+    if (seen.first || seen.asked || document.documentElement.getAttribute('data-intro') !== 'fade') return;
+    seen.asked = true;
+    requestAnimationFrame(() => {
+      const p = document.querySelector('[data-site=typed]');
+      seen.first = {
+        em: parseFloat(getComputedStyle(p).fontSize),
+        fonts: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '')),
+        units: [...p.querySelectorAll('[data-site=unit]')].map((u) => [face(u), Number(getComputedStyle(u).fontWeight), parseFloat(getComputedStyle(u).fontSize), u.querySelector('[data-site=agent]')?.textContent ?? '']),
+      };
+    });
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-intro'] });
+}
+
+async function pair(b, site) {
+  const said = (v) => (v ? v.units.map((u) => `${u[3]} in ${u[0]} ${u[1]} at ${u[2].toFixed(2)} px`).join(' and ') : 'no fade seen');
+  for (const [w, h] of [[1440, 900], [390, 664]]) {
+    const { ctx, page } = await context(b, { w, h, scheme: 'dark' });
+    try {
+      await ctx.addInitScript(paired);
+      await page.goto(site.url);
+      await ready(page);
+      const got = await page.evaluate(() => window.__fade.first);
+      check(`at ${w}x${h} the first frame of the fade shows Claude Code in Castoro and Cursor in Hedvig Letters Sans at the weight and the size factor of the table`, !!got && got.units.length === 2 && got.units.every(([family, weight, size, name], i) => name === NAMES[i] && family === FACES[name][0] && weight === FACES[name][1] && Math.abs(size - got.em * FACES[name][2]) < 0.02 && got.fonts.includes(family)), said(got));
+    } finally {
+      await ctx.close();
+    }
+  }
+  const slow = await context(b, { w: 1440, h: 900, scheme: 'dark' });
+  try {
+    await slow.ctx.addInitScript(paired);
+    await slow.page.route(/\/(?:castoro|hedvig-letters-sans)-[^/]*\.woff2$/, async (route) => {
+      await new Promise((done) => setTimeout(done, 5000));
+      await route.continue().catch(() => {});
+    });
+    await slow.page.goto(site.url);
+    await slow.page.waitForSelector('[data-site=typed]', { state: 'attached' });
+    await watch(slow.page);
+    await ready(slow.page);
+    await waitFor(() => slow.page.evaluate(() => window.__typed.lives.every((v) => v.filter((x) => x.name).length >= 3)), 60000, 250);
+    const typed = await typedOf(slow.page);
+    const got = await slow.page.evaluate(() => window.__fade.first);
+    const set = (v) => v.faces[0]?.split('|')[0] ?? '';
+    const next = typed.lives.flatMap((v) => v.slice(1).filter((x) => x.name));
+    check(
+      'with both face files of the first pair held back for 5 s the first pair is in the page font at the fade and keeps that font while shown, and the next names wear their faces',
+      !!got && got.units.every((u) => /Atkinson/.test(u[0])) && typed.lives.every((v) => v[0]?.faces.length === 1 && /Atkinson/.test(set(v[0]))) && next.length >= 4 && next.every((v) => v.faces.length === 1 && (v.had.includes(FACES[v.name][0]) ? set(v) === FACES[v.name][0] : /Atkinson/.test(set(v)))) && next.some((v) => set(v) === FACES[v.name][0]),
+      `${said(got)}, first pair then ${typed.lives.map((v) => v[0]?.faces.map((f) => f.split('|')[0]).join(' to ')).join(' and ')}, next names ${next.map((v) => `${v.name} in ${set(v)}`).join(', ')}`,
+    );
+  } finally {
+    await slow.ctx.close();
+  }
+  const cases = [];
+  const calm = await context(b, { w: 1440, h: 900, scheme: 'dark', reduced: true });
+  try {
+    await calm.ctx.addInitScript(paired);
+    await calm.page.goto(site.url);
+    await ready(calm.page);
+    await calm.page.goto('about:blank');
+    await calm.page.goto(site.url);
+    await calm.page.waitForTimeout(1600);
+    cases.push(['reduced motion', await calm.page.evaluate(() => window.__first)]);
+  } finally {
+    await calm.ctx.close();
+  }
+  const usual = await context(b, { w: 1440, h: 900, scheme: 'dark' });
+  try {
+    await usual.ctx.addInitScript(paired);
+    await usual.page.goto(site.url);
+    await ready(usual.page);
+    await usual.page.goto('about:blank');
+    await usual.page.goto(`${site.url}#faq`);
+    await usual.page.waitForTimeout(1600);
+    cases.push(['#faq', await usual.page.evaluate(() => window.__first)]);
+    await usual.page.goto('about:blank');
+    await usual.page.goBack();
+    await usual.page.waitForTimeout(1600);
+    cases.push(['the back button', await usual.page.evaluate(() => window.__first)]);
+  } finally {
+    await usual.ctx.close();
+  }
+  check('with reduced motion, with #faq and after a return by the back button the first pair wears the faces at the first sight and the typed block keeps one height', cases.every(([, v]) => v?.seen?.join() === `${FACES[NAMES[0]][0]},${FACES[NAMES[1]][0]}` && v.tall.length > 20 && new Set(v.tall).size === 1), cases.map(([n, v]) => `${n} ${v?.seen?.join(' and ') ?? 'not seen'} with heights ${[...new Set(v?.tall ?? [])].join(' ')}`).join(', '));
 }
 
 async function fit(b, site) {
@@ -2053,6 +2155,7 @@ try {
   });
   await run('random typing walk', () => random(b, plain));
   await run('switch point walk', () => fit(b, plain));
+  await run('first pair walk', () => pair(b, plain));
   await run('logo walk', () => logo(b, plain));
   await run('lost event walk', () => lost(b, plain));
   await run('intro walk', () => intro(b, plain, later));
