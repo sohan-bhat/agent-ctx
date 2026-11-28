@@ -26,7 +26,7 @@ agent-ctx is one memory on a person's computer, shared by the coding agents of t
 
 ## What is written
 
-In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set, the folder named there is used in place of `~/.agent-ctx`. A settings file that already exists is copied once, before the first change, to a file of the same name with the ending `.agent-ctx-backup`, and every other entry in that file stays as found. A settings file that cannot be changed safely is left alone, and one printed line names the file, the cause and the entry to add by hand. The causes are bytes outside UTF-8, a size above 4 MB, a read only file, a hard link, a link out of the home folder, a layout the installer cannot follow and an entry named `agent-ctx` that points to another place.
+In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set, the folder named there is used in place of `~/.agent-ctx`. A settings file that already exists is copied once, before the first change, to a file of the same name with the ending `.agent-ctx-backup`, and every byte outside the entries of agent-ctx stays as found. A settings file that cannot be changed safely is left alone, and one printed line names the file, the cause and the entry to add by hand. The causes are bytes outside UTF-8, a size above 4 MB, a read only file, a hard link, a link out of the home folder, a layout the installer cannot follow, a file that is not valid by the strict rules of the format and an entry named `agent-ctx` for another place. Each key and each hook list added to a settings file by an install is noted in `~/.agent-ctx/made.json`.
 
 | For | File | Written |
 |---|---|---|
@@ -106,7 +106,7 @@ With `sync` the mirror is brought up to date at once, and with a mirror on, a sy
 
 With `restore` an empty memory on a new computer is filled from a mirror, in the forms `restore github`, `restore icloud` and `restore FOLDER`, and every rule arrives as pending.
 
-With `uninstall` every entry of the install and the program folder `~/.agent-ctx/app` are removed. The memory file stays, as do a mirror folder and each backup file whose settings file has other changes since the install. The last printed line contains the command for deleting the memory, which is `rm -f ~/.agent-ctx/memory.db*` on macOS and Linux.
+With `uninstall` every entry of the install and the program folder `~/.agent-ctx/app` are removed, and so is each key and hook list noted in `~/.agent-ctx/made.json` that is empty at that time. A key that was in the settings file before the install stays, and an entry named `agent-ctx` for another place stays, with one printed line. An install made with version 0.3.1 is taken out in the same way, and after a new install over such an install one entry per agent remains. The memory file stays, as do a mirror folder and each backup file whose settings file has other changes since the install. The last printed line contains the command for deleting the memory, which is `rm -f ~/.agent-ctx/memory.db*` on macOS and Linux.
 
 ## Limits
 
