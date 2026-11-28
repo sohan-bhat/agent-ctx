@@ -20,8 +20,7 @@ const NAMES = ['Claude Code', 'Cursor', 'Codex', 'Antigravity', 'Grok Build', 'M
 const OPEN = 'Your context follows you';
 const LEADS = ['from', 'to'];
 const MARKS = {
-  'antigravity-on-dark.svg': '5b8121138dcb017642ccf15d9f5cda738e61d8d70a12277c9cf5aeec3e575e81',
-  'antigravity-on-light.svg': '5b5d0cfd07cb79ba5d299d80b754e7c91d782dc1199811688dec67a0a11ba240',
+  'antigravity.svg': 'd775965ea1f8060538c15f758a3e22487317211fcb6051333b5e023f35aa726f',
   'claude.svg': '6d53db4be375e899c937c26cf16684a80d6e869b1928d72b37748bef2560e219',
   'codex-on-dark.svg': '01d158767c4eec0e47bd617e67759c33da0accd1438be1a8d29dfdb99ce87285',
   'codex-on-light.svg': '75c1e9fffa5e8c437bec1d67197a73992bca45d166c6ff23215185dea8fae92a',
@@ -29,8 +28,10 @@ const MARKS = {
   'cursor-on-light.svg': 'c483c02f78eb2619778fdd959e72a9adfac4844854472cd2653d4cbfd60e4d71',
   'grok-on-dark.svg': 'b20648e2f111d7fbc91f58b22d1e76e9885b68a163cb5a1010f7f11bf5840491',
   'grok-on-light.svg': 'a127a7cd42b0450f7d3827a331b0730aab49fd99c3fe920d172475b9ffc83992',
+  'meta.svg': '9c354dc7d40f7862df2dfb34df05ae08c3e956d55a450379803d6cac6878a63e',
 };
-const WEARS = { 'Claude Code': 'claude', Cursor: 'cursor-on', Codex: 'codex-on', Antigravity: 'antigravity-on', 'Grok Build': 'grok-on', 'Muse Code': '', 'Claude desktop': 'claude' };
+const GONE = ['5b8121138dcb017642ccf15d9f5cda738e61d8d70a12277c9cf5aeec3e575e81', '5b5d0cfd07cb79ba5d299d80b754e7c91d782dc1199811688dec67a0a11ba240'];
+const WEARS = { 'Claude Code': 'claude', Cursor: 'cursor-on', Codex: 'codex-on', Antigravity: 'antigravity', 'Grok Build': 'grok-on', 'Muse Code': 'meta', 'Claude desktop': 'claude' };
 const FACES = { 'Claude Code': ['Castoro', 400, 1.042], Cursor: ['Hedvig Letters Sans', 400, 0.957], Codex: ['Figtree', 430, 0.995], Antigravity: ['Google Sans Flex', 400, 0.976], 'Grok Build': ['TikTok Sans', 410, 0.961], 'Muse Code': ['Google Sans Flex', 400, 0.976], 'Claude desktop': ['Castoro', 400, 1.042] };
 const FILES = ['castoro', 'figtree', 'google-sans-flex', 'hedvig-letters-sans', 'tiktok-sans'];
 const FULL = NAMES.map((n) => (WEARS[n] ? `*${n}` : n));
@@ -69,7 +70,11 @@ const MARK = 'M0 0L5 0L5 3L3 3L3 13L5 13L5 16L0 16ZM6 6L10 6L10 10L6 10ZM8 0L12.
 const LOCKUP = '163099391999c215';
 const TAIL = '.';
 const SPOKEN = 'Your context follows you from Claude Code to Cursor.';
-const EDGE = [657, 649, 429, 421];
+const COLOUR = ['Antigravity', 'Muse Code'];
+const ROOM = path.join(web, 'src', 'room.json');
+const ONE = '[data-site=typed] [data-site=open], [data-site=typed] [data-room] { display: inline !important; white-space: nowrap !important; }';
+const TWO = '[data-site=typed] [data-site=open], [data-site=typed] [data-room]:not([data-tail]) { display: inline !important; white-space: nowrap !important; }';
+const CALM = '[data-site=typed], [data-site=typed] * { transition-duration: 0s !important; }';
 const sizes = (process.env.SIZES ?? '1440x900,390x664').split(',').map((s) => s.split('x').map(Number));
 const schemes = (process.env.SCHEMES ?? 'dark,light').split(',');
 const shots = process.env.SHOTS;
@@ -797,7 +802,7 @@ async function walk(b, site, w, h, scheme) {
     await tap(toggle).catch(() => {});
     const worn1 = (await wears()).map(worn);
     const swapped = worn0.map((v, i) => [v, worn1[i]]).filter(([v, x]) => v && x);
-    check(`${tag} the marks follow the theme switch at once`, swapped.some(([v]) => v !== 'claude.svg') && swapped.every(([v, x]) => (v === 'claude.svg' ? x === v : v.endsWith(`-on-${scheme}.svg`) && x === v.replace(`-on-${scheme}.svg`, `-on-${other}.svg`))), swapped.map((v) => v.join(' then ')).join(', '));
+    check(`${tag} the marks follow the theme switch at once`, swapped.some(([v]) => v.includes('-on-')) && swapped.every(([v, x]) => (v.includes('-on-') ? v.endsWith(`-on-${scheme}.svg`) && x === v.replace(`-on-${scheme}.svg`, `-on-${other}.svg`) : x === v)), swapped.map((v) => v.join(' then ')).join(', '));
     await tap(toggle).catch(() => {});
     scene = await centre(page);
     const flip = async () => {
@@ -1256,6 +1261,38 @@ async function loop(b, site) {
   }
 }
 
+const dressed = (page) => page.waitForFunction((n) => [...document.fonts].filter((f) => f.status === 'loaded' && !/Atkinson|JetBrains/.test(f.family)).length >= n, FILES.length, { timeout: 10000 }).catch(() => {});
+
+async function hues(b, site, scheme, units) {
+  const { ctx, page } = await context(b, { w: 1440, h: 900, scheme, dpr: 4, reduced: true });
+  try {
+    await page.goto(site.url);
+    await ready(page);
+    await dressed(page);
+    const out = {};
+    for (const name of NAMES.filter((n) => WEARS[n])) {
+      await page.evaluate(async (html) => {
+        document.querySelector('[data-site=typed] [data-site=unit]').outerHTML = html;
+        await document.querySelector('[data-site=typed] [data-site=unit] img')?.decode();
+      }, units[name]);
+      const { w, h, n, px } = decode(await page.screenshot({ clip: await page.locator('[data-site=typed] [data-site=box]').first().boundingBox() }));
+      const seen = new Map();
+      for (let i = 0; i < w * h; i++) {
+        const [r, g, z] = [px[i * n], px[i * n + 1], px[i * n + 2]];
+        const max = Math.max(r, g, z);
+        const spread = max - Math.min(r, g, z);
+        if (spread < 80) continue;
+        const hue = Math.floor((max === r ? ((g - z) / spread + 6) % 6 : max === g ? (z - r) / spread + 2 : (r - g) / spread + 4) * 30);
+        seen.set(hue, (seen.get(hue) ?? 0) + 1);
+      }
+      out[name] = [...seen.values()].filter((count) => count >= 20).length;
+    }
+    return out;
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function chance(b, site, seed, changes, scheme = 'dark') {
   const { ctx, page } = await context(b, { w: 1440, h: 900, scheme });
   await ctx.addInitScript(seeded, seed);
@@ -1292,7 +1329,7 @@ async function random(b, site) {
     check('the first pause of each name starts only after the intro has gone', typed.rested !== null && typed.starts.length === 2 && typed.starts.every((v) => v >= typed.rested - 5), `first pauses from ${typed.starts.map((v) => Math.round(v)).join(' and ')} ms, intro gone at ${Math.round(typed.rested ?? NaN)} ms`);
     check('with seed 1 the mark is typed first and deleted last over a full cycle of every name', !odd.length && typed.gone.length === NAMES.length && all.some((v) => v === '*'), `${typed.gone.length} of ${NAMES.length} names typed and deleted, ${all.filter((v) => v === '*').length} moments with a mark alone${odd.length ? `, odd ${odd.slice(0, 3).join(' | ')}` : ''}`);
     const files = NAMES.map((n) => worn(typed.files[n]));
-    check('on the dark ground each name shows the light file of the mark and Muse Code shows none', NAMES.every((n, i) => n in typed.files && right(n, files[i], 'dark')), NAMES.map((n, i) => `${n} ${files[i] || 'none'}`).join(', '));
+    check('on the dark ground each name with two mark files shows the light file and each other name shows the one file of that name', NAMES.every((n, i) => n in typed.files && right(n, files[i], 'dark')), NAMES.map((n, i) => `${n} ${files[i] || 'none'}`).join(', '));
     check('no mark ever has an animation, a transition, a filter, a mask, a blend mode, a transform or an opacity below 1, and every mark is drawn in the ratio of the file', typed.marks > 100 && typed.spoiled === 0, `${typed.spoiled} of ${typed.marks} looks at a mark${typed.why.length ? `, ${typed.why.join(' and ')}` : ''}`);
     const shapes = NAMES.filter((n) => WEARS[n]).map((n) => [n, typed.shape[n]]);
     check('the visible shape of each mark is as tall as the capital letters of that name within one pixel, sits on the baseline and is lower than the mark in the h1', shapes.every(([, v]) => v && Math.abs(v.tall - v.cap) <= 1 && Math.abs(v.sit) <= 1 && v.logo > 0 && v.tall < v.logo), shapes.map(([n, v]) => (v ? `${n} ${v.tall.toFixed(1)} of ${v.cap.toFixed(1)} px, ${v.sit.toFixed(1)} px off the baseline` : `${n} not measured`)).join(', '));
@@ -1342,7 +1379,11 @@ async function random(b, site) {
       const order = (v) => v.shown.map((names) => names.slice(0, 4).join(' > ')).join(' and ');
       check('with seed 2 the order of names differs from the order with seed 1', order(two.typed) !== order(typed), `${order(typed)} against ${order(two.typed)}`);
       const lit = NAMES.map((n) => worn(two.typed.files[n]));
-      check('on the light ground each name shows the dark file of the mark and Muse Code shows none', NAMES.every((n, i) => n in two.typed.files && right(n, lit[i], 'light')) && two.typed.spoiled === 0, NAMES.map((n, i) => `${n} ${lit[i] || 'none'}`).join(', '));
+      check('on the light ground each name with two mark files shows the dark file and each other name shows the one file of that name', NAMES.every((n, i) => n in two.typed.files && right(n, lit[i], 'light')) && two.typed.spoiled === 0, NAMES.map((n, i) => `${n} ${lit[i] || 'none'}`).join(', '));
+      check('Antigravity and Muse Code show the same colour file on the dark ground and on the light ground', COLOUR.every((n) => `${WEARS[n]}.svg` in MARKS && worn(typed.files[n]) === `${WEARS[n]}.svg` && worn(two.typed.files[n]) === `${WEARS[n]}.svg`), COLOUR.map((n) => `${n} ${worn(typed.files[n]) || 'none'} and ${worn(two.typed.files[n]) || 'none'}`).join(', '));
+      const tones = [await hues(b, site, 'dark', typed.units), await hues(b, site, 'light', two.typed.units)];
+      const plain = NAMES.filter((n) => WEARS[n].endsWith('-on'));
+      check('Antigravity and Muse Code each draw more than one hue in the box at four times the size, and the cube, the Blossom and the Grok mark draw no hue', tones.every((v) => COLOUR.every((n) => v[n] > 1) && plain.length === 3 && plain.every((n) => v[n] === 0)), tones.map((v, i) => `${i ? 'light' : 'dark'} ${NAMES.filter((n) => n in v).map((n) => `${n} ${v[n]}`).join(', ')}`).join(' and '));
     } finally {
       await two.ctx.close();
     }
@@ -1450,12 +1491,23 @@ async function pair(b, site) {
 }
 
 async function fit(b, site) {
-  for (const [w, lines, where] of [[1440, 1, ''], [EDGE[0], 1, ', just above the switch to one line'], [EDGE[1], 2, ', just below the switch to one line'], [EDGE[2], 2, ', just above the switch to two lines'], [EDGE[3], 3, ', just below the switch to two lines'], [390, 3, ''], [360, 3, '']]) {
+  const now = await rooms(b, site, site.units);
+  const kept = fs.existsSync(ROOM) ? JSON.parse(fs.readFileSync(ROOM, 'utf8')) : null;
+  const flat = (v) => [...NAMES.flatMap((n) => v?.names?.[n] ?? [NaN, NaN]), v?.open, ...(v?.leads ?? [NaN, NaN]), v?.tail, ...(v?.box ?? [NaN, NaN])];
+  const off = flat(kept).map((v, i) => Math.abs(v - flat(now)[i]));
+  const wide = NAMES.map((n) => [n, Math.max(...now.names[n])]).sort((a, z) => z[1] - a[1]);
+  check('the room of the rows in web/src/room.json equals the widths measured in the built page for every name in the face and in the page font', Object.keys(kept?.names ?? {}).join() === NAMES.join() && off.every((v) => v <= 0.02), `${kept ? `${off.filter((v) => !(v <= 0.02)).length} of ${off.length} numbers differ` : 'no file'}, a fresh file comes from node web/e2e/site.mjs room, the widest pair is ${wide[0][0]} with ${wide[0][1]} em and ${wide[1][0]} with ${wide[1][1]} em, a box adds ${now.box[0]} em and ${now.box[1]} px`);
+  const sign = now.marks['Muse Code'];
+  check('at 320 px wide the Meta symbol before Muse Code is 12 px high or more and wider than 12 px in the face and in the page font', sign.every((v) => v && v[0] >= 11.99 && v[1] > 12), sign.map((v) => (v ? `${v[0].toFixed(2)} px high and ${v[1].toFixed(2)} px wide` : 'no symbol')).join(' and '));
+  const [one, two] = await edges(b, site);
+  const free = [];
+  for (const [w, lines, where, force] of [[1440, 1, ''], [one + 4, 1, ', just above the switch to one line'], [one - 4, 2, ', just below the switch to one line'], [two + 4, 2, ', just above the switch to two lines'], [two - 4, 3, ', just below the switch to two lines'], [390, 3, ''], [360, 3, ''], [one - 1, 0, '', ONE], [two - 1, 0, '', TWO]]) {
     const { ctx, page } = await context(b, { w, h: 800, scheme: 'dark', reduced: true });
     try {
       await page.goto(site.url);
       await ready(page);
-      await page.waitForFunction((n) => [...document.fonts].filter((f) => f.status === 'loaded' && !/Atkinson|JetBrains/.test(f.family)).length >= n, FILES.length, { timeout: 10000 }).catch(() => {});
+      await dressed(page);
+      if (force) await page.addStyleTag({ content: force });
       const got = await page.evaluate(
         ([names, tail, open, units]) => {
           const p = document.querySelector('[data-site=typed]');
@@ -1498,12 +1550,128 @@ async function fit(b, site) {
       );
       const all = 2 * NAMES.length * (NAMES.length - 1);
       const told = `the longest line ends at ${got.wide.toFixed(1)} px with ${got.pair} in a column of ${got.room} px, ${got.fits.slice(1).join(' and ')} of ${all} pairs in the faces and in the page font fit on one, two and three lines`;
-      if (lines === 1) check(`at ${w} px wide${where}, every pair of two names fits on one line`, got.pairs === all && got.fits[1] === all, told);
+      if (!lines) free.push(got.pairs === all ? got.room - got.wide : NaN);
+      else if (lines === 1) check(`at ${w} px wide${where}, every pair of two names fits on one line`, got.pairs === all && got.fits[1] === all, told);
       else if (lines === 2) check(`at ${w} px wide${where}, the typed block has two lines and each line fits with every name`, got.pairs === all && got.fits[2] === all, told);
       else check(`at ${w} px wide${where}, the typed block has three lines and every line fits with every name`, got.pairs === all && got.fits[3] === all, told);
     } finally {
       await ctx.close();
     }
+  }
+  check('each switch point of the rows leaves less than 6 px beside the widest pair', free.length === 2 && free.every((v) => v > -2 && v < 6), `the row with the widest pair would end ${free.map((v) => v.toFixed(1)).join(' and ')} px before the end of the column, one px below the switch to one line at ${one} px and to two lines at ${two} px`);
+}
+
+async function edges(b, site) {
+  const out = [];
+  for (const [from, to] of [[900, 600], [599, 320]]) {
+    const { ctx, page } = await context(b, { w: from, h: 800, scheme: 'dark', reduced: true });
+    try {
+      await page.goto(site.url);
+      await ready(page);
+      await page.addStyleTag({ content: CALM });
+      for (let w = from; w >= to && out.length < 2; w--) {
+        await page.setViewportSize({ width: w, height: 800 });
+        const rows = await page.evaluate(() => {
+          const p = document.querySelector('[data-site=typed]');
+          return Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight));
+        });
+        while (rows > out.length + 1 && out.length < 2) out.push(w + 1);
+      }
+    } finally {
+      await ctx.close();
+    }
+  }
+  return out;
+}
+
+async function rooms(b, site, units) {
+  const { ctx, page } = await context(b, { w: 320, h: 800, scheme: 'dark', reduced: true });
+  try {
+    await page.goto(site.url);
+    await ready(page);
+    if (!(await dressed(page))) throw new Error('the faces of the names did not arrive');
+    await page.addStyleTag({ content: ONE + CALM });
+    return await page.evaluate(
+      ([names, tail, open, units]) => {
+        const p = document.querySelector('[data-site=typed]');
+        const range = document.createRange();
+        const edge = (node) => {
+          range.selectNodeContents(node);
+          return range.getBoundingClientRect();
+        };
+        const em = () => parseFloat(getComputedStyle(p).fontSize);
+        const part = (v) => Math.round(v * 1000) / 1000;
+        const unit = () => p.querySelector('[data-site=unit]');
+        const boxes = () => [...p.querySelectorAll('[data-site=box]')].map((e) => e.getBoundingClientRect());
+        const out = { names: {}, marks: {} };
+        for (const name of names) {
+          out.marks[name] = [];
+          out.names[name] = [false, true].map((bare) => {
+            unit().outerHTML = units[name];
+            if (bare) unit().removeAttribute('style');
+            const mark = unit().querySelector('[data-site=mark]')?.getBoundingClientRect();
+            out.marks[name].push(mark ? [mark.height, mark.width] : null);
+            return part(unit().getBoundingClientRect().width / em());
+          });
+        }
+        const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+        let end = null;
+        let first = null;
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (n.parentElement.closest('.sr-only')) continue;
+          if (n.textContent === open) first = n;
+          if (n.textContent.trim() === tail) end = n;
+        }
+        const [one, two] = boxes();
+        out.open = part(edge(first).width / em());
+        out.leads = [part((one.left - edge(first).right) / em()), part((two.left - one.right) / em())];
+        out.tail = part((edge(end).right - two.right) / em());
+        const over = [16, 32].map((size) => {
+          p.style.fontSize = `${size}px`;
+          return boxes()[0].width - unit().getBoundingClientRect().width;
+        });
+        out.box = [part((over[1] - over[0]) / 16), part(2 * over[0] - over[1])];
+        return out;
+      },
+      [NAMES, TAIL, OPEN, units],
+    );
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function harvest(b, site) {
+  const { ctx, page } = await context(b, { w: 1440, h: 900, scheme: 'dark' });
+  try {
+    await ctx.addInitScript(() => {
+      const wait = window.setTimeout;
+      window.setTimeout = (f, ms, ...rest) => wait(f, Math.min(ms, 20), ...rest);
+    });
+    await page.goto(site.url);
+    await page.waitForSelector('[data-site=typed]', { state: 'attached' });
+    await watch(page);
+    await waitFor(() => page.evaluate((all) => Object.keys(window.__typed.units).length === all, NAMES.length), 120000, 200);
+    return await page.evaluate(() => window.__typed.units);
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function room() {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-ctx-room-'));
+  let site = null;
+  let b = null;
+  try {
+    await build(out, false);
+    site = await serve(out);
+    b = await browser();
+    const { marks, ...got } = await rooms(b, site, await harvest(b, site));
+    fs.writeFileSync(ROOM, `${JSON.stringify(got, null, 2)}\n`);
+    console.log(`The room of ${Object.keys(marks).length} names was written to ${path.relative(path.join(web, '..'), ROOM)}.`);
+  } finally {
+    await b?.close();
+    await site?.stop();
+    fs.rmSync(out, { recursive: true, force: true });
   }
 }
 
@@ -2110,7 +2278,7 @@ function built(dir) {
   const holds = all.filter((f) => /\.(?:html|js|css)$/.test(f) && /install\.sh|setup\.md|Set up agent-ctx/.test(fs.readFileSync(f, 'utf8')));
   const kept = fs.existsSync(path.join(web, 'src', 'marks')) ? fs.readdirSync(path.join(web, 'src', 'marks')).sort() : [];
   const sums = new Set(all.map((f) => sum(fs.readFileSync(f))));
-  check('every mark file in web/src/marks and in the built page equals the official file byte for byte', kept.join() === Object.keys(MARKS).sort().join() && kept.every((f) => sum(fs.readFileSync(path.join(web, 'src', 'marks', f))) === MARKS[f]) && Object.values(MARKS).every((v) => sums.has(v)), `${kept.length} files, ${Object.values(MARKS).filter((v) => sums.has(v)).length} of ${kept.length} in the built page`);
+  check('every mark file in web/src/marks and in the built page equals the official file byte for byte and the two one colour files of Antigravity are gone', kept.join() === Object.keys(MARKS).sort().join() && kept.every((f) => sum(fs.readFileSync(path.join(web, 'src', 'marks', f))) === MARKS[f]) && Object.values(MARKS).every((v) => sums.has(v)) && !GONE.some((v) => sums.has(v)), `${kept.length} files, ${Object.values(MARKS).filter((v) => sums.has(v)).length} of ${Object.keys(MARKS).length} in the built page, ${GONE.filter((v) => sums.has(v)).length} one colour files of Antigravity in the built page`);
   const faces = all.filter((f) => f.endsWith('.woff2') && FILES.some((k) => path.basename(f).startsWith(`${k}-`)));
   const weight = faces.reduce((n, f) => n + fs.statSync(f).size, 0);
   const signed = faces.filter((f) => /Copyright/.test(told(f)) && /SIL Open Font License/.test(told(f)));
@@ -2135,6 +2303,11 @@ async function run(name, f) {
   } catch (e) {
     check(`${name} ran to the end`, false, String(e).split('\n')[0].slice(0, 200));
   }
+}
+
+if (process.argv[2] === 'room') {
+  await room();
+  process.exit(0);
 }
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-ctx-site-'));
