@@ -158,7 +158,36 @@ export function peek(text: string, path: string[]): unknown {
   return path.reduce<unknown>((at, key) => (isObj(at) && Object.hasOwn(at, key) ? at[key] : undefined), doc);
 }
 
+function graft(doc: unknown, path: string[], value: unknown): unknown {
+  if (!path.length) return value;
+  const at = isObj(doc) ? doc : {};
+  return { ...at, [path[0]]: graft(at[path[0]], path.slice(1), value) };
+}
+
+function prune(doc: Obj, path: string[], kept: (keys: string[]) => boolean, depth = 1): Obj {
+  const rest = Object.fromEntries(Object.entries(doc).filter(([key]) => key !== path[depth - 1]));
+  const inner = doc[path[depth - 1]];
+  if (depth === path.length || !isObj(inner)) return rest;
+  const next = prune(inner, path, kept, depth + 1);
+  return Object.keys(next).length || kept(path.slice(0, depth)) ? { ...doc, [path[depth - 1]]: next } : rest;
+}
+
+function proven(text: string, want: unknown): string {
+  if (!same(relaxed(text), want)) throw new Odd(LAYOUT);
+  return text;
+}
+
 export function put(text: string, path: string[], value: unknown): string {
+  return proven(place(text, path, value), graft(parse(text).doc, path, value));
+}
+
+export function pull(text: string, path: string[], kept: (keys: string[]) => boolean): string {
+  const doc = parse(text).doc;
+  const there = path.reduce<unknown>((at, key) => (isObj(at) && Object.hasOwn(at, key) ? at[key] : undefined), doc) !== undefined;
+  return proven(take(text, path, kept), there ? prune(doc, path, kept) : doc);
+}
+
+function place(text: string, path: string[], value: unknown): string {
   const { plain, root } = parse(text);
   const { boxes, slots } = walk(plain, root, path);
   const nl = text.includes('\r\n') ? '\r\n' : '\n';
@@ -187,7 +216,7 @@ export function put(text: string, path: string[], value: unknown): string {
   return into.tail < 0 ? `${text.slice(0, last.to)}, ${flat}${text.slice(last.to)}` : `${text.slice(0, into.tail + 1)} ${flat},${text.slice(into.tail + 1)}`;
 }
 
-export function pull(text: string, path: string[], kept: (keys: string[]) => boolean): string {
+function take(text: string, path: string[], kept: (keys: string[]) => boolean): string {
   const { plain, root } = parse(text);
   const { boxes, slots } = walk(plain, root, path);
   if (slots.length < path.length) return text;
@@ -289,6 +318,14 @@ function mine(s: Sheet, name: string): Mine | null {
 }
 
 export function plant(text: string, top: string, name: string, fields: [string, string][], vital: string[]): { text: string; had: boolean } | null {
+  const out = grow(text, top, name, fields, vital);
+  if (out === null) return null;
+  const back = out.had ? text : uproot(out.text, top, name, tops(text, top));
+  if (grow(out.text, top, name, fields, vital) !== null || back?.trimEnd() !== text.trimEnd()) throw new Odd(LAYOUT);
+  return out;
+}
+
+function grow(text: string, top: string, name: string, fields: [string, string][], vital: string[]): { text: string; had: boolean } | null {
   const s = sheet(text, top);
   const cr = text.includes('\r\n') ? '\r' : '';
   const own = s.top < 0 ? null : mine(s, name);

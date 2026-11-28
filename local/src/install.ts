@@ -417,17 +417,22 @@ function toml(target: string, p: Paths, on: boolean, command: string, args: stri
   const cr = before.includes('\r\n') ? '\r' : '';
   const fresh = rows.map((row) => row + cr);
   const what = say(file, things, mine.length ? 'updated' : 'added', p.app);
+  const made = (after: string): Change[] => {
+    const back = survey(after, array);
+    const now = (back.main ? back.pairs(back.main) : []).flatMap((pair) => (pair?.name === 'command' || pair?.name === 'args' ? [strings(pair.value)] : []));
+    return array && (back.clash || !same(now, [[command], args])) ? [alone(file, before, LISTED, on, hand)] : [{ file, what, before, after }];
+  };
   if (main && values('command').length) {
     const from = main.from + 1;
     const old = lines.slice(from, end(main));
     if (!old.every((line, at) => body[at] || idle(line))) return [alone(file, before, UNSAFE, on, hand)];
     const set = rows.slice(1).map((row) => row.split(' = ')[0]);
     const rest = old.filter((_line, at) => !set.includes(body[at]?.name ?? ''));
-    return [{ file, what, before, after: [...lines.slice(0, from), ...fresh.slice(1), ...rest, ...lines.slice(end(main))].join('\n') }];
+    return made([...lines.slice(0, from), ...fresh.slice(1), ...rest, ...lines.slice(end(main))].join('\n'));
   }
   const text = cut();
   const gap = text === '' || text.endsWith('\n') ? '' : `${cr}\n`;
-  return [{ file, what, before, after: `${text}${gap}${text.trim() === '' ? '' : `${cr}\n`}${fresh.join('\n')}\n` }];
+  return made(`${text}${gap}${text.trim() === '' ? '' : `${cr}\n`}${fresh.join('\n')}\n`);
 }
 
 function noted(target: string, path: string[], server: Obj, fresh: Obj, p: Paths, on: boolean, typed = '', exact = false): Change[] {
