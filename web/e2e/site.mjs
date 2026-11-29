@@ -2228,7 +2228,7 @@ async function slowed(b, site) {
 }
 
 function begun() {
-  const t = (window.__begun = { fade: 0, faded: 0, ready: 0 });
+  const t = (window.__begun = { fade: 0, faded: 0, rest: 0, ready: 0 });
   const parts = () => {
     const out = [];
     for (let e = document.querySelector('h1'); e && e !== document.body; e = e.parentElement) for (const other of e.parentElement.children) if (other !== e) out.push(other);
@@ -2241,6 +2241,7 @@ function begun() {
   requestAnimationFrame(tick);
   new MutationObserver(() => {
     if (!t.fade && document.documentElement.getAttribute('data-intro') === 'fade') t.fade = performance.now();
+    if (t.fade && !t.rest && !document.documentElement.hasAttribute('data-intro')) t.rest = performance.now();
     if (!t.ready && document.querySelector('[aria-roledescription=space][data-ready="1"]')) t.ready = performance.now();
   }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-intro', 'data-ready'] });
 }
@@ -2262,6 +2263,9 @@ async function begin(b, site) {
   const took = loads.map((v) => (v.ready && v.faded ? v.ready - v.faded : Infinity));
   const mid = [...took].sort((a, z) => a - z)[1];
   check('at 1440x900 the first frame of the scene comes at most 400 ms after the end of the fade in the median of three loads', mid <= 400, took.map((v) => (Number.isFinite(v) ? `${Math.round(v)} ms` : 'no scene')).join(', '));
+  const calm = loads.map((v) => (v.rest && v.faded ? [v.rest - v.faded, v.rest - v.fade] : [Infinity, 0]));
+  const still = [...calm].sort((a, z) => a[0] - z[0])[1];
+  check('the page comes to rest at the end of the fade, at most 20 ms after every other part reaches full opacity and at least 350 ms after the fade begins, in the median of three loads', still[0] <= 20 && calm.every(([, v]) => v >= 350), calm.map(([a, z]) => `rest ${Math.round(a)} ms after full opacity and ${Math.round(z)} ms after the start of the fade`).join(', '));
   const later = loads.map((v) => v.marks.filter(([f]) => !/^(?:claude|cursor-on-dark)-/.test(f)));
   const slow = await context(b, { w: 390, h: 664, scheme: 'dark' });
   try {
