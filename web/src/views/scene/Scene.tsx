@@ -33,7 +33,6 @@ export interface Play {
   awake: boolean;
   still: boolean;
   onPlace: (at: number, time: number) => void;
-  onRun?: (running: boolean) => void;
 }
 
 type Busy = 'press' | 'turn' | 'hover';
@@ -87,7 +86,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   const now = useRef({ hover, selected, onSelect });
   now.current = { hover, selected, onSelect };
   held.current = busy.current.press || busy.current.turn || busy.current.hover || selected !== null;
-  const loop = useMemo(() => (play ? { start: play.start, end: play.end, back: play.back, awake: play.awake, still: play.still, held, onPlace: play.onPlace, onRun: play.onRun } : null), [play?.start, play?.end, play?.back, play?.awake, play?.still, play?.onPlace, play?.onRun]);
+  const loop = useMemo(() => (play ? { start: play.start, end: play.end, back: play.back, awake: play.awake, still: play.still, held, onPlace: play.onPlace } : null), [play?.start, play?.end, play?.back, play?.awake, play?.still, play?.onPlace]);
 
   const tell = (part: Busy, on: boolean) => {
     busy.current[part] = on;

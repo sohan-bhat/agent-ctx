@@ -24,7 +24,6 @@ export interface Loop {
   still: boolean;
   held: RefObject<boolean>;
   onPlace: (at: number, time: number) => void;
-  onRun?: (running: boolean) => void;
 }
 
 const WIDTH = 1;
@@ -175,12 +174,6 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     const whole = play + loop.back;
     let id = 0;
     let last = performance.now();
-    let running = false;
-    const run = (on: boolean) => {
-      if (on === running) return;
-      running = on;
-      loop.onRun?.(on);
-    };
     const step = (now: number) => {
       const dt = Math.min(100, now - last);
       last = now;
@@ -197,15 +190,11 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
         }
         aim.current = next;
         loop.onPlace(to, next - loop.start);
-        run(true);
-      } else if (loop.held.current) run(false);
+      }
       id = requestAnimationFrame(step);
     };
     id = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(id);
-      run(false);
-    };
+    return () => cancelAnimationFrame(id);
   }, [loop, plan, invalidate]);
 
   const draw = () => {
