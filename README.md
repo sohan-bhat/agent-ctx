@@ -63,6 +63,29 @@ Every number below was measured on 2026-11-28 with version 0.3.1 on a laptop wit
 
 The rows 2 and 3 start the real Claude Code program with the model haiku, and the six runs behind them cost 0.02 dollars together. The rows 5, 6 and speed were measured with the compiled program from the curl line, which the commands use with `E2E_PROGRAM=~/.agent-ctx/app/agent-ctx` in front. The other agents are not yet measured with their real programs.
 
+### The next session, with and without agent-ctx
+
+A test on 2026-11-29 with version 0.4.1 and the real Claude Code program measured whether the memory makes the next session better at the work. Each of 18 small projects in TypeScript, Python and shell holds a job of two steps. A first session got step 1 together with facts that the code alone does not show afterwards, such as a chosen name or format, a wish for step 2, an approach that failed, an open question or a decision with a reason. A second session in the same folder got only the word continue. Every pair ran once with agent-ctx and once with no plugin and no memory, and each outcome was checked by a script that reads the files of the project, never by a model.
+
+| The second session | with agent-ctx | without |
+|---|---|---|
+| did step 2 as asked, haiku, 12 projects with 3 runs each | 31 of 36 | 11 of 36 |
+| did step 2 as asked, haiku, 6 projects held back until the code was final, with 3 runs each | 17 of 18 | 9 of 18 |
+| did step 2 as asked, sonnet, 12 projects with 1 run each | 12 of 12 | 5 of 12 |
+| tried an approach again that had already failed, haiku | 0 of 9 | 1 of 9 |
+| made no edit at all, haiku, 12 projects | 3 of 36 | 0 of 36 |
+| median cost, haiku | 0.0045 dollars | 0.0041 dollars |
+| median time, haiku | 15.9 s | 13.7 s |
+
+Without agent-ctx the default name, format or next step was used in place of the one the person had given in the first session. An approach that failed was seldom tried again in either condition, because the failing tests of step 1 already show that approach. In the same test of version 0.4.0, a request such as "do step 1 only, then stop" stopped the next session in 10 of 36 haiku runs, because the limit was handed over as if meant for the next session. Version 0.4.1 hands over that request as the words of the person to the earlier session, with the limit marked as a limit of that session alone. Both sessions ran in Claude Code, so no second vendor was part of the test. The runs behind the table cost 3.51 dollars by the cost field of Claude Code.
+
+    node local/bench.mjs haiku FILE.json         the twelve projects with haiku, about 0.65 dollars
+    node local/bench.mjs haiku FILE.json held    the six held back projects with haiku, about 0.31 dollars
+    node local/bench.mjs sonnet FILE.json        the twelve projects with sonnet, about 2.54 dollars
+    node local/bench.mjs table FILE.json         the table from the rows in FILE.json
+
+Each run starts the real Claude Code program with your own sign in and spends from your own plan.
+
 ## Hosted mode
 
 The folder service contains an optional Cloudflare Worker with one private store per person, for a memory shared across computers. The folder web is the page of that mode, and service/plugins contains the JSON only plugins.
