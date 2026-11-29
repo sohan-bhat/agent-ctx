@@ -20034,9 +20034,9 @@ function undeclaredConstraint(member) {
     return null;
   return Object.keys(extra).length ? extra : null;
 }
-function foldObjects(members2) {
+function foldObjects(members3) {
   const objects = [];
-  for (const member of members2) {
+  for (const member of members3) {
     if (typeof member !== "object" || member.type !== "object")
       return null;
     for (const key in member) {
@@ -27997,8 +27997,8 @@ function isProvablyObjectShapedRoot(schema, root2 = schema) {
     "anyOf",
     "allOf"
   ]) {
-    const members2 = schema[key];
-    if (Array.isArray(members2) && members2.length > 0) return members2.every((m) => m !== null && typeof m === "object" && (m.type === "object" || isProvablyObjectShapedRoot(m, "$id" in m ? {} : root2)));
+    const members3 = schema[key];
+    if (Array.isArray(members3) && members3.length > 0) return members3.every((m) => m !== null && typeof m === "object" && (m.type === "object" || isProvablyObjectShapedRoot(m, "$id" in m ? {} : root2)));
   }
   return false;
 }
@@ -40508,7 +40508,7 @@ function dated(text3) {
   const zone = time3 ? /[+-](\d{2}):(\d{2})$/.exec(text3) : null;
   if (day3) {
     const [year, month2, date5] = day3.slice(1).map(Number);
-    if (month2 < 1 || month2 > 12 || date5 < 1 || date5 > new Date(Date.UTC(year, month2, 0)).getUTCDate()) return false;
+    if (year < 1 || month2 < 1 || month2 > 12 || date5 < 1 || date5 > new Date(Date.UTC(year, month2, 0)).getUTCDate()) return false;
   }
   if (time3 && (Number(time3[1]) > 23 || Number(time3[2]) > 59 || Number(time3[3]) > 59)) return false;
   return !zone || Number(zone[1]) < 24 && Number(zone[2]) < 60;
@@ -40783,18 +40783,19 @@ function keyed(body2) {
     const end2 = closing(body2, 0);
     const colon = end2 < 0 ? null : /^[ \t]*:(?=[ \t]|$)/.exec(body2.slice(end2));
     const key = colon ? unquote(body2.slice(0, end2)) : void 0;
-    return colon && key !== void 0 ? { key, quoted: true, rest: end2 + colon[0].length } : null;
+    return colon && key !== void 0 && end2 <= 1024 ? { key, quoted: true, rest: end2 + colon[0].length } : null;
   }
   if (/^[-?:,[\]{}#&*!|>%@`]/.test(body2) && !/^[-?:][^ \t]/.test(body2)) return null;
   for (let i = 0; i < body2.length; i += 1) {
     if (body2[i] === "#" && wide(body2[i - 1])) return null;
-    if (body2[i] === ":" && (i + 1 === body2.length || wide(body2[i + 1]))) return { key: body2.slice(0, i).trimEnd(), quoted: false, rest: i + 1 };
+    if (body2[i] === ":" && (i + 1 === body2.length || wide(body2[i + 1]))) return i > 1024 ? null : { key: body2.slice(0, i).trimEnd(), quoted: false, rest: i + 1 };
   }
   return null;
 }
 function chart(source2) {
   const bom = source2.startsWith(BOM);
   const whole = bom ? source2.slice(1) : source2;
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u0084\u0086-\u009f\ufffe\uffff]/.test(whole)) throw new Odd(LAYOUT);
   const ended = whole.endsWith("\n");
   const rows = (whole === "" ? [] : (ended ? whole.slice(0, -1) : whole).split("\n")).map((raw2) => {
     const text3 = raw2.endsWith("\r") ? raw2.slice(0, -1) : raw2;
@@ -40858,7 +40859,7 @@ function chart(source2) {
       while (end2 < text3.length && !",]}".includes(text3[end2]) && !(text3[end2] === ":" && (end2 + 1 === text3.length || " 	,]}".includes(text3[end2 + 1]))) && !(text3[end2] === "#" && wide(text3[end2 - 1]))) end2 += 1;
       const word3 = text3.slice(pos.c, end2).trim();
       pos.c = end2;
-      if (word3 === "" || /^([&*!|>%@`?:]|-([ \t]|$))/.test(word3)) odd();
+      if (word3 === "" || word3.includes(":") || /^([&*!|>%@`?]|-([ \t]|$))/.test(word3)) odd();
       return word3 === "~" || word3 === "null" ? null : word3;
     }
     if ((depth += 1) > LEVELS) throw new Odd(DEEP);
@@ -40895,6 +40896,7 @@ function chart(source2) {
       while (wide(text3[i])) i += 1;
       const prop = /^[&!][^ \t]*/.exec(text3.slice(i))?.[0];
       if (!prop) break;
+      if (prop === "!<>" || mark2.split(" ").some((one2) => one2[0] === prop[0])) odd();
       if (prop[0] === "&") anchors.add(prop.slice(1));
       mark2 += `${prop} `;
       i += prop.length;
@@ -41073,6 +41075,9 @@ function held2(text3, top, name) {
   const kid = own3(bed(text3, top), name);
   return kid ? worth(kid.node) ?? null : void 0;
 }
+function members2(text3, top) {
+  return bed(text3, top).kids.map((kid) => kid.key);
+}
 function tops(text3, top) {
   try {
     return bed(text3 ?? "", top).pair !== null;
@@ -41180,8 +41185,8 @@ function tabled(text3) {
     const codes = { b: "\b", t: "	", n: "\n", f: "\f", r: "\r", '"': '"', "\\": "\\" };
     let out2 = "";
     i += long ? 3 : 1;
-    if (long && text3[i] === "\r") i += 1;
-    if (long && text3[i] === "\n") i += 1;
+    if (long && text3.startsWith("\r\n", i)) i += 2;
+    else if (long && text3[i] === "\n") i += 1;
     for (; ; ) {
       const c = text3[i];
       if (c === void 0 || !long && (c === "\n" || c === "\r")) return bad();
@@ -41203,7 +41208,7 @@ function tabled(text3) {
       if (Object.hasOwn(codes, next)) {
         out2 += codes[next];
         i += 2;
-      } else if (size3 && hex3.length === size3 && /^[0-9a-fA-F]+$/.test(hex3) && parseInt(hex3, 16) <= 1114111) {
+      } else if (size3 && hex3.length === size3 && /^[0-9a-fA-F]+$/.test(hex3) && parseInt(hex3, 16) <= 1114111 && (parseInt(hex3, 16) < 55296 || parseInt(hex3, 16) > 57343)) {
         out2 += String.fromCodePoint(parseInt(hex3, 16));
         i += 2 + size3;
       } else if (long && /^\\[ \t]*\r?\n/.test(text3.slice(i, i + 400))) {
@@ -41593,7 +41598,7 @@ function owned(p, apps) {
   });
   return (value) => {
     const text3 = dig(value, "command");
-    return typeof text3 === "string" && text3.includes(" --agent ") && marks.some((mark2) => text3.includes(mark2));
+    return typeof text3 === "string" && (RAN.test(text3) || text3.includes(" --agent ") && marks.some((mark2) => text3.includes(mark2)));
   };
 }
 function print(doc, before) {
@@ -41611,7 +41616,7 @@ function say(file3, things, verb, app) {
   return `${file3} contained only ${NAME} entries and is removed.`;
 }
 function alone(file3, before, why, on, hand) {
-  const next = on ? `To connect by hand, ${hand}.` : `To disconnect by hand, remove every ${NAME} entry from the file.`;
+  const next = on ? `To connect by hand, ${typeof hand === "string" ? hand : hand(why)}.` : `To disconnect by hand, remove every ${NAME} entry from the file.`;
   return { file: file3, what: `${file3} ${why} and was left alone. ${next}`, before, after: before };
 }
 function guarded(target, p, on, hand, make) {
@@ -41646,9 +41651,11 @@ function book(p) {
 function mind(p, file3, kept, craft, legacy) {
   const entry2 = book(p)?.all[file3];
   const made = dig(entry2, "made");
-  if (Array.isArray(made)) return { made: (keys) => made.some((one) => same3(one, keys)), sure: true, whole: dig(entry2, "whole") === true };
-  if (kept !== null) return { made: (keys) => !craft.has(kept, keys), sure: true, whole: false };
-  return { made: () => legacy, sure: false, whole: null };
+  const guess = kept !== null ? { made: (keys) => !craft.has(kept, keys), sure: true, whole: false } : { made: () => legacy, sure: false, whole: null };
+  const listed2 = (keys) => Array.isArray(made) && made.some((one) => same3(one, keys));
+  if (!Array.isArray(made)) return guess;
+  if (dig(entry2, "partial") === true) return guess.sure ? guess : { ...guess, made: (keys) => listed2(keys) || guess.made(keys) };
+  return { made: listed2, sure: true, whole: dig(entry2, "whole") === true };
 }
 function fit2(target, p, on, hand, craft, legacy = false) {
   return guarded(target, p, on, hand, (file3, before) => {
@@ -41661,10 +41668,13 @@ function fit2(target, p, on, hand, craft, legacy = false) {
       const next = craft.add(before, known3);
       if (!next) return [];
       const verb = before === null ? "created" : next.had ? "updated" : "added";
-      const note2 = record2 ? { note: { record: record2, made: next.made, whole: before === null, fresh: !next.had } } : {};
+      const blind = next.had && !isObj(book(p)?.all[file3]);
+      const made = blind ? [...craft.only?.(before ?? "") ?? [], ...next.made] : next.made;
+      const note2 = record2 ? { note: { record: record2, made, whole: before === null, fresh: !next.had, partial: blind } } : {};
       return [{ file: file3, what: say(file3, list2(next.names), verb, p.app), before, after: next.text, copy: !next.had, ...note2 }];
     }
     if (before === null) return [];
+    if (kept !== null && valid && craft.mend?.(before, kept)) return [{ file: file3, what: `${file3} ${MENDED} ${file3}${BACKUP}.`, before, after: kept, ...record2 ? { note: { record: record2 } } : {} }];
     const rest = craft.cut(before, known3);
     if (rest === null) return [];
     let after2 = rest.text;
@@ -41714,6 +41724,15 @@ function entry(path, server, fresh2, strict, stamp2 = "") {
   return {
     like: squeezed,
     has,
+    only(text3) {
+      const out = [];
+      for (let k = path.length; k >= 1; k -= 1) {
+        const box = peek(text3, path.slice(0, k));
+        if (!isObj(box) || !same3(Object.keys(box), [k === path.length ? NAME : path[k]])) break;
+        out.push(path.slice(0, k));
+      }
+      return out;
+    },
     add(text3) {
       if (text3 === null || hollow(text3)) {
         const doc = whole.reduceRight((inner, key) => ({ [key]: inner }), fresh2);
@@ -41767,6 +41786,12 @@ function turns(hooks, mine, strict) {
   return {
     like: squeezed,
     has,
+    only(text3) {
+      if (hollow(text3)) return [];
+      const held3 = base(text3);
+      const lists = Object.keys(held3).filter((event) => Array.isArray(held3[event]) && held3[event].length > 0 && held3[event].every((item) => units(item).length > 0 && units(item).every(mine)));
+      return [...lists.map((event) => [...above, event]), ...!root2 && lists.length && lists.length === Object.keys(held3).length ? [["hooks"]] : []];
+    },
     add(text3, known3) {
       const all = Object.fromEntries(events.map((event) => [event, fresh2(event)]));
       if (text3 === null || hollow(text3)) {
@@ -41844,6 +41869,7 @@ function both(one, two) {
   return {
     like: one.like,
     has: one.has,
+    only: (text3) => [...one.only?.(text3) ?? [], ...two.only?.(text3) ?? []],
     add(text3, known3) {
       const first = one.add(text3, known3);
       const next = two.add(first?.text ?? text3, known3);
@@ -41881,6 +41907,8 @@ function survey(text3) {
   const main = mine.filter((part) => part.path.length === 2 && !part.array);
   const inline = (pair) => pair !== null && (ours(pair.full) || pair.full.join() === LIST && pair.value.includes(NAME));
   const clash = main.length > 1 || mine.some((part) => part.array) || all.some((part) => !ours(part.path) && pairs2(part).some(inline));
+  const root2 = pairs2(all[0]).some((pair) => pair !== null && pair.full.length === 1 && pair.full[0] === LIST);
+  const list4 = all.some((part) => part.array && part.path.length === 1 && part.path[0] === LIST);
   const cut3 = () => {
     const gone = /* @__PURE__ */ new Set();
     for (const part of mine) {
@@ -41889,44 +41917,82 @@ function survey(text3) {
     }
     return lines2.filter((_line, n) => !gone.has(n)).join("\n");
   };
-  return { lines: lines2, hush, end: end2, pairs: pairs2, mine, main: main.at(0), clash, cut: cut3 };
+  return { lines: lines2, hush, end: end2, pairs: pairs2, mine, main: main.at(0), clash, root: root2, list: list4, cut: cut3 };
 }
 function toml(target, p, on, command2, args2) {
   const rows = [`[${LIST}.${NAME}]`, `command = ${quote3(command2)}`, `args = [${args2.map(quote3).join(", ")}]`];
-  const hand = `add the table ${rows[0]} with ${rows[1]} and ${rows[2]}`;
-  const things = `the table ${LIST}.${NAME}`;
-  return guarded(target, p, on, hand, (file3, before) => {
-    if (before === null) return on ? [{ file: file3, what: say(file3, things, "created", p.app), before, after: `${rows.join("\n")}
-` }] : [];
-    const { lines: lines2, hush, end: end2, pairs: pairs2, mine, main, clash, cut: cut3 } = survey(before);
-    if (clash) return [alone(file3, before, UNSAFE, on, hand)];
-    const body2 = main ? pairs2(main) : [];
+  const flat2 = `${NAME} = { command = ${quote3(command2)}, args = [${args2.map(quote3).join(", ")}] }`;
+  const hand = (why) => why === INLINE ? `put ${flat2} inside the value of ${LIST} as an inline table` : `add the table ${rows[0]} with ${rows[1]} and ${rows[2]}`;
+  const names = [`the table ${LIST}.${NAME}`];
+  const valid = (text3) => {
+    try {
+      tabled(text3);
+      return true;
+    } catch (error62) {
+      if (error62 instanceof Odd) return false;
+      throw error62;
+    }
+  };
+  const look = (text3) => {
+    const s = survey(text3);
+    if (s.clash) throw new Odd(UNSAFE);
+    if (s.root) throw new Odd(INLINE);
+    if (s.list) throw new Odd(`has ${LIST} in a form unsafe for a text edit`);
+    const body2 = s.main ? s.pairs(s.main) : [];
     const values = (name) => body2.flatMap((pair) => pair?.name === name ? [pair.held] : []);
-    if (main && !local2({ command: values("command")[0]?.[0], args: values("args")[0] })) return [alone(file3, before, FOREIGN, on, hand)];
-    if (!on) {
-      const text4 = cut3();
-      const gone = text4.trim() === "" && !fs.existsSync(file3 + BACKUP);
-      return mine.length ? [{ file: file3, what: say(file3, things, gone ? "gone" : "removed", p.app), before, after: gone ? null : text4 }] : [];
-    }
-    if (same3(values("command"), [[command2]]) && same3(values("args"), [args2])) return [];
-    const cr = before.includes("\r\n") ? "\r" : "";
-    const fresh2 = rows.map((row) => row + cr);
-    const change = (after2) => [{ file: file3, what: say(file3, things, mine.length ? "updated" : "added", p.app), before, after: after2, copy: !mine.length }];
-    if (main) {
-      const from = main.from + 1;
-      const old = lines2.slice(from, end2(main));
-      if (!old.every((line3, n) => body2[n] || idle(line3) && !hush[from + n])) return [alone(file3, before, UNSAFE, on, hand)];
-      const set3 = rows.slice(1).map((row) => row.split(" = ")[0]);
-      const rest = old.filter((_line, n) => !set3.includes(body2[n]?.name ?? ""));
-      return change([...lines2.slice(0, from), ...fresh2.slice(1), ...rest, ...lines2.slice(end2(main))].join("\n"));
-    }
-    const text3 = cut3();
-    const gap = text3 === "" || text3.endsWith("\n") ? "" : `${cr}
-`;
-    return change(`${text3}${gap}${text3.trim() === "" ? "" : `${cr}
+    if (s.main && !local2({ command: values("command")[0]?.[0], args: values("args")[0] })) throw new Odd(FOREIGN);
+    return { ...s, body: body2, values };
+  };
+  const outside = (text3) => {
+    let inside = false;
+    return JSON.stringify(tabled(text3).flatMap((row) => {
+      if (row.head) inside = ours(row.path);
+      return inside ? [] : [[row.head ? row.array ? 2 : 1 : 0, row.path, row.value ? text3.slice(row.value.from, row.value.to) : ""]];
+    }));
+  };
+  const back = (before, after2, gone) => {
+    if (!valid(after2) || outside(before) !== outside(after2)) throw new Odd(LAYOUT);
+    const now = look(after2);
+    if (gone ? now.mine.length : !same3(now.values("command"), [[command2]]) || !same3(now.values("args"), [args2])) throw new Odd(LAYOUT);
+    return after2;
+  };
+  return fit2(target, p, on, hand, {
+    like: (text3) => text3.trimEnd(),
+    has: () => true,
+    mend(text3, kept) {
+      if (valid(text3) || !valid(kept)) return false;
+      const tail = /(?:^|\r?\n)\[mcp_servers\.agent-ctx\]\r?\ncommand = ("(?:[^"\\]|\\.)*")\r?\nargs = (\[[^\n]*\])\r?\n?$/.exec(text3);
+      return !!tail && local2({ command: loose(tail[1]), args: loose(tail[2]) }) && text3.slice(0, tail.index).trimEnd() === kept.trimEnd();
+    },
+    add(text3) {
+      if (text3 === null) return { text: `${rows.join("\n")}
+`, had: false, made: [], names };
+      const { lines: lines2, hush, end: end2, mine, main, cut: cut3, body: body2, values } = look(text3);
+      if (same3(values("command"), [[command2]]) && same3(values("args"), [args2])) return null;
+      const cr = text3.includes("\r\n") ? "\r" : "";
+      const fresh2 = rows.map((row) => row + cr);
+      let after2 = "";
+      if (main) {
+        const from = main.from + 1;
+        const old = lines2.slice(from, end2(main));
+        if (!old.every((line3, n) => body2[n] || idle(line3) && !hush[from + n])) throw new Odd(UNSAFE);
+        const set3 = rows.slice(1).map((row) => row.split(" = ")[0]);
+        const rest = old.filter((_line, n) => !set3.includes(body2[n]?.name ?? ""));
+        after2 = [...lines2.slice(0, from), ...fresh2.slice(1), ...rest, ...lines2.slice(end2(main))].join("\n");
+      } else {
+        const rest = cut3();
+        after2 = `${rest}${rest === "" || rest.endsWith("\n") ? "" : `${cr}
+`}${rest.trim() === "" ? "" : `${cr}
 `}${fresh2.join("\n")}
-`);
-  });
+`;
+      }
+      return { text: back(text3, after2, false), had: mine.length > 0, made: [], names };
+    },
+    cut(text3) {
+      const now = look(text3);
+      return now.mine.length ? { text: back(text3, now.cut(), true), names } : null;
+    }
+  }, true);
 }
 function noted(target, path, server, fresh2, p, on, how = {}) {
   return fit2(target, p, on, how.typed || `add "${NAME}": ${JSON.stringify(fresh2)} under ${path.join(".")}`, entry(path, server, fresh2, !!how.strict, how.stamp), how.legacy);
@@ -41946,6 +42012,7 @@ function yaml(target, p, on, command2, args2) {
   return fit2(target, p, on, hand, {
     like: (text3) => text3.trimEnd(),
     has: (text3, keys) => keys[0] !== GROWN || tops(text3, GROWN),
+    only: (text3) => same3(members2(text3, GROWN), [NAME]) ? [[GROWN]] : [],
     add(text3) {
       now(text3 ?? "");
       const grew = !tops(text3, GROWN);
@@ -41975,10 +42042,11 @@ function vibe(target, p, on, command2, args2) {
     cut: (text3) => now(text3) === void 0 ? null : { text: delist(text3, LIST, NAME) ?? text3, names }
   });
 }
-function tidy(folder2, edits) {
+function tidy(folder2, edits, p) {
   const gone = edits.filter((change) => change.before !== null && change.after === null).map((change) => change.file);
-  if (!gone.length || !fs.existsSync(folder2) || fs.readdirSync(folder2).some((name) => !gone.includes(join2(folder2, name)))) return [];
-  return [{ file: folder2, what: `The folder ${folder2} is removed, because no file is left in the folder.`, before: "", after: null, folder: true }];
+  const record2 = book(p);
+  if (!record2 || dig(record2.all[folder2], "folder") !== true || !gone.length || !fs.existsSync(folder2) || fs.readdirSync(folder2).some((name) => !gone.includes(join2(folder2, name)))) return [];
+  return [{ file: folder2, what: `The folder ${folder2} is removed, because no file is left in the folder.`, before: "", after: null, folder: true, note: { record: record2.file } }];
 }
 function plugin(p, on) {
   const record2 = dig(loose(load(join2(p.home, ".claude", "plugins", "installed_plugins.json"), p)), "plugins");
@@ -42042,7 +42110,7 @@ function later(agent, p, on) {
   const file3 = join2(folder2, ...at2);
   const edits = noted(file3, [SERVERS], server, { ...lead2, ...server, ...tail }, p, on, { strict: true });
   for (let dir = dirname(file3); !on && dir !== folder2; dir = dirname(dir)) {
-    const empty = tidy(dir, edits);
+    const empty = tidy(dir, edits, p);
     if (!empty.length) break;
     edits.push(...empty);
   }
@@ -42082,7 +42150,7 @@ function changes(agent, p, on) {
     const value = { PreInvocation: [at2("PreInvocation")], PostToolUse: [{ matcher: KEPT2, hooks: [at2("PostToolUse")] }], Stop: [at2("Stop")] };
     const hand2 = `add "${NAME}": ${JSON.stringify(value)} at the top level`;
     const edits = [...noted(join2(folder2, "mcp_config.json"), [SERVERS], server, server, p, on, OLD), ...fit2(join2(folder2, "hooks.json"), p, on, hand2, block2(value, agent), true)];
-    return on ? edits : [...edits, ...tidy(folder2, edits)];
+    return on ? edits : [...edits, ...tidy(folder2, edits, p)];
   }
   if (agent === "cursor") {
     const file4 = join2(folder2, "mcp.json");
@@ -42135,13 +42203,16 @@ function unplan(agent, p) {
 function connected(agent, p) {
   return plan(agent, p).every((change) => !change.file && !change.run);
 }
-function remember(file3, note2) {
+function remember(file3, note2, folders2 = []) {
   const all = loose(read2(note2.record));
   const book2 = isObj(all) ? { ...all } : {};
   const was = dig(book2, file3, "made");
+  const more = (note2.made ?? []).filter((one) => !Array.isArray(was) || !was.some((two) => same3(one, two)));
   if (!note2.made) delete book2[file3];
-  else if (note2.fresh || !Array.isArray(was)) book2[file3] = { whole: !!note2.whole, made: note2.made };
-  else book2[file3] = { whole: dig(book2, file3, "whole") === true, made: [...was, ...note2.made.filter((one) => !was.some((two) => same3(one, two)))] };
+  else if (Array.isArray(was) && !note2.fresh) book2[file3] = { ...book2[file3], made: [...was, ...more] };
+  else if (!note2.partial) book2[file3] = { whole: !!note2.whole, made: note2.made };
+  else if (note2.made.length) book2[file3] = { partial: true, made: note2.made };
+  for (const folder2 of folders2) book2[folder2] = { folder: true };
   if (!Object.keys(book2).length) {
     fs.rmSync(note2.record, { force: true });
     return;
@@ -42162,9 +42233,11 @@ function apply(changes2) {
     if (read2(file3) !== before) throw new Error(`${file3} changed after the plan was made, so nothing was written.`);
   }
   for (const { file: file3, before, after: after2, copy, note: note2 } of edits) {
+    const made = [];
     if (after2 === null) fs.unlinkSync(file3);
     else {
-      fs.mkdirSync(dirname(file3), { recursive: true });
+      const first = fs.mkdirSync(dirname(file3), { recursive: true });
+      for (let dir = dirname(file3); first && dir.length >= first.length; dir = dirname(dir)) made.push(dir);
       const mode = before === null ? 384 : fs.statSync(file3).mode & 4095;
       if (copy && before !== null && !fs.existsSync(file3 + BACKUP)) {
         fs.copyFileSync(file3, file3 + BACKUP);
@@ -42179,11 +42252,15 @@ function apply(changes2) {
         fs.rmSync(temp, { force: true });
       }
     }
+    if (note2) remember(file3, note2, made);
+  }
+  for (const { file: file3, folder: folder2, note: note2 } of changes2) {
+    if (!folder2 || !fs.existsSync(file3) || fs.readdirSync(file3).length) continue;
+    fs.rmdirSync(file3);
     if (note2) remember(file3, note2);
   }
-  for (const { file: file3, folder: folder2 } of changes2) if (folder2 && fs.existsSync(file3) && !fs.readdirSync(file3).length) fs.rmdirSync(file3);
 }
-var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, OLDER, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3;
+var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, OLDER, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, ABS, SAID2, RAN, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3;
 var init_install = __esm({
   "local/src/install.ts"() {
     "use strict";
@@ -42208,6 +42285,11 @@ var init_install = __esm({
     LOCKED2 = "is read only for this account";
     TWIN = "has a second name on this disk";
     FOREIGN = `has a connection named ${NAME} to another place`;
+    INLINE = `has ${LIST} as one value at the top level`;
+    MENDED = `was not valid TOML after an earlier install of ${NAME} and is put back from`;
+    ABS = String.raw`(?:\/|[A-Za-z]:\\)`;
+    SAID2 = String.raw`"(?:[^"\\]|\\.)*"`;
+    RAN = new RegExp(String.raw`^(?:${SAID2}|\S+)\s+(?:"${ABS}(?:[^"\\]|\\.)*[\\/]hook\.mjs"|${ABS}\S*[\\/]hook\.mjs)\s+--agent\s+[\w-]+(?:\s+--event\s+\w+)?$|^(?:"${ABS}(?:[^"\\]|\\.)*[\\/]agent-ctx(?:\.exe)?"|${ABS}\S*[\\/]agent-ctx(?:\.exe)?)\s+hook\s+--agent\s+[\w-]+(?:\s+--event\s+\w+)?$`);
     LIMIT2 = 4 * 1024 * 1024;
     OLD = { strict: true, legacy: true };
     PLAIN2 = {
