@@ -187,7 +187,7 @@ export function wire(command, args, env, calls, cwd) {
 }
 
 const TOLD = {
-  antigravity: (e) => (e.event === 'step_update' && e.step_update?.step_type === 'tool' && e.step_update.state === 'ACTIVE' ? `${e.step_update.tool_name} ${JSON.stringify(e.step_update.tool_info?.parameters ?? {})}` : ''),
+  antigravity: (e) => (e.event === 'step_update' && e.step_update?.state === 'ACTIVE' && e.step_update.tool_name === 'call_mcp_tool' ? `${e.step_update.tool_info?.parameters?.ServerName ?? ''} ${e.step_update.tool_info?.parameters?.ToolName ?? ''}` : ''),
   copilot: (e) => (e.type === 'tool.execution_start' ? `${e.data?.mcpServerName ?? ''} ${e.data?.mcpToolName ?? ''}` : ''),
   kiro: (e) => (e.type === 'tool_call' ? String(e.name ?? '') : ''),
   cursor: (e) => (e.type === 'tool_call' && e.subtype === 'started' ? String(e.tool_call?.mcpToolCall?.args?.name ?? '') : ''),
