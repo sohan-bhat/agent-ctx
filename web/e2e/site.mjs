@@ -1954,14 +1954,23 @@ function sampled() {
 }
 
 function clocked() {
-  const clock = (window.__clock = { frame: 0, done: 0 });
+  const clock = (window.__clock = { frame: 0, done: 0, end: 0, runs: null });
   const tick = () => {
     if (document.querySelector('[data-site=logo]')) clock.frame = performance.now();
     else requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
   new MutationObserver(() => {
-    if (!clock.done && document.querySelector('[data-site=logo]')?.getAttribute('data-draw') === 'done') clock.done = performance.now();
+    const svg = document.querySelector('[data-site=logo]');
+    const mode = svg?.getAttribute('data-draw');
+    if (mode === 'run' && !clock.runs) {
+      clock.runs = [...svg.querySelectorAll('path')].flatMap((e) => e.getAnimations());
+      Promise.all(clock.runs.map((a) => a.ready)).then(
+        () => (clock.end = Math.max(...clock.runs.map((a) => a.startTime + Number(a.effect.getComputedTiming().endTime)))),
+        () => {},
+      );
+    }
+    if (mode === 'done' && !clock.done) clock.done = performance.now();
   }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-draw'] });
 }
 
@@ -1972,7 +1981,7 @@ async function clock(b, site, w, h) {
     await page.goto(site.url, { waitUntil: 'commit' });
     await waitFor(() => page.evaluate(() => window.__clock?.done > 0).catch(() => false), 8000);
     return await page
-      .evaluate(() => ({ size: `${innerWidth}x${innerHeight}`, took: window.__clock.done && window.__clock.frame ? window.__clock.done - window.__clock.frame : NaN }))
+      .evaluate(() => ({ size: `${innerWidth}x${innerHeight}`, took: window.__clock.done && window.__clock.end && window.__clock.frame && window.__clock.runs.length === 27 ? window.__clock.end - window.__clock.frame : NaN }))
       .catch(() => ({ size: 'no page', took: NaN }));
   } finally {
     await ctx.close();
