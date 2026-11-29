@@ -285,7 +285,7 @@ async function whole(page, file, h) {
 async function paint(page, dpr = 1) {
   const box = await page.locator('[aria-roledescription=space]').boundingBox();
   const [tone, rule] = await page.evaluate(() => ['--agent-1', '--rule'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
-  const hide = await page.addStyleTag({ content: '[data-label], [data-told], [data-site=moment] { visibility: hidden !important; }' });
+  const hide = await page.addStyleTag({ content: '[data-label], [data-told], [data-site=moment], [data-site=watch] { visibility: hidden !important; }' });
   const { w, h, n, px } = decode(await page.screenshot({ clip: box }));
   await hide.evaluate((el) => el.remove());
   const hueOf = (r, g, b) => {
@@ -337,14 +337,25 @@ async function paint(page, dpr = 1) {
 
 const readout = async (page) => Number(await page.locator('[data-site=demo]').getAttribute('data-time'));
 const phase = (page) => page.locator('[data-site=demo]').getAttribute('data-moment');
+const knob = (page) => page.locator('[data-site=watch]');
+const worded = async (page) => ((await knob(page).textContent({ timeout: 1500 }).catch(() => '')) ?? '').trim();
+const pressed = async (page, touch) => {
+  if (touch) await knob(page).tap({ timeout: 5000 });
+  else await knob(page).click({ timeout: 5000 });
+  await page.mouse.move(2, 2);
+};
+const quieted = async (page, touch) => {
+  if ((await worded(page)) === 'Stop') await pressed(page, touch);
+  await waitFor(async () => (await phase(page)) === 'still' && (await readout(page)) === STORY, 40000, 40);
+  await page.waitForTimeout(900);
+};
+const replayed = async (page, touch) => {
+  if ((await worded(page)) === 'Stop') await quieted(page, touch);
+  await pressed(page, touch);
+};
 const rested = async (page, f) => {
-  let out = null;
-  for (let n = 0; n < 3; n++) {
-    await waitFor(async () => (await phase(page)) === 'rule' && (await readout(page)) >= RULED, 60000, 40);
-    out = await f();
-    if ((await phase(page)) === 'rule') break;
-  }
-  return out;
+  await waitFor(async () => (await phase(page)) === 'still' && (await readout(page)) === STORY, 60000, 40);
+  return f();
 };
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const shade = (hex) => {
@@ -869,8 +880,7 @@ async function walk(b, site, w, h, scheme) {
     const demo = await box(page, '[data-site=demo]');
     check(`${tag} the scene fits in one screen`, inside(scene, w, h) && inside(demo, w, h) && scene.height >= 200, scene && demo ? `scene ${Math.round(scene.width)} by ${Math.round(scene.height)}, frame ends at ${Math.round(demo.y + demo.height)}` : 'missing');
     await page.waitForTimeout(1600);
-    const played = await readout(page);
-    check(`${tag} the demo plays by itself and the page stays at the top until a press`, played > 0 && played < STORY && MOMENTS.includes(await phase(page)) && rest === 0, `${secs(played)} into the story, scroll ${rest} before the first press`);
+    const stood = { time: await readout(page), moment: await phase(page) };
     const bar = await page.evaluate(() => {
       const el = document.querySelector('[data-site=demo]');
       return { sliders: el.querySelectorAll('[role=slider], [data-slot=slider], input[type=range], [data-readout]').length, times: (el.innerText.match(/\d\d:\d\d/g) ?? []).length, high: Math.round(el.getBoundingClientRect().height - el.querySelector('[aria-roledescription=space]').getBoundingClientRect().height) };
@@ -882,7 +892,6 @@ async function walk(b, site, w, h, scheme) {
       return { stacks: Number(el.dataset.stacks), plates: [...el.querySelectorAll('[data-label=plate]')].map((e) => e.textContent), named: named.length, frames: Number(el.dataset.frames) };
     });
     check(`${tag} the demo draws one stack with the label memory and the page holds no text harbor or lantern`, single.stacks === 1 && single.plates.join() === 'memory' && single.named === 0, `${single.stacks} stacks, labels ${single.plates.join(' ') || 'none'}, ${single.named} texts with a project name`);
-    const early = single.frames === 0 ? await paint(page) : null;
     await page.evaluate(() => {
       const demo = document.querySelector('[data-site=demo]');
       const seen = (window.__line = { boxes: [], lines: [] });
@@ -900,6 +909,15 @@ async function walk(b, site, w, h, scheme) {
     });
 
     await page.mouse.move(2, 2);
+    await pressed(page, touch).catch(() => {});
+    await waitFor(async () => (await phase(page)) === 'save', 8000, 30);
+    await page.waitForTimeout(400);
+    const played = { time: await readout(page), moment: await phase(page), frames: (await space(page))?.frames };
+    check(`${tag} the demo stands still until a press on Watch demo, plays after that press, and the page stays at the top until a press`, stood.time === STORY && stood.moment === 'still' && played.moment === 'save' && played.time > 0 && played.time < STORY && rest === 0, `${secs(stood.time)} into the story in the moment ${stood.moment} before the press and ${secs(played.time)} in the moment ${played.moment} after, scroll ${rest} before the first press`);
+    const early = played.frames === 0 ? await paint(page) : null;
+    await waitFor(async () => (await phase(page)) === 'still', 45000, 60);
+    await page.waitForTimeout(600);
+
     const toggle = page.locator('nav [role=switch]');
     const was = await toggle.getAttribute('aria-checked').catch(() => null);
     await page.evaluate(() => scrollTo(0, 0));
@@ -1126,7 +1144,7 @@ async function walk(b, site, w, h, scheme) {
   }
 }
 
-async function layered(b, site, w, h) {
+async function layered(b, site, w, h, played) {
   const tag = `dark ${w}x${h}`;
   const { ctx, page, errors, touch } = await context(b, { w, h, scheme: 'dark' });
   try {
@@ -1157,7 +1175,10 @@ async function layered(b, site, w, h) {
       await page.mouse.move(2, 2);
       await page.evaluate(() => delete document.querySelector('[data-card]')?.dataset.at);
       scene = await centre(page);
-      await waitFor(async () => (await phase(page)) === 'save' && (await readout(page)) < 2500, 60000, 40);
+      if (played) {
+        await replayed(page, touch);
+        await waitFor(async () => (await phase(page)) === 'save' && (await readout(page)) < 2500, 8000, 40);
+      } else await quieted(page, touch);
       await page.locator('[aria-roledescription=space]').focus();
       const spots = [];
       for (let k = 0; k < 14; k++) {
@@ -1179,7 +1200,7 @@ async function layered(b, site, w, h) {
         run.push(seen);
       }
       if (layers[0]) await page.mouse.move(scene.x + layers[0].x, scene.y + layers[0].y);
-      got = { layers, run, top, calm: (await readout(page)) < 4300 && (await space(page)).sheets === layers.length };
+      got = { layers, run, top, calm: (played ? (await readout(page)) < 4300 : (await phase(page)) === 'still') && (await space(page)).sheets === layers.length };
     }
     const { layers, run, top } = got;
     const other = run.filter((v) => v.id !== top?.id);
@@ -1207,7 +1228,7 @@ async function layered(b, site, w, h) {
         if (gain > 30 && y > aim.y + 4) below++;
       }
     }
-    const calm = got.calm && (await readout(page)) < 4300;
+    const calm = got.calm && (played ? (await readout(page)) < 4300 : (await phase(page)) === 'still');
     if (aim) await press(page, touch, scene.x + aim.x, scene.y + aim.y);
     const opened = await waitFor(() => panel(page), 3000);
     const share = await waitFor(async () => ((await out()) >= 35 ? await out() : 0), 2500, 30);
@@ -1217,9 +1238,126 @@ async function layered(b, site, w, h) {
     const back = await waitFor(async () => (await out()) === 0 && !(await panel(page)), 2500, 30);
     await page.mouse.move(2, 2);
     check(
-      `${tag} with a real pointer on the top face of the stack the top layer is lit at every point, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape`,
-      calm && layers.length >= 4 && run.length >= 12 && !other.length && above > 0 && below > 0 && opened === top.id && share >= 35 && rest >= 35 && rest <= 45 && back && !errors.length,
+      played ? `${tag} with a real pointer on the top face of the stack the top layer is lit at every point, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape` : `${tag} in the still state a real pointer on the top face of the stack lights the top layer at every point, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape`,
+      calm && layers.length >= (played ? 4 : 10) && run.length >= 12 && !other.length && above > 0 && below > 0 && opened === top.id && share >= 35 && rest >= 35 && rest <= 45 && back && !errors.length,
       `${layers.length} layers, the card of the top layer at ${run.length - other.length} of ${run.length} points of the top face, ${above} lit rows above the pointer and ${below} below, out by ${rest} percent after the click on ${opened === top?.id ? 'the top layer' : 'another part'}, ${back ? 'back' : 'not back'} after Escape${calm ? '' : ', the story did not stand still'}${errors.length ? `, ${errors[0]}` : ''}`,
+    );
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function watched(b, site, w, h) {
+  const tag = `dark ${w}x${h}`;
+  const { ctx, page, errors, touch } = await context(b, { w, h, scheme: 'dark' });
+  await countDraws(ctx);
+  try {
+    await page.goto(site.url);
+    await ready(page);
+    const scene = await centre(page);
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(1200);
+    const frame = await box(page, '[data-site=demo]');
+    const look = async () => ({ draws: await draws(page), shot: decode(await page.screenshot({ clip: frame })), time: await readout(page), moment: await phase(page), ...(await space(page)) });
+    const one = await look();
+    await page.waitForTimeout(3000);
+    const two = await look();
+    let changed = 0;
+    for (let i = 0; i < one.shot.px.length; i++) if (one.shot.px[i] !== two.shot.px[i]) changed++;
+    check(`${tag} after the load nothing in the picture moves for 3 seconds and the still state is drawn`, one.draws > 0 && two.draws === one.draws && changed === 0 && one.time === STORY && two.time === STORY && two.moment === 'still' && two.sheets === 10 && two.blue === 4 && two.slabs === 8 && two.frames === 1, `${two.draws - one.draws} draws and ${changed} changed colour values in 3 seconds, ${secs(two.time)} in the moment ${two.moment} with ${two.sheets} sheets, ${two.blue} blue sheets, ${two.slabs} slabs and ${two.frames} frame`);
+
+    const pill = await knob(page).boundingBox({ timeout: 3000 }).catch(() => null);
+    const line = await box(page, '[data-site=moment]');
+    const named = await page.getByRole('button', { name: 'Watch demo', exact: true }).count();
+    const mark = await knob(page).locator('svg').count();
+    const link = await page.locator('[data-site=action] a').first().boundingBox();
+    const round = await knob(page).evaluate((e) => parseFloat(getComputedStyle(e).borderTopLeftRadius), null, { timeout: 3000 }).catch(() => 0);
+    await page.locator('[aria-roledescription=space]').focus();
+    await page.keyboard.press('Tab');
+    const ring = await page.evaluate(() => {
+      const e = document.activeElement;
+      const c = getComputedStyle(e);
+      const probe = document.body.appendChild(document.createElement('span'));
+      probe.style.color = 'var(--ring)';
+      const token = getComputedStyle(probe).color;
+      probe.remove();
+      return { on: e.getAttribute('data-site') === 'watch', tag: e.tagName, style: c.outlineStyle, wide: parseFloat(c.outlineWidth), ink: c.outlineColor, token };
+    });
+    await page.evaluate(() => document.activeElement?.blur());
+    let inked = -1;
+    if (pill) {
+      const hide = await page.addStyleTag({ content: '[data-site=watch] { visibility: hidden !important; }' });
+      const under = decode(await page.screenshot({ clip: pill }));
+      await hide.evaluate((el) => el.remove());
+      inked = 0;
+      for (let i = 0; i < under.w * under.h; i++) if ([0, 1, 2].some((c) => Math.abs(under.px[i * under.n + c] - under.px[c]) > 20)) inked++;
+    }
+    const off = pill && frame ? pill.x + pill.width / 2 - frame.x - frame.width / 2 : NaN;
+    const gap = pill && line ? line.y - pill.y - pill.height : NaN;
+    check(
+      `${tag} the button Watch demo with a play mark stands in view at the bottom middle of the picture at most 24 px above the line of words, as a pill lower than View on GitHub, is a button with that name, is reached by the Tab key right after the scene with the focus ring of the page, and covers no drawn pixel of the scene`,
+      inside(pill, w, h) && Math.abs(off) <= 1.5 && gap >= 0 && gap <= 24 && pill.y > scene.y + scene.height / 2 && pill.height >= 32 && pill.height < link.height && round >= pill.height / 2 && named === 1 && mark === 1 && ring.on && ring.tag === 'BUTTON' && ring.style === 'solid' && ring.wide >= 2 && ring.ink === ring.token && inked === 0,
+      pill ? `${Math.round(pill.width)} by ${Math.round(pill.height)} px against ${Math.round(link.height)} px of View on GitHub, ${off.toFixed(1)} px from the middle and ${gap.toFixed(1)} px above the line, ${named} button with the name and ${mark} mark, focus after Tab on ${ring.on ? 'the button' : ring.tag} with an outline of ${ring.wide} px ${ring.style} in ${ring.ink} against the ring colour ${ring.token}, ${inked} drawn pixels under the button` : 'no button',
+    );
+
+    await page.evaluate(() => {
+      const demo = document.querySelector('[data-site=demo]');
+      const log = (window.__play = { rows: [] });
+      const note = () => {
+        const row = [performance.now(), demo.dataset.moment, document.querySelector('[data-site=watch]')?.textContent.trim() ?? ''];
+        const last = log.rows.at(-1);
+        if (!last || last[1] !== row[1] || last[2] !== row[2]) log.rows.push(row);
+      };
+      new MutationObserver(note).observe(demo, { attributes: true, attributeFilter: ['data-moment'], subtree: true, childList: true, characterData: true });
+      note();
+    });
+    await pressed(page, touch).catch(() => {});
+    await waitFor(() => page.evaluate(() => window.__play.rows.filter((r) => r[1] === 'still').length >= 2), 45000, 100);
+    await page.waitForTimeout(2500);
+    const rows = await page.evaluate(() => window.__play.rows);
+    const end = { time: await readout(page), moment: await phase(page), word: await worded(page), ...(await space(page)) };
+    const parts = rows.filter((r, i) => !i || rows[i - 1][1] !== r[1]);
+    const order = parts.map((r) => r[1]).join(', ');
+    const words = rows.filter((r, i) => !i || rows[i - 1][2] !== r[2]).map((r) => r[2]).join(', ');
+    const long = parts.slice(2, 6).map((r, i) => (parts[i + 3]?.[0] ?? NaN) - r[0]);
+    check(
+      `${tag} a real press on Watch demo plays the four moments in order once, each for 6.2 to 7.5 seconds with the button reading Stop, and the picture ends in the still state with the button Watch demo back`,
+      order === 'still, back, save, carry on, find, rule, still' && words === 'Watch demo, Stop, Watch demo' && long.length === 4 && long.every((v) => v >= 6200 && v <= 7500) && end.time === STORY && end.moment === 'still' && end.word === 'Watch demo' && end.sheets === 10 && end.blue === 4 && end.slabs === 8 && end.frames === 1,
+      `${order}, the moments for ${long.map(secs).join(', ')}, the button says ${words}, at the end ${end.sheets} sheets, ${end.blue} blue sheets, ${end.slabs} slabs and ${end.frames} frame`,
+    );
+
+    await pressed(page, touch).catch(() => {});
+    await waitFor(async () => (await phase(page)) === 'carry on', 15000, 30);
+    await page.waitForTimeout(1800);
+    const mid = { time: await readout(page), ...(await space(page)) };
+    await page.evaluate(() => {
+      const s = (window.__stop = { at: 0, last: 0, draws: 0 });
+      document.querySelector('[data-site=watch]').addEventListener(
+        'click',
+        () => {
+          s.at = performance.now();
+          let seen = window.__gl.draws;
+          const tick = () => {
+            if (window.__gl.draws !== seen) {
+              seen = window.__gl.draws;
+              s.last = performance.now() - s.at;
+              s.draws++;
+            }
+            if (performance.now() - s.at < 2600) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        },
+        { once: true },
+      );
+    });
+    await pressed(page, touch).catch(() => {});
+    await page.waitForTimeout(3000);
+    const stop = await page.evaluate(() => window.__stop);
+    const calm = { time: await readout(page), moment: await phase(page), word: await worded(page), ...(await space(page)) };
+    check(
+      `${tag} a press on Stop in the second moment brings the still state within 1 second`,
+      mid.time > 6840 && mid.time < 13680 && mid.sheets === 10 && mid.frames === 0 && stop.at > 0 && stop.draws > 0 && stop.last <= 1000 && calm.time === STORY && calm.moment === 'still' && calm.word === 'Watch demo' && calm.sheets === 10 && calm.blue === 4 && calm.slabs === 8 && calm.frames === 1 && !errors.length,
+      `stopped at ${secs(mid.time)} with ${mid.blue} blue sheets and ${mid.frames} frames, the last of ${stop.draws} drawn frames ${Math.round(stop.last)} ms after the press, then ${secs(calm.time)} in the moment ${calm.moment} with ${calm.blue} blue sheets, ${calm.slabs} slabs and ${calm.frames} frame, and the button says ${calm.word || 'nothing'}${errors.length ? `, ${errors[0]}` : ''}`,
     );
   } finally {
     await ctx.close();
@@ -1349,6 +1487,15 @@ async function still(b, site) {
     const summed = ((await page.locator('[data-site=moment]').textContent()) ?? '').trim();
     check('reduced motion leaves the demo still after the four moments', t0 === STORY && t1 === STORY && full.sheets === 10 && (await phase(page)) === 'still' && !errors.length, `${secs(t0)} then ${secs(t1)}, ${full.sheets} sheets`);
     check('with reduced motion the still picture shows the stock, the notes at the agents and the frame with one line, and no frame is drawn after the first', full.sheets === 10 && full.blue === 4 && full.slabs === 8 && full.frames === 1 && summed.length > 20 && !faults([summed]).length && d0 > 0 && d1 === d0, `${full.sheets} sheets, ${full.blue} blue sheets, ${full.slabs} slabs, ${full.frames} frame, "${summed}", ${d1 - d0} draws in 4 seconds`);
+    await centre(page);
+    const word = await worded(page);
+    await pressed(page, false).catch(() => {});
+    await waitFor(async () => (await phase(page)) === 'save', 6000, 30);
+    await page.waitForTimeout(1200);
+    const moved = { time: await readout(page), moment: await phase(page), word: await worded(page), draws: await draws(page) };
+    await pressed(page, false).catch(() => {});
+    const stopped = await waitFor(async () => (await phase(page)) === 'still' && (await readout(page)) === STORY && (await space(page)).sheets === 10, 1500, 30);
+    check('with reduced motion the button Watch demo is there, a press plays the story and a press on Stop brings the still picture back', word === 'Watch demo' && moved.moment === 'save' && moved.time > 500 && moved.time < 6000 && moved.word === 'Stop' && moved.draws > d1 && !!stopped && (await worded(page)) === 'Watch demo', `the button says ${word || 'nothing'}, then ${moved.word || 'nothing'} at ${secs(moved.time)} in the moment ${moved.moment} with ${moved.draws - d1} draws, then ${(await worded(page)) || 'nothing'} in the moment ${await phase(page)}`);
     const late = await drawn();
     await page.evaluate(() => scrollTo(0, 0));
     const pill = page.locator('[data-site=action] a >> nth=1');
@@ -1399,7 +1546,12 @@ async function arrival(b, site) {
     const got = await page.evaluate(() => window.__late);
     await page.waitForTimeout(1500);
     const later = await readout(page);
-    check('the loop stands at the start until the scene has arrived and plays from there', got.at?.[1] > 1500 && got.before === 0 && got.at[0] === 0 && later > 500 && later < 3000, `${secs(got.before)} before the scene, ${got.at ? `${secs(got.at[0])} at the arrival ${Math.round(got.at[1])} ms after the fade` : 'no arrival'}, ${secs(later)} 1.5 s later`);
+    await centre(page);
+    await pressed(page, false).catch(() => {});
+    await waitFor(async () => (await phase(page)) === 'save', 6000, 30);
+    await page.waitForTimeout(600);
+    const begun = await readout(page);
+    check('the still picture stands when the scene has arrived late, with no story before a press, and the story plays from the start after a press on Watch demo', got.at?.[1] > 1500 && got.before === STORY && got.at[0] === STORY && later === STORY && begun > 300 && begun < 3000, `${secs(got.before)} before the scene, ${got.at ? `${secs(got.at[0])} at the arrival ${Math.round(got.at[1])} ms after the fade` : 'no arrival'}, ${secs(later)} 1.5 s later and ${secs(begun)} in the first moment after the press`);
   } finally {
     await ctx.close();
   }
@@ -1425,58 +1577,61 @@ async function loop(b, site) {
     const marks = () => page.evaluate(() => `${['h1', '[data-site=typed]', '[data-site=demo]', '#faq', 'footer'].map((q) => document.querySelector(q).getBoundingClientRect()).map((r) => `${Math.round(r.top)} ${Math.round(r.height)}`).join()} at ${Math.round(scrollY)}`);
     const state = () => page.evaluate(() => ({ time: Number(document.querySelector('[data-site=demo]').dataset.time), moment: document.querySelector('[data-site=demo]').dataset.moment, draws: window.__gl.draws }));
     const places = [await marks()];
-    const lap = async (n) => {
-      for (const name of n ? ['find', 'rule', 'back', 'save', 'carry on'] : ['carry on', 'find', 'rule', 'back', 'save', 'carry on']) {
-        await waitFor(async () => (await phase(page)) === name, 60000, 40);
+    const lap = async () => {
+      await pressed(page, false).catch(() => {});
+      for (const name of ['save', 'carry on', 'find', 'rule', 'still']) {
+        await waitFor(async () => (await phase(page)) === name, 45000, 40);
         places.push(await marks());
       }
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(3000);
+      const word = await worded(page);
       const log = await page.evaluate(() => window.__loop);
-      const all = [];
+      const runs = [];
       for (const row of log.rows) {
-        if (all.at(-1)?.name !== row[2]) all.push({ name: row[2], rows: [] });
-        all.at(-1).rows.push(row);
+        if (runs.at(-1)?.name !== row[2]) runs.push({ name: row[2], rows: [] });
+        runs.at(-1).rows.push(row);
       }
-      const runs = all.slice(n * 5);
-      if (runs.length < 7) return { lines: false, linesText: all.map((r) => r.name).join(", "), kinds: false, kindsText: "", pace: false, paceText: `only ${runs.length} parts of the loop`, calm: [-1] };
-      const [first, carry, find, rule, back, save, again] = runs;
+      const order = runs.map((r) => r.name).join(', ');
+      if (runs.length !== 7) return { lines: false, linesText: order, kinds: false, kindsText: '', pace: false, paceText: `${runs.length} parts in the story, ${order}`, calm: [-1] };
+      const [stood, back, save, carry, find, rule, end] = runs;
       const took = (from, to) => (to?.rows[0][0] ?? NaN) - (from?.rows[0][0] ?? NaN);
       const most = (run, k) => Math.max(...(run?.rows ?? [[]]).map((r) => r[k] ?? 0));
       const steps = (rows) => rows.slice(1).map((r, i) => r[1] - rows[i][1]);
-      const order = runs.slice(0, 7).map((r) => r.name).join(', ');
-      const whole = took(carry, again);
-      const shown = [carry, find, rule, save].map((r) => r?.rows.at(-1)[11].trim() ?? '');
-      const long = [took(carry, find), took(find, rule), took(rule, back), took(save, again)];
-      const glide = steps([...(rule?.rows.slice(-1) ?? []), ...(back?.rows ?? [])]);
+      const whole = took(back, end);
+      const shown = [save, carry, find, rule].map((r) => r?.rows.at(-1)[11].trim() ?? '');
+      const long = [took(save, carry), took(carry, find), took(find, rule), took(rule, end)];
+      const glide = steps([...stood.rows.slice(-1), ...back.rows]);
       const calm = (run, from, to) => {
         const rows = (run?.rows ?? []).filter((r) => r[1] >= from && r[1] <= to);
         return rows.length > 20 ? rows.at(-1)[3] - rows[0][3] : -1;
       };
       const flight = find?.rows.find((r) => r[6] > 0)?.[0] ?? 0;
       const swept = find?.rows.filter((r) => r[7] > 0).at(-1)?.[0] ?? Infinity;
+      const last = end.rows.at(-1);
       return {
-        lines: order === 'save, carry on, find, rule, back, save, carry on' && shown.every((v) => v.length > 10) && new Set(shown).size === 4 && long.every((v) => v >= 6000) && took(first, carry) >= 6000 && (back?.rows.at(-1)[11] ?? 'x') === '',
+        lines: order === 'still, back, save, carry on, find, rule, still' && shown.every((v) => v.length > 10) && new Set(shown).size === 4 && long.every((v) => v >= 6000) && back.rows.at(-1)[11] === '' && last[11].trim().length > 20 && !shown.includes(last[11].trim()),
         linesText: `${order}, lines for ${long.map(secs).join(', ')}, "${shown.join('" "')}"`,
         kinds:
           save.rows.at(-1)[4] - save.rows[0][4] === 1 && most(save, 5) === 1 && save.rows.at(-1)[5] === 0 && most(save, 6) === 0 && most(carry, 6) >= 3 && carry.rows.at(-1)[4] === carry.rows[0][4] && most(find, 7) === 1 && most(find, 8) >= 2 && most(find, 6) === 1 && flight > swept && [carry, rule, back, save].every((r) => most(r, 7) === 0 && most(r, 8) === 0) && [save, carry, find].every((r) => most(r, 9) === 0) && rule.rows[0][9] === 0 && rule.rows.at(-1)[9] === 1 && most(rule, 6) === 0,
-        kindsText: `save adds ${save ? save.rows.at(-1)[4] - save.rows[0][4] : '?'} sheet with ${most(save, 5)} note on the way, carry on has ${most(carry, 6)} notes in flight to one agent, find has ${most(find, 7)} sweep, ${most(find, 8)} lit notes and ${most(find, 6)} note in flight ${Math.round(flight - swept)} ms after the sweep, the frames go from ${rule?.rows[0][9]} to ${rule?.rows.at(-1)[9]} in rule`,
-        pace: whole >= 25000 && whole <= 35000 && back.rows.length > 25 && glide.every((v, i) => v <= (i ? 0 : 120) && v >= -0.034 * STORY) && back.rows.at(-1)[1] < 400 && Math.abs(took(back, save) - 1728) < 500 && save.rows[0][1] < 400,
-        paceText: `a whole loop in ${secs(whole)}, the return in ${secs(took(back, save))} in ${back?.rows.length} steps of at most ${Math.max(0, ...glide.map((v) => -v)).toFixed(0)} ms of the story`,
+        kindsText: `save adds ${save.rows.at(-1)[4] - save.rows[0][4]} sheet with ${most(save, 5)} note on the way, carry on has ${most(carry, 6)} notes in flight to one agent, find has ${most(find, 7)} sweep, ${most(find, 8)} lit notes and ${most(find, 6)} note in flight ${Math.round(flight - swept)} ms after the sweep, the frames go from ${rule.rows[0][9]} to ${rule.rows.at(-1)[9]} in rule`,
+        pace: whole >= 25000 && whole <= 35000 && back.rows.length > 25 && glide.every((v) => v <= 0 && v >= -0.034 * STORY) && back.rows.at(-1)[1] < 400 && Math.abs(took(back, save) - 1728) < 500 && save.rows[0][1] < 400 && last[1] === STORY && last[4] === 10 && last[10] === 4 && last[9] === 1 && word === 'Watch demo',
+        paceText: `${secs(whole)} from the press to the still state, the way back to the start in ${secs(took(back, save))} in ${back.rows.length} steps of at most ${Math.max(0, ...glide.map((v) => -v)).toFixed(0)} ms of the story, then ${secs(last[1])} with ${last[4]} sheets, ${last[10]} blue sheets and ${last[9]} frame, and the button says ${word || 'nothing'}`,
         calm: [calm(carry, 11664, 13536), calm(rule, 24480, 27000)],
       };
     };
-    const first = await lap(0);
-    const day = first.pace ? first : await lap(1);
+    const day = await lap();
     const lanes = await page.evaluate(() => {
       const el = document.querySelector('[aria-roledescription=space]');
       return [Number(el.dataset.through), Number(el.dataset.lanes)];
     });
-    check('within one loop the four lines appear in the order save, carry on, find and rule, each for at least 6 seconds, and the demo names the present moment in an attribute', day.lines, day.linesText);
+    check('after a press on Watch demo the four lines appear in the order save, carry on, find and rule, each for at least 6 seconds, and the demo names the present moment in an attribute', day.lines, day.linesText);
     check('one note enters the memory in save, at least three notes leave together to one agent in carry on, a sweep and lit notes exist only in find before one note leaves, and the frame stands only from rule on with every lane through the frame', day.kinds && lanes[0] === lanes[1] && lanes[1] === 3, `${day.kindsText}, ${lanes[0]} of ${lanes[1]} lanes through the frame`);
-    check('the loop takes between 25 and 35 seconds, glides back in steps of at most 3.4 percent of the story and plays a second time', day.pace, first.pace ? day.paceText : `${day.paceText}, after a first lap with ${first.paceText}`);
+    check('the story takes between 25 and 35 seconds from the press, glides back to the start in steps of at most 3.4 percent of the story, plays once and ends in the still state with the button Watch demo back', day.pace, day.paceText);
     check('no frame is drawn in the calm after a moment', day.calm.every((v) => v === 0), `${day.calm.join(' and ')} draws in the calm after carry on and after rule`);
-    check('nothing else on the page moves while the demo plays, rests and returns', places.length >= 7 && new Set(places).size === 1, [...new Set(places)].join(' | '));
+    check('nothing else on the page moves while the demo plays, rests and returns', places.length >= 6 && new Set(places).size === 1, [...new Set(places)].join(' | '));
 
+    await replayed(page, false).catch(() => {});
+    await waitFor(async () => (await phase(page)) === 'save', 8000, 40);
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(800);
     const away = [await state()];
@@ -1485,7 +1640,7 @@ async function loop(b, site) {
     await centre(page);
     await page.waitForTimeout(1200);
     away.push(await state());
-    check('no frame is drawn while the demo is out of view and the loop goes on from the same place afterwards', away[1].time === away[0].time && away[1].draws === away[0].draws && away[2].time > away[1].time && away[2].time < away[1].time + 3000, away.map((v) => `${secs(v.time)} with ${v.draws} draws`).join(', '));
+    check('no frame is drawn while the demo is out of view and the story goes on from the same place afterwards', away[1].time === away[0].time && away[1].draws === away[0].draws && away[2].time > away[1].time && away[2].time < away[1].time + 3000, away.map((v) => `${secs(v.time)} with ${v.draws} draws`).join(', '));
 
     const hide = (hidden) =>
       page.evaluate((v) => {
@@ -1500,9 +1655,10 @@ async function loop(b, site) {
     await hide(false);
     await page.waitForTimeout(1200);
     dark.push(await state());
-    check('no frame is drawn while the tab is hidden and the loop goes on from the same place afterwards', dark[1].time === dark[0].time && dark[1].draws === dark[0].draws && dark[2].time > dark[1].time && dark[2].time < dark[1].time + 3000, dark.map((v) => `${secs(v.time)} with ${v.draws} draws`).join(', '));
+    check('no frame is drawn while the tab is hidden and the story goes on from the same place afterwards', dark[1].time === dark[0].time && dark[1].draws === dark[0].draws && dark[2].time > dark[1].time && dark[2].time < dark[1].time + 3000, dark.map((v) => `${secs(v.time)} with ${v.draws} draws`).join(', '));
 
-    await waitFor(async () => (await phase(page)) === 'carry on' && (await readout(page)) > 11736 && (await readout(page)) < 12600, 60000, 40);
+    if (!((await phase(page)) === 'save' || ((await phase(page)) === 'carry on' && (await readout(page)) < 11500))) await replayed(page, false).catch(() => {});
+    await waitFor(async () => (await phase(page)) === 'carry on' && (await readout(page)) > 11736 && (await readout(page)) < 12600, 30000, 40);
     let over = null;
     for (const s of (await paint(page)).spots.slice(0, 8)) {
       await page.mouse.move(s.x, s.y);
@@ -1517,7 +1673,7 @@ async function loop(b, site) {
     await page.mouse.move(2, 2);
     await page.waitForTimeout(900);
     read.push(await state());
-    check('the loop waits while the pointer rests on a note, the headline stays, and the loop goes on afterwards', !!over && words.length > 3 && read[1].told === over && read[1].time === read[0].time && read[2].time > read[1].time, `${words}, ${read.map((v) => secs(v.time)).join(' then ')}`);
+    check('the story waits while the pointer rests on a note, the headline stays, and the story goes on afterwards', !!over && words.length > 3 && read[1].told === over && read[1].time === read[0].time && read[2].time > read[1].time, `${words}, ${read.map((v) => secs(v.time)).join(' then ')}`);
 
     const scene = await box(page, '[aria-roledescription=space]');
     await page.mouse.move(scene.x + scene.width * 0.8, scene.y + scene.height * 0.8);
@@ -1531,10 +1687,10 @@ async function loop(b, site) {
     await page.mouse.move(2, 2);
     await page.waitForTimeout(900);
     turn.push(await state());
-    check('the loop waits while a visitor turns the scene and goes on afterwards', turn[1].time === turn[0].time && turn[2].time > turn[1].time, turn.map((v) => secs(v.time)).join(' then '));
+    check('the story waits while a visitor turns the scene and goes on afterwards', turn[1].time === turn[0].time && turn[2].time > turn[1].time, turn.map((v) => secs(v.time)).join(' then '));
 
     const o = await across(page, 1440);
-    check('the loop has no console error and nothing wider than the screen', !errors.length && o.ok, errors.join(' | ') || o.text);
+    check('the story has no console error and nothing wider than the screen', !errors.length && o.ok, errors.join(' | ') || o.text);
   } finally {
     await ctx.close();
   }
@@ -1643,9 +1799,10 @@ async function timed(b, site, { w, h, dpr, rate }) {
         const seconds = (to - from) / 1000;
         return { frames: frames.length, p95: gaps[Math.floor(gaps.length * 0.95)] ?? Infinity, worst: gaps.at(-1) ?? Infinity, long: Math.max(0, ...long), tasks: long.length / seconds, commits: m.commits.filter((t) => t >= from && t <= to).length / seconds };
       }, t0);
+    await pressed(page, w < 600).catch(() => {});
     await waitFor(async () => (await phase(page)) === 'carry on', 60000, 40);
     const from = await page.evaluate(() => performance.now());
-    for (const name of ['find', 'rule', 'back', 'save', 'carry on']) await waitFor(async () => (await phase(page)) === name, 60000, 40);
+    for (const name of ['find', 'rule', 'still']) await waitFor(async () => (await phase(page)) === name, 60000, 40);
     const play = await read(from);
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(1000);
@@ -1670,11 +1827,11 @@ async function fluid(b, site) {
   };
   const text = (runs, good) => `${!runs.some(good) && runs.every(busy) ? `left open at a load of ${runs.map((v) => v.load.toFixed(0)).join(' and ')} on ${cores} cores, ` : ''}${runs.map((v) => `${v.p95.toFixed(1)} ms at the 95th percentile and ${v.tasks.toFixed(1)} long tasks a second of at most ${v.long.toFixed(0)} ms in ${v.frames} frames, against ${v.asleep.p95.toFixed(1)} ms and ${v.asleep.tasks.toFixed(1)} a second with the demo asleep`).join(' | ')}`;
   const phone = await tries({ w: 390, h: 664, dpr: 1, rate: 4 }, phoned);
-  check('with the processor slowed four times at 390x664 the gaps between frames over one loop stay under 34 ms at the 95th percentile with no task over 50 ms once the scene has arrived, or are no worse than with the demo asleep, and the check is left open while the load average of the Mac is above the count of processor cores', phone.some(phoned) || phone.every(busy), text(phone, phoned));
+  check('with the processor slowed four times at 390x664 the gaps between frames from the second moment to the end of the story stay under 34 ms at the 95th percentile with no task over 50 ms once the scene has arrived, or are no worse than with the demo asleep, and the check is left open while the load average of the Mac is above the count of processor cores', phone.some(phoned) || phone.every(busy), text(phone, phoned));
   const desk = await tries({ w: 1440, h: 900, dpr: 2, rate: 1 }, desked);
-  check('at 1440x900 with a pixel ratio of 2 the gaps between frames over one loop stay under 17 ms at the 95th percentile, or are no worse than with the demo asleep, and the check is left open while the load average of the Mac is above the count of processor cores', desk.some(desked) || desk.every(busy), text(desk, desked));
+  check('at 1440x900 with a pixel ratio of 2 the gaps between frames from the second moment to the end of the story stay under 17 ms at the 95th percentile, or are no worse than with the demo asleep, and the check is left open while the load average of the Mac is above the count of processor cores', desk.some(desked) || desk.every(busy), text(desk, desked));
   const all = [...phone, ...desk];
-  check('the demo makes at most 2 React commits a second while the loop plays', all.every((v) => v.frames > 100 && v.commits <= 2), all.map((v) => v.commits.toFixed(2)).join(' and '));
+  check('the demo makes at most 2 React commits a second while the story plays', all.every((v) => v.frames > 100 && v.commits <= 2), all.map((v) => v.commits.toFixed(2)).join(' and '));
 }
 
 async function chance(b, site, seed, changes, scheme = 'dark') {
@@ -3100,8 +3257,11 @@ try {
   b = await browser();
   for (const scheme of schemes) for (const [w, h] of sizes) await run(`${scheme} ${w}x${h} walk`, () => walk(b, plain, w, h, scheme));
   for (const [w, h] of sizes) await run(`released ${w}x${h} walk`, () => released(b, later, w, h));
+  await run('watch walk', async () => {
+    for (const [w, h] of sizes) await watched(b, plain, w, h);
+  });
   await run('layer walk', async () => {
-    for (const [w, h] of sizes) await layered(b, plain, w, h);
+    for (const [w, h] of sizes) for (const played of [true, false]) await layered(b, plain, w, h, played);
   });
   await run('reduced motion walk', () => still(b, plain));
   await run('loop walk', async () => {
