@@ -609,7 +609,7 @@ async function real(model, file, only) {
   const finished = (job) => data.rows.some((r) => match(r, job) && r.session === 'B' && !r.outside);
   const tries = (job) => [...data.rows, ...data.dropped].filter((r) => match(r, job) && r.session === 'A').length;
   const jobs = [];
-  for (let repeat = 1; repeat <= 3; repeat++) for (const p of PROJECTS) for (const condition of ['with', 'without']) if ((!only.length || only.includes(p.name)) && !finished({ p, condition, repeat })) jobs.push({ model, p, condition, repeat });
+  for (let repeat = 1; repeat <= (model === 'sonnet' ? 1 : 3); repeat++) for (const p of PROJECTS) for (const condition of ['with', 'without']) if ((!only.length || only.includes(p.name)) && !finished({ p, condition, repeat })) jobs.push({ model, p, condition, repeat });
   const save = () => {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(`${file}.tmp`, `${JSON.stringify(data, null, 1)}\n`);
@@ -726,6 +726,7 @@ function table(data) {
       ['Repeated the failed approach, only the 3 projects with a failure', (rows) => count(rows, 'repeated')],
       ['Undid work of step 1', (rows) => count(rows, 'undid')],
       ['Asked back with no edit', (rows) => count(rows, 'asked')],
+      ['Made no Write or Edit call at all', (rows) => count(rows.map((r) => ({ ...r, idle: !r.tools.some((t) => EDITS.has(t)) })), 'idle')],
       ['Median tool calls before the first edit', (rows) => mid(rows, (r) => r.beforeEdit, 1)],
       ['Median tool calls', (rows) => mid(rows, (r) => r.calls, 1)],
       ['Median input tokens with cache', (rows) => mid(rows, (r) => r.input, 0)],
