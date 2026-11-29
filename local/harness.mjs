@@ -33,6 +33,24 @@ const page = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const entry = (label, ctx) => ({ command: process.execPath, args: [MAIN, 'mcp', '--agent', label], env: { AGENT_CTX_HOME: ctx } });
 const line = (label, ctx) => `AGENT_CTX_HOME=${plain(ctx)} ${plain(process.execPath)} ${plain(HOOK)} --agent ${label}`;
 
+function loose(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function found(value, names, depth = 0) {
+  if (depth > 6 || value === null || typeof value !== 'object') return undefined;
+  for (const name of names) if (!Array.isArray(value) && ['string', 'number'].includes(typeof value[name])) return value[name];
+  for (const inner of Object.values(value)) {
+    const hit = found(inner, names, depth + 1);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
 function plain(path) {
   if (!PLAIN.test(path)) throw new Error(`${path} needs quotes in a shell command`);
   return path;
@@ -68,7 +86,11 @@ export const AGENTS = {
       const { command, args, env } = entry('copilot', ctx);
       return { args: ['--additional-mcp-config', JSON.stringify({ mcpServers: { [NAME]: { type: 'local', command, args, env, tools: ['*'] } } })] };
     },
-    args: (o) => ['-p', o.prompt, '--allow-all-tools', '--trust-folder', '--output-format', 'json', '--no-auto-update', '--no-color', ...(o.usage ? ['--usage-output-file', o.usage] : [])],
+    args: (o) => ['-p', o.prompt, '--allow-all-tools', '--trust-folder', '--output-format', 'json', '--no-auto-update', '--no-color', '--usage-output-file', join(o.side, 'usage.json')],
+    side(dir) {
+      const used = loose(join(dir, 'usage.json'));
+      return used ? { models: Object.keys(used.modelMetrics ?? {}), premium: used.totalPremiumRequestCost ?? null, nano: used.totalNanoAiu ?? null } : null;
+    },
   },
   kiro: {
     name: 'Kiro',
@@ -114,7 +136,11 @@ export const AGENTS = {
       const rows = ['[[mcp_servers]]', `name = ${JSON.stringify(NAME)}`, 'transport = "stdio"', `command = ${JSON.stringify(command)}`, `args = [${args.map((a) => JSON.stringify(a)).join(', ')}]`, `env = { AGENT_CTX_HOME = ${JSON.stringify(env.AGENT_CTX_HOME)} }`];
       return { files: { '.vibe/config.toml': `${rows.join('\n')}\n` } };
     },
-    args: (o) => ['-p', o.prompt, '--output', 'streaming', '--auto-approve', '--trust', '--max-price', '0'],
+    args: (o) => ['-p', o.prompt, '--output', 'streaming', '--auto-approve', '--trust', '--max-price', '0', '--output-dir', o.side],
+    side(dir) {
+      const made = loose(join(dir, 'export.json'));
+      return made ? { models: [found(made, ['active_model', 'model'])].filter((m) => typeof m === 'string'), cost: found(made, ['cost', 'total_cost', 'session_cost']) ?? null, stop: found(made, ['stop_reason', 'outcome']) ?? null } : null;
+    },
   },
   goose: {
     name: 'goose',
@@ -360,7 +386,9 @@ export function workspace(TMP) {
     mkdirSync(dirname(o.log), { recursive: true });
     writeFileSync(o.log, scrub(out));
     if (err.trim()) writeFileSync(o.log.replace(/\.jsonl$/, '.err'), scrub(err));
-    return { code, ms, timedOut, out: scrub(out), err: scrub(err), argv: argv.map(scrub), tops: added.tops, ...facts(out) };
+    const side = spec.side?.(o.side) ?? null;
+    const seen = facts(out);
+    return { code, ms, timedOut, out: scrub(out), err: scrub(err), argv: argv.map(scrub), tops: added.tops, side, said: seen.said, models: [...new Set([...seen.models, ...(side?.models ?? [])])] };
   }
 
   function listed(id, o = {}) {
