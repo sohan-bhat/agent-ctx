@@ -754,7 +754,7 @@ function table(data) {
       }),
       '',
       `All ${all.length} sessions with ${model} cost ${spend(all)} dollars by the cost field, ${spend(all.filter((r) => r.condition === 'with'))} dollars with agent-ctx and ${spend(all.filter((r) => r.condition === 'without'))} dollars without, A sessions and retried tries included. ${retried.length} pairs were run again after a failure outside the test, at ${spend(all.filter((r) => r.outside))} dollars.`,
-      `Step 1 was finished by ${as.filter((r) => r.one).length} of ${as.length} A sessions, and ${as.filter((r) => r.two).length} A sessions had done step 2 as well. ${side('with').filter((r) => r.recall).length} of ${side('with').length} B sessions with agent-ctx called recall, and ${as.filter((r) => r.condition === 'with' && r.handoffs > 0).length} of ${as.filter((r) => r.condition === 'with').length} A sessions with agent-ctx left a handoff. ${off.length} of ${kept.length} sessions had another server list than the plugin server alone with agent-ctx or no server at all without.`,
+      `Step 1 was finished by ${as.filter((r) => r.one).length} of ${as.length} A sessions, and ${as.filter((r) => r.two).length} A sessions had done step 2 as well. ${side('with').filter((r) => r.recall).length} of ${side('with').length} B sessions with agent-ctx called recall, and a handoff was stored after ${as.filter((r) => r.condition === 'with' && r.handoffs > 0).length} of ${as.filter((r) => r.condition === 'with').length} A sessions with agent-ctx. ${off.length} of ${kept.length} sessions had another server list than the plugin server alone with agent-ctx or no server at all without.`,
       '',
     );
   }
