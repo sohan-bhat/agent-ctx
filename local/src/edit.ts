@@ -40,7 +40,7 @@ function dated(text: string): boolean {
   const zone = time ? /[+-](\d{2}):(\d{2})$/.exec(text) : null;
   if (day) {
     const [year, month, date] = day.slice(1).map(Number);
-    if (month < 1 || month > 12 || date < 1 || date > new Date(Date.UTC(year, month, 0)).getUTCDate()) return false;
+    if (year < 1 || month < 1 || month > 12 || date < 1 || date > new Date(Date.UTC(year, month, 0)).getUTCDate()) return false;
   }
   if (time && (Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3]) > 59)) return false;
   return !zone || (Number(zone[1]) < 24 && Number(zone[2]) < 60);
@@ -342,12 +342,12 @@ function keyed(body: string): { key: string; quoted: boolean; rest: number } | n
     const end = closing(body, 0);
     const colon = end < 0 ? null : /^[ \t]*:(?=[ \t]|$)/.exec(body.slice(end));
     const key = colon ? unquote(body.slice(0, end)) : undefined;
-    return colon && key !== undefined ? { key, quoted: true, rest: end + colon[0].length } : null;
+    return colon && key !== undefined && end <= 1024 ? { key, quoted: true, rest: end + colon[0].length } : null;
   }
   if (/^[-?:,[\]{}#&*!|>%@`]/.test(body) && !/^[-?:][^ \t]/.test(body)) return null;
   for (let i = 0; i < body.length; i += 1) {
     if (body[i] === '#' && wide(body[i - 1])) return null;
-    if (body[i] === ':' && (i + 1 === body.length || wide(body[i + 1]))) return { key: body.slice(0, i).trimEnd(), quoted: false, rest: i + 1 };
+    if (body[i] === ':' && (i + 1 === body.length || wide(body[i + 1]))) return i > 1024 ? null : { key: body.slice(0, i).trimEnd(), quoted: false, rest: i + 1 };
   }
   return null;
 }
@@ -355,6 +355,7 @@ function keyed(body: string): { key: string; quoted: boolean; rest: number } | n
 function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; root: Knot | null } {
   const bom = source.startsWith(BOM);
   const whole = bom ? source.slice(1) : source;
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u0084\u0086-\u009f\ufffe\uffff]/.test(whole)) throw new Odd(LAYOUT);
   const ended = whole.endsWith('\n');
   const rows = (whole === '' ? [] : (ended ? whole.slice(0, -1) : whole).split('\n')).map((raw): Line => {
     const text = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
@@ -418,7 +419,7 @@ function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; ro
       while (end < text.length && !',]}'.includes(text[end]) && !(text[end] === ':' && (end + 1 === text.length || ' \t,]}'.includes(text[end + 1]))) && !(text[end] === '#' && wide(text[end - 1]))) end += 1;
       const word = text.slice(pos.c, end).trim();
       pos.c = end;
-      if (word === '' || /^([&*!|>%@`?:]|-([ \t]|$))/.test(word)) odd();
+      if (word === '' || word.includes(':') || /^([&*!|>%@`?]|-([ \t]|$))/.test(word)) odd();
       return word === '~' || word === 'null' ? null : word;
     }
     if ((depth += 1) > LEVELS) throw new Odd(DEEP);
@@ -455,6 +456,7 @@ function chart(source: string): { rows: Line[]; ended: boolean; bom: boolean; ro
       while (wide(text[i])) i += 1;
       const prop = /^[&!][^ \t]*/.exec(text.slice(i))?.[0];
       if (!prop) break;
+      if (prop === '!<>' || mark.split(' ').some((one) => one[0] === prop[0])) odd();
       if (prop[0] === '&') anchors.add(prop.slice(1));
       mark += `${prop} `;
       i += prop.length;
@@ -641,6 +643,10 @@ export function held(text: string, top: string, name: string): unknown {
   return kid ? worth(kid.node) ?? null : undefined;
 }
 
+export function members(text: string, top: string): string[] {
+  return bed(text, top).kids.map((kid) => kid.key);
+}
+
 export function tops(text: string | null, top: string): boolean {
   try {
     return bed(text ?? '', top).pair !== null;
@@ -750,8 +756,8 @@ export function tabled(text: string): Stmt[] {
     const codes: Record<string, string> = { b: '\b', t: '\t', n: '\n', f: '\f', r: '\r', '"': '"', '\\': '\\' };
     let out = '';
     i += long ? 3 : 1;
-    if (long && text[i] === '\r') i += 1;
-    if (long && text[i] === '\n') i += 1;
+    if (long && text.startsWith('\r\n', i)) i += 2;
+    else if (long && text[i] === '\n') i += 1;
     for (;;) {
       const c = text[i];
       if (c === undefined || (!long && (c === '\n' || c === '\r'))) return bad();
@@ -773,7 +779,7 @@ export function tabled(text: string): Stmt[] {
       if (Object.hasOwn(codes, next)) {
         out += codes[next];
         i += 2;
-      } else if (size && hex.length === size && /^[0-9a-fA-F]+$/.test(hex) && parseInt(hex, 16) <= 0x10ffff) {
+      } else if (size && hex.length === size && /^[0-9a-fA-F]+$/.test(hex) && parseInt(hex, 16) <= 0x10ffff && (parseInt(hex, 16) < 0xd800 || parseInt(hex, 16) > 0xdfff)) {
         out += String.fromCodePoint(parseInt(hex, 16));
         i += 2 + size;
       } else if (long && /^\\[ \t]*\r?\n/.test(text.slice(i, i + 400))) {
