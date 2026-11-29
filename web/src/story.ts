@@ -10,6 +10,7 @@ const KEY = 'memory';
 export const STORY_START = T0;
 export const STORY_END = T0 + 4 * MOMENT;
 export const STORY_BACK = ms(2400);
+export const STORY_MOMENT = MOMENT;
 export const STORY_AGENTS = ['Claude Code', 'Codex', 'Cursor'];
 export const STORY_PROJECTS: Project[] = [{ key: KEY, name: 'memory', items: 0 }];
 
@@ -18,14 +19,14 @@ export type Moment = (typeof MOMENTS)[number] | 'back' | 'still';
 
 export const LINES: Record<Moment, string> = {
   save: 'Claude Code saves a note in the memory.',
-  'carry on': 'You open the project in Cursor, and the notes from Claude Code are there.',
-  find: 'You put a question to Codex, and the fitting notes are found.',
-  rule: 'You accept a rule once, and that rule is in force in every agent.',
+  'carry on': 'In Cursor, the notes from Claude Code are already there.',
+  find: 'Codex gets a question, and the fitting notes are found.',
+  rule: 'A rule you accept once is in force in every agent.',
   back: '',
   still: 'Notes are there in the next agent, and one rule is in force in every agent.',
 };
 
-export const STORY_LABEL = 'Demo of one shared memory in four moments, a note saved by Claude Code, the notes there in Cursor, a note found for a question to Codex, and a rule in force in every agent';
+export const STORY_LABEL = 'Demo of one shared memory in four moments, Claude Code saves a note in the memory, in Cursor the notes from Claude Code are already there, Codex gets a question and the fitting notes are found, and a rule you accept once is in force in every agent';
 
 export const momentAt = (at: number): Moment => MOMENTS[Math.floor(at / MOMENT)] ?? 'back';
 
