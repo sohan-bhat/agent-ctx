@@ -105,6 +105,7 @@ type Sign = {
   box: number[];
   scale?: number;
   least?: number;
+  base?: number;
 };
 type Face = { family: string; weight: number; size: number; file: string };
 const SPARK: Sign = {
@@ -240,7 +241,10 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
   { name: "goose", mark: null, face: SANS },
   {
     name: "Amp",
-    mark: sign([ampOnDark, ampOnLight], [281, 144], [0, 20.03, 280.59, 143.11]),
+    mark: {
+      ...sign([ampOnDark, ampOnLight], [281, 144], [0, 20.03, 280.59, 143.11]),
+      base: 112,
+    },
     face: TIKTOK,
   },
   {
@@ -614,7 +618,7 @@ document.head.append(rows);
 function Mark({ of, dark }: { of: Sign; dark: boolean }) {
   const [left, top, right, bottom] = of.box;
   const by = (units: number) =>
-    `calc(var(--tall) * ${units / (bottom - top)})`;
+    `calc(var(--tall) * ${units / ((of.base ?? bottom) - top)})`;
   return (
     <span
       className="site-mark"
