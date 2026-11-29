@@ -371,8 +371,10 @@ async function keyboard(b, url) {
     const moved = apart(await spots(), rest.spots);
     const card = await page.locator('[data-slot=popover-content]').boundingBox();
     const spot = (await probe(page, 'spots')).find((s) => s.id === known?.id);
-    const held = !!card && !!spot && Math.abs(card.x + card.width / 2 - (box.x + spot.x)) < 40 && card.y + card.height <= box.y + spot.y + 4;
-    const centred = !!spot && middle(spot) < 200 && moved > 8 && close >= rest.zoom - 0.05;
+    const layer = (await probe(page, 'drawn')).bodies.some((x) => x.id === known?.id && x.role === 'sheet');
+    const from = !!card && !!spot ? Math.max(card.x - box.x - spot.x, box.x + spot.x - card.x - card.width) : NaN;
+    const held = layer && from > 0 && from < 220 && card.y <= box.y + spot.y && card.y + card.height >= box.y + spot.y;
+    const centred = !!spot && middle(spot) < middle(known) && spot.x > 40 && spot.x < box.width - 40 && spot.y > 40 && spot.y < box.height - 40 && moved > 8 && close >= rest.zoom - 0.05 && close <= rest.zoom * 1.35;
     await page.keyboard.press('Escape');
     await waitFor(() => page.evaluate(() => !document.querySelector('[data-panel]')), 3000);
     await page.waitForTimeout(900);
@@ -380,7 +382,7 @@ async function keyboard(b, url) {
     check(
       'home, focus, back, project, spots, pick, turn and zoom of the scene all work',
       turned && near > rest.zoom * 1.15 && Math.abs(home.zoom - rest.zoom) < 0.05 && apart(home.spots, rest.spots) < 2 && points.length > 20 && off.length <= points.length * 0.1 && !!known && centred && held && Math.abs(back.zoom - rest.zoom) < 0.05 && apart(back.spots, rest.spots) < 2,
-      `turn ${turned}, zoom ${rest.zoom.toFixed(1)} to ${near.toFixed(1)}, home ${home.zoom.toFixed(1)}, ${points.length - off.length} of ${points.length} spots reach the same note, focus brings the note ${known ? Math.round(middle(known)) : '?'} px from the middle to ${spot ? Math.round(middle(spot)) : '?'} px, card over the note ${held}, back ${back.zoom.toFixed(1)}`,
+      `turn ${turned}, zoom ${rest.zoom.toFixed(1)} to ${near.toFixed(1)}, home ${home.zoom.toFixed(1)}, ${points.length - off.length} of ${points.length} spots reach the same note, focus brings the layer ${known ? Math.round(middle(known)) : '?'} px from the middle to ${spot ? Math.round(middle(spot)) : '?'} px at a zoom of ${close.toFixed(1)}, card ${Math.round(from)} px beside the slid out part ${held}, back ${back.zoom.toFixed(1)}`,
     );
 
     await page.keyboard.press('ArrowRight');
@@ -971,6 +973,228 @@ async function cards(b, url, w, h) {
   }
 }
 
+const pile = (page) =>
+  page.evaluate(() => {
+    const bodies = window.__scene.drawn().bodies;
+    const busy = new Set(bodies.filter((x) => x.id && x.role !== 'sheet').map((x) => x.id));
+    const piles = new Map();
+    for (const x of bodies) if (x.role === 'sheet') piles.set(`${x.at[0]} ${x.at[2]}`, [...(piles.get(`${x.at[0]} ${x.at[2]}`) ?? []), { id: x.id, at: x.at, size: x.size }]);
+    const free = [...piles.values()].filter((list) => list.length >= 4 && !list.some((x) => busy.has(x.id)));
+    return free.sort((a, z) => z.length - a.length)[0]?.sort((a, z) => a.at[1] - z.at[1]) ?? null;
+  });
+
+const facePoints = (page, layer, cols, rows) =>
+  page.evaluate(
+    ([l, cols, rows]) => {
+      const s = window.__scene;
+      const out = [];
+      for (let j = 0; j < rows; j++)
+        for (let i = 0; i < cols; i++) {
+          const [x, y] = s.place([l.at[0] + ((i + 0.5) / cols - 0.5) * l.size[0], l.at[1] + l.size[1], l.at[2] + ((j + 0.5) / rows - 0.5) * l.size[2]]);
+          out.push({ x, y, id: s.pick(x, y)?.id ?? null });
+        }
+      return out;
+    },
+    [layer, cols, rows],
+  );
+
+const sidePoints = (page, list) =>
+  page.evaluate((list) => {
+    const s = window.__scene;
+    const here = s.place([0, 0, 0])[1];
+    const near = [s.place([1, 0, 0])[1] > here ? 1 : -1, s.place([0, 0, 1])[1] > here ? 1 : -1];
+    const seen = ([x, y]) => ({ x, y, id: s.pick(x, y)?.id ?? null });
+    const edge = s.place([list[0].at[0] + (near[0] * list[0].size[0]) / 2, list.at(-1).at[1] + list.at(-1).size[1], list[0].at[2] + (near[1] * list[0].size[2]) / 2]);
+    return {
+      rows: list.map((l) => ({ id: l.id, long: seen(s.place([l.at[0], l.at[1] + l.size[1] / 2, l.at[2] + (near[1] * l.size[2]) / 2])), short: seen(s.place([l.at[0] + (near[0] * l.size[0]) / 2, l.at[1] + l.size[1] / 2, l.at[2]])) })),
+      brim: [-6, -4, -2].map((dy) => seen([edge[0], edge[1] + dy])),
+    };
+  }, list);
+
+const shapes = (page, list, id) =>
+  page.evaluate(
+    ([list, id]) => {
+      const s = window.__scene;
+      const d = s.drawn();
+      const now = d.bodies.find((x) => x.id === id && x.role === 'sheet');
+      const rest = list.find((l) => l.id === id);
+      if (!now || !rest) return null;
+      const by = now.at[2] - rest.at[2];
+      const span = (at, size) => {
+        const xs = [];
+        const ys = [];
+        for (const dx of [-0.5, 0.5]) for (const dy of [0, 1]) for (const dz of [-0.5, 0.5]) {
+          const [x, y] = s.place([at[0] + dx * size[0], at[1] + dy * size[1], at[2] + dz * size[2]]);
+          xs.push(x);
+          ys.push(y);
+        }
+        return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+      };
+      const low = list[0];
+      const high = list.at(-1);
+      const mid = [now.at[0], now.at[1], now.at[2] + (Math.sign(by) * (now.size[2] - Math.abs(by))) / 2];
+      return {
+        zoom: d.zoom,
+        share: by / now.size[2],
+        picked: s.pick(...s.place([mid[0], mid[1] + now.size[1], mid[2]]))?.id === id,
+        others: d.bodies.filter((x) => x.role === 'sheet' && x.id !== id && list.some((l) => l.id === x.id && l.at.some((v, n) => v !== x.at[n]))).length,
+        part: span(mid, [now.size[0], now.size[1], Math.abs(by)]),
+        layer: span(now.at, now.size),
+        stack: span(low.at, [low.size[0], high.at[1] + high.size[1] - low.at[1], low.size[2]]),
+      };
+    },
+    [list, id],
+  );
+
+const follow = (page, id) =>
+  page.evaluate((id) => {
+    const rest = window.__scene.drawn().bodies.find((x) => x.id === id && x.role === 'sheet').at[2];
+    const log = (window.__slide = { rows: [], clicks: [], keys: [], cards: [] });
+    let open = false;
+    addEventListener('click', () => log.clicks.push(performance.now()), true);
+    addEventListener('keydown', (e) => e.key === 'Escape' && log.keys.push(performance.now()), true);
+    const look = () => {
+      const now = window.__scene?.drawn().bodies.find((x) => x.id === id && x.role === 'sheet');
+      if (now) log.rows.push([performance.now(), (now.at[2] - rest) / now.size[2]]);
+      if (!open && document.querySelector('[data-panel]')) log.cards.push(performance.now());
+      open = !!document.querySelector('[data-panel]');
+      requestAnimationFrame(look);
+    };
+    look();
+  }, id);
+
+const followed = (page) => page.evaluate(() => window.__slide);
+const OUT = (v) => Math.abs(v) >= 0.35 && Math.abs(v) <= 0.45;
+const IN = (v) => Math.abs(v) < 0.005;
+const meet = (a, z) => a.x0 < z.x1 && a.x1 > z.x0 && a.y0 < z.y1 && a.y1 > z.y0;
+
+async function layers(b, url, w, h) {
+  const tag = `${w}x${h}`;
+  const { ctx, page, errors, touch } = await context(b, { w, h, signedIn: true, flags: { quiet: '1' } });
+  try {
+    await page.goto(url);
+    await ready(page);
+    await page.waitForTimeout(800);
+    const box = await page.locator('[aria-roledescription=space]').boundingBox();
+    const list = (await pile(page)) ?? [];
+    const top = list.at(-1);
+    const grid = top ? await facePoints(page, top, 8, 6) : [];
+    const off = grid.filter((p) => p.id !== top.id);
+    check(`${tag} the top layer is picked at every point of a grid of 48 points over the top face of a stack with at least four layers`, list.length >= 4 && grid.length === 48 && !off.length, `${list.length} layers, the top layer at ${grid.length - off.length} of ${grid.length} points${off.length ? `, ${new Set(off.map((p) => p.id)).size} other notes at the rest` : ''}`);
+    if (list.length < 4) return;
+
+    const side = await sidePoints(page, list);
+    const missed = side.rows.filter((r) => r.long.id !== r.id || r.short.id !== r.id);
+    const brim = side.brim.filter((p) => p.id === top.id).length;
+    check(`${tag} each layer is picked at a point on each visible side face of that layer, and the top layer is picked on the top face 2, 4 and 6 px from the side faces`, !missed.length && brim === side.brim.length, `${side.rows.length - missed.length} of ${side.rows.length} layers by both side faces, the top layer at ${brim} of ${side.brim.length} points of the top face next to the side faces`);
+
+    const spots = [grid[2], grid[5], grid[11], grid[27]];
+    const said = [];
+    for (const p of spots) {
+      await page.mouse.move(box.x + p.x, box.y + p.y);
+      said.push(await waitFor(async () => ((await told(page)) === top.id ? top.id : null), 1200, 30));
+    }
+    const shown = said.every((id) => id === top.id) ? ((await page.locator('[data-told]').textContent()) ?? '').trim() : '';
+    check(`${tag} with a real pointer at four points of the top face the card of the top layer is shown`, said.every((id) => id === top.id) && shown.length > 3, `${said.filter((id) => id === top.id).length} of ${said.length} points with the card of the top layer${shown ? `, ${shown}` : ''}`);
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(200);
+
+    const mid = list[Math.floor(list.length / 2)];
+    const aim = side.rows.find((r) => r.id === mid.id).long;
+    const before = (await probe(page, 'drawn')).zoom;
+    await follow(page, mid.id);
+    await press(page, touch, box.x + aim.x, box.y + aim.y);
+    await waitFor(() => panelOf(page), 3000);
+    await page.waitForTimeout(1200);
+    const log = await followed(page);
+    const out = await shapes(page, list, mid.id);
+    const click = log.clicks[0] ?? NaN;
+    const first = log.rows.find((r) => r[0] > click && OUT(r[1]));
+    const took = first ? first[0] - click : NaN;
+    const steps = log.rows.filter((r) => r[0] > click && !IN(r[1]) && !OUT(r[1])).length;
+    check(`${tag} after a real click on a middle layer that layer is out by 35 to 45 percent of the side within 700 ms, every other layer stays in place and the layer is picked on the slid out part`, (await panelOf(page)) === mid.id && !!out && OUT(out.share) && took <= 700 && steps >= 3 && out.others === 0 && out.picked, `out by ${((out?.share ?? 0) * 100).toFixed(1)} percent, ${Math.round(took)} ms after the click, ${steps} frames on the way, ${out?.others ?? '?'} other layers moved, ${out?.picked ? 'picked' : 'not picked'} on the slid out part`);
+
+    const card = await page.locator(touch ? '[data-slot=sheet-content]' : '[data-slot=popover-content]').boundingBox().catch(() => null);
+    const held = card ? { x0: card.x - box.x, x1: card.x - box.x + card.width, y0: card.y - box.y, y1: card.y - box.y + card.height } : null;
+    const inside = (r) => r.x0 >= 0 && r.y0 >= 0 && r.x1 <= box.width && r.y1 <= box.height;
+    const gap = !held || !out ? NaN : touch ? held.y0 - out.part.y1 : Math.max(held.x0 - out.part.x1, out.part.x0 - held.x1);
+    const level = !!held && !!out && (touch || (held.y0 < out.part.y1 && held.y1 > out.part.y0));
+    const full = log.rows.find((r) => r[0] > click && Math.abs(r[1]) >= 0.399)?.[0] ?? NaN;
+    const late = (log.cards[0] ?? NaN) - full;
+    check(`${tag} the card comes after the end of the slide and stands at the slid out part, over no part of that layer and of the stack, and the layer and the stack are inside the scene`, !!held && !!out && OUT(out.share) && late >= 0 && gap >= 0 && gap <= (touch ? 160 : 32) && level && !meet(held, out.layer) && !meet(held, out.stack) && inside(out.layer) && inside(out.stack), held && out ? `the card ${Math.round(late)} ms after the end of the slide and ${Math.round(gap)} px from the slid out part, ${meet(held, out.layer) ? 'over' : 'clear of'} the layer and ${meet(held, out.stack) ? 'over' : 'clear of'} the stack` : 'no card');
+
+    await page.keyboard.press('Escape');
+    await waitFor(async () => !(await panelOf(page)), 3000);
+    await page.waitForTimeout(700);
+    const closed = await followed(page);
+    const key = closed.keys[0] ?? NaN;
+    const home = closed.rows.find((r) => r[0] > key && IN(r[1]));
+    const back = home ? home[0] - key : NaN;
+    const moved = (closed.rows.find((r) => r[0] > key && Math.abs(r[1]) < 0.399)?.[0] ?? NaN) - key;
+    check(`${tag} after Escape the layer is back in the stack within 500 ms`, !!out && OUT(out.share) && back <= 500 && IN(closed.rows.at(-1)[1]), `on the way ${Math.round(moved)} ms after the key and back after ${Math.round(back)} ms, ${(closed.rows.at(-1)[1] * 100).toFixed(1)} percent at the end`);
+
+    await page.waitForTimeout(700);
+    const again = (await sidePoints(page, list)).rows.find((r) => r.id === mid.id).long;
+    await press(page, touch, box.x + again.x, box.y + again.y);
+    await waitFor(async () => (await panelOf(page)) === mid.id, 3000);
+    await page.waitForTimeout(1200);
+    const one = await shapes(page, list, mid.id);
+    for (let n = 0; n < 2 && (await panelOf(page)) !== top.id; n++) {
+      const face = (await facePoints(page, top, 4, 3))[5];
+      await press(page, touch, box.x + face.x, box.y + face.y);
+      await waitFor(async () => (await panelOf(page)) !== mid.id, 2000);
+      await page.waitForTimeout(600);
+    }
+    await page.waitForTimeout(900);
+    const [old, next] = [await shapes(page, list, mid.id), await shapes(page, list, top.id)];
+    check(`${tag} after the choice of a second layer the first layer is back in the stack and the second layer is out`, !!one && OUT(one.share) && (await panelOf(page)) === top.id && !!old && IN(old.share) && !!next && OUT(next.share) && next.others === 0, `the first layer at ${((one?.share ?? 0) * 100).toFixed(1)} percent and then at ${((old?.share ?? 0) * 100).toFixed(1)} percent, the second layer at ${((next?.share ?? 0) * 100).toFixed(1)} percent`);
+    await page.keyboard.press('Escape');
+    await waitFor(async () => !(await panelOf(page)), 3000);
+
+    await page.locator('[aria-roledescription=space]').focus();
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(1300);
+    for (let n = 0; n < 2; n++) {
+      await page.keyboard.press('-');
+      await page.waitForTimeout(900);
+    }
+    const far = (await probe(page, 'drawn')).zoom;
+    const face = (await facePoints(page, top, 4, 3))[5];
+    await press(page, touch, box.x + face.x, box.y + face.y);
+    const opened = await waitFor(() => panelOf(page), 3000);
+    await page.waitForTimeout(1300);
+    const near = (await probe(page, 'drawn')).zoom;
+    check(`${tag} the zoom after a click on a layer is at most 1.35 times the zoom before, from the home view and from a view that was zoomed out with the minus key`, !!out && out.zoom <= before * 1.35 && !!opened && far < before * 0.7 && near <= far * 1.35, `${before.toFixed(1)} then ${out?.zoom.toFixed(1)}, ${((out?.zoom ?? 0) / before).toFixed(2)} times, and ${far.toFixed(1)} then ${near.toFixed(1)}, ${(near / far).toFixed(2)} times`);
+    await page.keyboard.press('Escape');
+    await waitFor(async () => !(await panelOf(page)), 3000);
+    check(`${tag} the walk over the layers has no console error`, !errors.length, errors.join(' | '));
+  } finally {
+    await ctx.close();
+  }
+  const still = await context(b, { w, h, signedIn: true, reduced: true, flags: { quiet: '1' } });
+  try {
+    const { page, touch } = still;
+    await page.goto(url);
+    await ready(page);
+    await page.waitForTimeout(800);
+    const box = await page.locator('[aria-roledescription=space]').boundingBox();
+    const list = (await pile(page)) ?? [];
+    const mid = list[Math.floor(list.length / 2)];
+    const aim = mid ? (await sidePoints(page, list)).rows.find((r) => r.id === mid.id).long : null;
+    if (mid) await follow(page, mid.id);
+    if (aim) await press(page, touch, box.x + aim.x, box.y + aim.y);
+    await page.waitForTimeout(900);
+    const log = mid ? await followed(page) : { rows: [], clicks: [] };
+    const click = log.clicks[0] ?? NaN;
+    const after = log.rows.filter((r) => r[0] > click);
+    const first = after.find((r) => !IN(r[1]));
+    const between = after.filter((r) => !IN(r[1]) && !OUT(r[1])).length;
+    check(`${tag} with reduced motion the layer is out in the first frame after the click`, !!first && OUT(first[1]) && between === 0 && first[0] - click <= 300 && OUT(after.at(-1)[1]), first ? `${(first[1] * 100).toFixed(1)} percent in the first changed frame ${Math.round(first[0] - click)} ms after the click, ${between} frames on the way` : 'the layer stayed in the stack');
+  } finally {
+    await still.ctx.close();
+  }
+}
+
 async function part(name, f) {
   if (parts.length && !parts.some((p) => name.includes(p))) return;
   try {
@@ -991,6 +1215,8 @@ try {
     await part('1440x900 story of the day', () => story(b, srv.url, 1440, 900));
     await part('1440x900 hit areas', () => areas(b, srv.url, 1440, 900));
     await part('390x664 hit areas', () => areas(b, srv.url, 390, 664));
+    await part('1440x900 layers', () => layers(b, srv.url, 1440, 900));
+    await part('390x664 layers', () => layers(b, srv.url, 390, 664));
     await part('1440x900 headlines', () => cards(b, srv.url, 1440, 900));
     await part('390x664 headlines', () => cards(b, srv.url, 390, 664));
     await part('scale walk', () => scale(b, srv.url));
