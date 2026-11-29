@@ -400,3 +400,48 @@
   border-top: 1px solid var(--border);
   font-size: 0.9375rem;
 }
+
+.site-voice {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+}
+
+.site-voice-button {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border-radius: 9999px;
+}
+
+.site-voice-button:hover {
+  background: transparent;
+}
+
+.site-voice-dot {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--input);
+  border-radius: 9999px;
+  background: var(--background);
+  color: var(--foreground);
+  transition: border-color 0.15s;
+}
+
+.site-voice-button:hover .site-voice-dot {
+  border-color: var(--foreground);
+}
+
+.site-voice-dot svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+@media (max-width: 54rem) {
+  .site-voice {
+    bottom: 3.75rem;
+  }
+}

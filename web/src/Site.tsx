@@ -34,6 +34,7 @@ import {
 } from "@/story";
 import { useReduced } from "@/lib/utils";
 import { Space } from "@/views/Space";
+import { Voice, type VoiceApi } from "@/voice/Voice";
 import azeret from "./faces/azeret-mono.woff2";
 import castoro from "./faces/castoro.woff2";
 import figtree from "./faces/figtree.woff2";
@@ -872,6 +873,7 @@ function Demo() {
   const hidden = useSyncExternalStore(watchHidden, isHidden);
   const frame = useRef<HTMLDivElement>(null);
   const last = useRef<Moment>("save");
+  const voice = useRef<VoiceApi>(null);
   const [near, setNear] = useState(false);
   const [moment, setMoment] = useState<Moment>("save");
   const [here, setHere] = useState(false);
@@ -898,12 +900,14 @@ function Demo() {
     const el = frame.current;
     if (!el) return;
     el.dataset.time = String(Math.round(time));
+    voice.current?.place(at);
     const name = momentAt(at);
     if (name === last.current) return;
     last.current = name;
     el.dataset.moment = name;
     setMoment(name);
   }, []);
+  const onRun = useCallback((running: boolean) => voice.current?.run(running), []);
   const play = useMemo(
     () => ({
       tale: STORY_TALE,
@@ -913,8 +917,9 @@ function Demo() {
       awake,
       still: reduced,
       onPlace,
+      onRun,
     }),
-    [awake, reduced, onPlace],
+    [awake, reduced, onPlace, onRun],
   );
   const onReady = useCallback(() => setHere(true), []);
   const space = useMemo(
@@ -955,6 +960,7 @@ function Demo() {
       <p key={shown} className="site-moment" data-site="moment" aria-hidden>
         {LINES[shown]}
       </p>
+      <Voice api={voice} reduced={reduced} hidden={hidden} moment={shown} />
     </div>
   );
 }
