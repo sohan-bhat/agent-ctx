@@ -40701,8 +40701,8 @@ function add(text3, box, label3, value, nl, unit, first) {
   if (blank3(text3.slice(edge, close))) {
     const lead2 = last && blank3(text3.slice(head(text3, last.at), last.at)) ? pad(text3, last.at) : pad(text3, box.from) + unit;
     const row = `${lead2}${label3}${draw(lead2)}${last && last.comma >= 0 ? "," : ""}${nl}`;
-    const split2 = last ? last.node.to : edge;
-    return text3.slice(0, split2) + (last && last.comma < 0 ? "," : "") + text3.slice(split2, edge) + row + text3.slice(edge);
+    const split3 = last ? last.node.to : edge;
+    return text3.slice(0, split3) + (last && last.comma < 0 ? "," : "") + text3.slice(split3, edge) + row + text3.slice(edge);
   }
   if (!last) {
     const lead2 = pad(text3, box.from) + unit;
@@ -41591,14 +41591,48 @@ function local2(value) {
   const run4 = dig(value, "command");
   return former(Array.isArray(run4) ? { command: run4[0], args: run4.slice(1) } : value).length > 0;
 }
+function split2(command2, win) {
+  const out = [];
+  let at2 = 0;
+  for (; ; ) {
+    let token = "";
+    if (command2[at2] === '"') {
+      for (at2 += 1; at2 < command2.length && command2[at2] !== '"'; at2 += 1) {
+        if (!win && command2[at2] === "\\") at2 += 1;
+        token += command2[at2] ?? "";
+      }
+      if (command2[at2] !== '"') return null;
+      at2 += 1;
+    } else while (at2 < command2.length && command2[at2] !== " ") token += command2[at2++];
+    out.push(token);
+    if (at2 === command2.length) return out;
+    if (command2[at2] !== " ") return null;
+    at2 += 1;
+  }
+}
+function shaped(command2, p) {
+  const path = p.platform === "win32" ? win32 : posix;
+  const [one = "", two = "", ...rest] = split2(command2, p.platform === "win32") ?? [];
+  const tail = rest[0] === "--agent" && IDS.includes(rest[1]) && (rest.length === 2 || rest.length === 4 && rest[1] === "antigravity" && rest[2] === "--event" && STEPS3.includes(rest[3]));
+  if (!tail) return null;
+  if (path.basename(two) === HOOK && `${word2(one, p)} ${word2(two, p)} ${rest.join(" ")}` === command2) return two;
+  return two === "hook" && path.basename(one) === NAME && `${word2(one, p)} hook ${rest.join(" ")}` === command2 ? one : null;
+}
 function owned(p, apps) {
-  const marks = apps.filter(Boolean).flatMap((app) => {
-    const [hook, one] = [beside(app, p), beside(app, p, NAME)];
-    return [hook, word2(hook, p), `${one} hook `, `${word2(one, p)} hook `];
-  });
+  const path = p.platform === "win32" ? win32 : posix;
+  const noted2 = Object.entries(book(p)?.all ?? {}).flatMap(([key, value]) => dig(value, "program") === true ? [key] : []);
+  const files2 = new Set([...apps, ...noted2].filter(Boolean).flatMap((app) => [app, beside(app, p), beside(app, p, NAME)]));
+  const folders2 = [p.state, join2(p.home, ".agent-ctx")].flatMap((dir) => dir ? [path.join(dir, "app")] : []);
+  const plugins = join2(p.home, ".claude", "plugins");
+  const ours2 = (file3) => {
+    if (files2.has(file3) || folders2.includes(path.dirname(file3))) return true;
+    const rel = relative(plugins, file3).split(/[\\/]/);
+    return rel.at(-1) === HOOK && rel.at(-2) === "scripts" && (rel[0] === "cache" && rel[1] === NAME && rel[2] === NAME || rel[0] === "marketplaces" && rel[1] === NAME);
+  };
   return (value) => {
     const text3 = dig(value, "command");
-    return typeof text3 === "string" && (RAN.test(text3) || text3.includes(" --agent ") && marks.some((mark2) => text3.includes(mark2)));
+    const file3 = typeof text3 === "string" ? shaped(text3, p) : null;
+    return file3 !== null && ours2(file3);
   };
 }
 function print(doc, before) {
@@ -41670,7 +41704,7 @@ function fit2(target, p, on, hand, craft, legacy = false) {
       const verb = before === null ? "created" : next.had ? "updated" : "added";
       const blind = next.had && !isObj(book(p)?.all[file3]);
       const made = blind ? [...craft.only?.(before ?? "") ?? [], ...next.made] : next.made;
-      const note2 = record2 ? { note: { record: record2, made, whole: before === null, fresh: !next.had, partial: blind } } : {};
+      const note2 = record2 ? { note: { record: record2, made, whole: before === null, fresh: !next.had, partial: blind, app: p.app } } : {};
       return [{ file: file3, what: say(file3, list2(next.names), verb, p.app), before, after: next.text, copy: !next.had, ...note2 }];
     }
     if (before === null) return [];
@@ -41844,14 +41878,14 @@ function turns(hooks, mine, strict) {
     }
   };
 }
-function block2(value, agent) {
+function block2(value, mine) {
   const names = [`the ${NAME} hooks for ${list2(Object.keys(value))}`];
-  const commands2 = (node3) => Array.isArray(node3) ? node3.flatMap(commands2) : isObj(node3) ? Object.entries(node3).flatMap(([key, inner]) => key === "command" && typeof inner === "string" ? [inner] : commands2(inner)) : [];
+  const hooks = (node3) => Array.isArray(node3) ? node3.flatMap(hooks) : !isObj(node3) ? [] : typeof node3.command === "string" ? [node3] : Object.values(node3).flatMap(hooks);
   const now = (text3) => {
     exact(text3);
     const had = peek(text3, [NAME]);
-    const runs = commands2(had);
-    if (had !== void 0 && !(isObj(had) && runs.length && runs.every((one) => one.includes(` --agent ${agent}`)))) throw new Odd(UNSAFE);
+    const runs = hooks(had);
+    if (had !== void 0 && !(isObj(had) && runs.length && runs.every(mine))) throw new Odd(UNSAFE);
     return had;
   };
   return {
@@ -42149,7 +42183,7 @@ function changes(agent, p, on) {
     const at2 = (event) => ({ ...run4, command: `${run4.command} --event ${event}` });
     const value = { PreInvocation: [at2("PreInvocation")], PostToolUse: [{ matcher: KEPT2, hooks: [at2("PostToolUse")] }], Stop: [at2("Stop")] };
     const hand2 = `add "${NAME}": ${JSON.stringify(value)} at the top level`;
-    const edits = [...noted(join2(folder2, "mcp_config.json"), [SERVERS], server, server, p, on, OLD), ...fit2(join2(folder2, "hooks.json"), p, on, hand2, block2(value, agent), true)];
+    const edits = [...noted(join2(folder2, "mcp_config.json"), [SERVERS], server, server, p, on, OLD), ...fit2(join2(folder2, "hooks.json"), p, on, hand2, block2(value, owned(p, [p.app, ...former(dig(loose(load(join2(folder2, "mcp_config.json"), p)), SERVERS, NAME))])), true)];
     return on ? edits : [...edits, ...tidy(folder2, edits, p)];
   }
   if (agent === "cursor") {
@@ -42213,7 +42247,8 @@ function remember(file3, note2, folders2 = []) {
   else if (!note2.partial) book2[file3] = { whole: !!note2.whole, made: note2.made };
   else if (note2.made.length) book2[file3] = { partial: true, made: note2.made };
   for (const folder2 of folders2) book2[folder2] = { folder: true };
-  if (!Object.keys(book2).length) {
+  if (note2.app) book2[note2.app] = { program: true };
+  if (Object.values(book2).every((one) => dig(one, "program") === true)) {
     fs.rmSync(note2.record, { force: true });
     return;
   }
@@ -42260,7 +42295,7 @@ function apply(changes2) {
     if (note2) remember(file3, note2);
   }
 }
-var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, OLDER, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, ABS, SAID2, RAN, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3;
+var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, OLDER, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3;
 var init_install = __esm({
   "local/src/install.ts"() {
     "use strict";
@@ -42287,9 +42322,8 @@ var init_install = __esm({
     FOREIGN = `has a connection named ${NAME} to another place`;
     INLINE = `has ${LIST} as one value at the top level`;
     MENDED = `was not valid TOML after an earlier install of ${NAME} and is put back from`;
-    ABS = String.raw`(?:\/|[A-Za-z]:\\)`;
-    SAID2 = String.raw`"(?:[^"\\]|\\.)*"`;
-    RAN = new RegExp(String.raw`^(?:${SAID2}|\S+)\s+(?:"${ABS}(?:[^"\\]|\\.)*[\\/]hook\.mjs"|${ABS}\S*[\\/]hook\.mjs)\s+--agent\s+[\w-]+(?:\s+--event\s+\w+)?$|^(?:"${ABS}(?:[^"\\]|\\.)*[\\/]agent-ctx(?:\.exe)?"|${ABS}\S*[\\/]agent-ctx(?:\.exe)?)\s+hook\s+--agent\s+[\w-]+(?:\s+--event\s+\w+)?$`);
+    IDS = ["claude-code", "cursor", "codex", "gemini", "antigravity", "grok", "muse", "copilot", "devin", "kiro", "junie", "opencode", "zed", "cline", "warp", "goose", "amp", "droid", "vibe", "claude-desktop"];
+    STEPS3 = ["PreInvocation", "PostToolUse", "Stop"];
     LIMIT2 = 4 * 1024 * 1024;
     OLD = { strict: true, legacy: true };
     PLAIN2 = {
