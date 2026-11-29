@@ -1068,6 +1068,62 @@ const OUT = (v) => Math.abs(v) >= 0.35 && Math.abs(v) <= 0.45;
 const IN = (v) => Math.abs(v) < 0.005;
 const meet = (a, z) => a.x0 < z.x1 && a.x1 > z.x0 && a.y0 < z.y1 && a.y1 > z.y0;
 
+const marked = (page, id) =>
+  page.evaluate((id) => {
+    const s = window.__scene;
+    const root = document.querySelector('[aria-roledescription=space]').getBoundingClientRect();
+    const now = id ? s.drawn().bodies.find((x) => x.id === id && x.role === 'sheet') : null;
+    const corners = [];
+    if (now) for (const dx of [-0.5, 0.5]) for (const dy of [0, 1]) for (const dz of [-0.5, 0.5]) corners.push(s.place([now.at[0] + dx * now.size[0], now.at[1] + dy * now.size[1], now.at[2] + dz * now.size[2]]));
+    const names = [...document.querySelectorAll('[data-label=plate]')].map((e) => {
+      const r = e.getBoundingClientRect();
+      return { text: e.textContent, x0: r.left - root.left, y0: r.top - root.top, x1: r.right - root.left, y1: r.bottom - root.top };
+    });
+    return { corners, names: names.filter((r) => r.x1 > r.x0) };
+  }, id);
+
+async function calm(page, ms = 4000) {
+  let last = null;
+  for (const t0 = Date.now(); Date.now() - t0 < ms; ) {
+    const now = (await marked(page, null)).names;
+    if (last && last.length === now.length && now.every((r, i) => Math.hypot(r.x0 - last[i].x0, r.y0 - last[i].y0) < 0.05)) return now;
+    last = now;
+    await page.waitForTimeout(200);
+  }
+  return last ?? [];
+}
+
+function outline(points) {
+  const sorted = [...points].sort((a, z) => a[0] - z[0] || a[1] - z[1]);
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => {
+    const out = [];
+    for (const v of list) {
+      while (out.length > 1 && turn(out.at(-2), out.at(-1), v) <= 0) out.pop();
+      out.push(v);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(sorted), ...half([...sorted].reverse())];
+}
+
+function room(shape, r) {
+  const box = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
+  const sides = (list) => list.map((p, i) => [p, list[(i + 1) % list.length]]);
+  const split = [...sides(shape), ...sides(box)].some(([a, z]) => {
+    const n = [z[1] - a[1], a[0] - z[0]];
+    const on = (list) => list.map((p) => p[0] * n[0] + p[1] * n[1]);
+    return Math.max(...on(shape)) < Math.min(...on(box)) || Math.max(...on(box)) < Math.min(...on(shape));
+  });
+  if (!split) return 0;
+  const far = (p, [a, z]) => {
+    const [dx, dy] = [z[0] - a[0], z[1] - a[1]];
+    const k = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy);
+  };
+  return Math.min(...shape.flatMap((p) => sides(box).map((e) => far(p, e))), ...box.flatMap((p) => sides(shape).map((e) => far(p, e))));
+}
+
 async function layers(b, url, w, h) {
   const tag = `${w}x${h}`;
   const { ctx, page, errors, touch } = await context(b, { w, h, signedIn: true, flags: { quiet: '1' } });
@@ -1167,6 +1223,43 @@ async function layers(b, url, w, h) {
     check(`${tag} the zoom after a click on a layer is at most 1.35 times the zoom before, from the home view and from a view that was zoomed out with the minus key`, !!out && out.zoom <= before * 1.35 && !!opened && far < before * 0.7 && near <= far * 1.35, `${before.toFixed(1)} then ${out?.zoom.toFixed(1)}, ${((out?.zoom ?? 0) / before).toFixed(2)} times, and ${far.toFixed(1)} then ${near.toFixed(1)}, ${(near / far).toFixed(2)} times`);
     await page.keyboard.press('Escape');
     await waitFor(async () => !(await panelOf(page)), 3000);
+
+    const scene = page.locator('[aria-roledescription=space]');
+    await scene.focus();
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(1300);
+    const tries = [];
+    for (const view of ['the home view', 'one turn']) {
+      if (view !== 'the home view') {
+        await scene.focus();
+        await page.keyboard.press('Shift+ArrowRight');
+        await page.waitForTimeout(900);
+      }
+      for (const [name, layer] of [['lowest', list[0]], ['middle', mid], ['top', top]]) {
+        const rest = await calm(page);
+        const aim = layer === top ? (await facePoints(page, top, 4, 3))[5] : (await sidePoints(page, list)).rows.find((r) => r.id === layer.id).long;
+        await press(page, touch, box.x + aim.x, box.y + aim.y);
+        const open = await waitFor(async () => (await panelOf(page)) === layer.id, 3000);
+        await page.waitForTimeout(1600);
+        const got = await marked(page, layer.id);
+        const share = (await shapes(page, list, layer.id))?.share ?? 0;
+        await page.keyboard.press('Escape');
+        await waitFor(async () => !(await panelOf(page)), 3000);
+        await page.waitForTimeout(700);
+        const back = await calm(page);
+        const shape = outline(got.corners);
+        tries.push({ view, name, out: !!open && OUT(share), names: got.names.length, gap: Math.min(...got.names.map((r) => room(shape, r))), home: rest.length === back.length ? Math.max(...rest.map((r, i) => Math.hypot(r.x0 - back[i].x0, r.y0 - back[i].y0))) : Infinity });
+      }
+    }
+    await scene.focus();
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(1300);
+    const poor = tries.filter((t) => !t.out || !t.names || !(t.gap >= 4) || !(t.home <= 1));
+    check(
+      `${tag} with the lowest, a middle and the top layer of a stack slid out in turn every label of a plate stands at least 4 px outside the outline of the slid layer on the screen, at the home view and after one turn of the scene by the keys, and each label is back at the place of rest within 1 px after Escape`,
+      tries.length === 6 && !poor.length,
+      tries.map((t) => `${t.name} at ${t.view} ${t.out ? '' : 'not out, '}${t.gap.toFixed(1)} px clear and ${t.home.toFixed(1)} px from rest afterwards`).join(', '),
+    );
     check(`${tag} the walk over the layers has no console error`, !errors.length, errors.join(' | '));
   } finally {
     await ctx.close();
