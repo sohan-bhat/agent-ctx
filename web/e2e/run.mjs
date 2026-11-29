@@ -1243,7 +1243,8 @@ async function layers(b, url, w, h) {
         await page.waitForTimeout(1600);
         const got = await marked(page, layer.id);
         const share = (await shapes(page, list, layer.id))?.share ?? 0;
-        await page.keyboard.press('Escape');
+        if (touch) await page.locator('[data-slot=sheet-close]').tap().catch(() => {});
+        else await page.keyboard.press('Escape');
         await waitFor(async () => !(await panelOf(page)), 3000);
         await page.waitForTimeout(700);
         const back = await calm(page);
@@ -1256,7 +1257,7 @@ async function layers(b, url, w, h) {
     await page.waitForTimeout(1300);
     const poor = tries.filter((t) => !t.out || !t.names || !(t.gap >= 4) || !(t.home <= 1));
     check(
-      `${tag} with the lowest, a middle and the top layer of a stack slid out in turn every label of a plate stands at least 4 px outside the outline of the slid layer on the screen, at the home view and after one turn of the scene by the keys, and each label is back at the place of rest within 1 px after Escape`,
+      `${tag} with the lowest, a middle and the top layer of a stack slid out in turn every label of a plate stands at least 4 px outside the outline of the slid layer on the screen, at the home view and after one turn of the scene by the keys, and each label is back at the place of rest within 1 px after Escape or after a tap on the close button of the sheet`,
       tries.length === 6 && !poor.length,
       tries.map((t) => `${t.name} at ${t.view} ${t.out ? '' : 'not out, '}${t.gap.toFixed(1)} px clear and ${t.home.toFixed(1)} px from rest afterwards`).join(', '),
     );
