@@ -2,7 +2,7 @@ import type { CardBody, Item, Project, Read, RuleBody } from '@/lib/api';
 import type { Tale } from '@/views/scene/layout';
 
 const T0 = new Date(2026, 9, 14, 9, 0, 0, 0).getTime();
-const FAST = 0.85;
+const FAST = 0.72;
 const ms = (n: number) => Math.round(n * FAST);
 const MOMENT = ms(9500);
 const KEY = 'memory';
