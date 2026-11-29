@@ -47,29 +47,27 @@ import stack from "./faces/stack-sans-headline.woff2";
 import tiktok from "./faces/tiktok-sans.woff2";
 import typedSans from "./faces/typed-sans.woff2";
 import typedSerif from "./faces/typed-serif.woff2";
-import ampOnDark from "./marks/amp-on-dark.svg";
-import ampOnLight from "./marks/amp-on-light.svg";
 import antigravity from "./marks/antigravity.svg";
 import claude from "./marks/claude.svg";
 import clineOnDark from "./marks/cline-on-dark.svg";
 import clineOnLight from "./marks/cline-on-light.svg";
 import codexOnDark from "./marks/codex-on-dark.svg";
 import codexOnLight from "./marks/codex-on-light.svg";
-import copilotOnDark from "./marks/copilot-on-dark.svg";
-import copilotOnLight from "./marks/copilot-on-light.svg";
 import cursorOnDark from "./marks/cursor-on-dark.svg";
 import cursorOnLight from "./marks/cursor-on-light.svg";
 import devinOnDark from "./marks/devin-on-dark.svg";
 import devinOnLight from "./marks/devin-on-light.svg";
 import factory from "./marks/factory.svg";
+import githubOnDark from "./marks/github-on-dark.svg";
+import githubOnLight from "./marks/github-on-light.svg";
+import gooseOnDark from "./marks/goose-on-dark.png";
+import gooseOnLight from "./marks/goose-on-light.svg";
 import grokOnDark from "./marks/grok-on-dark.svg";
 import grokOnLight from "./marks/grok-on-light.svg";
 import junie from "./marks/junie.svg";
 import kiro from "./marks/kiro.svg";
 import meta from "./marks/meta.svg";
 import mistral from "./marks/mistral.svg";
-import opencodeOnDark from "./marks/opencode-on-dark.svg";
-import opencodeOnLight from "./marks/opencode-on-light.svg";
 import warp from "./marks/warp.svg";
 import zedOnDark from "./marks/zed-on-dark.svg";
 import zedOnLight from "./marks/zed-on-light.svg";
@@ -105,7 +103,7 @@ type Sign = {
   box: number[];
   scale?: number;
   least?: number;
-  base?: number;
+  onDark?: { size: number[]; box: number[] };
 };
 type Face = { family: string; weight: number; size: number; file: string };
 const SPARK: Sign = {
@@ -182,7 +180,7 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
   },
   {
     name: "GitHub Copilot",
-    mark: sign([copilotOnDark, copilotOnLight], [96, 96], [0, 7.92, 96, 88.08]),
+    mark: sign([githubOnDark, githubOnLight], [98, 96], [0, 0, 98, 94.94]),
     face: SANS,
   },
   {
@@ -207,11 +205,7 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
   },
   {
     name: "OpenCode",
-    mark: sign(
-      [opencodeOnDark, opencodeOnLight],
-      [240, 300],
-      [0, 0, 239.94, 300],
-    ),
+    mark: null,
     face: { family: "Roboto Mono", weight: 400, size: 0.943, file: roboto },
   },
   {
@@ -238,13 +232,20 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
     mark: sign([warp, warp], [37, 35], [0, 0, 36.22, 33.91]),
     face: { family: "Azeret Mono", weight: 350, size: 0.905, file: azeret },
   },
-  { name: "goose", mark: null, face: SANS },
+  {
+    name: "goose",
+    mark: {
+      ...sign([gooseOnDark, gooseOnLight], [45, 45], [2.7, 1.14, 43.33, 41.77]),
+      onDark: {
+        size: [3370, 3370],
+        box: [618.71, 610.48, 2772.68, 2762.81],
+      },
+    },
+    face: SANS,
+  },
   {
     name: "Amp",
-    mark: {
-      ...sign([ampOnDark, ampOnLight], [281, 144], [0, 20.03, 280.59, 143.11]),
-      base: 112,
-    },
+    mark: null,
     face: TIKTOK,
   },
   {
@@ -616,9 +617,10 @@ rows.textContent = `.site-typed [data-room]{min-height:clamp(1lh,(${three} - 100
 document.head.append(rows);
 
 function Mark({ of, dark }: { of: Sign; dark: boolean }) {
-  const [left, top, right, bottom] = of.box;
+  const { size, box } = (dark && of.onDark) || of;
+  const [left, top, right, bottom] = box;
   const by = (units: number) =>
-    `calc(var(--tall) * ${units / ((of.base ?? bottom) - top)})`;
+    `calc(var(--tall) * ${units / (bottom - top)})`;
   return (
     <span
       className="site-mark"
@@ -638,8 +640,8 @@ function Mark({ of, dark }: { of: Sign; dark: boolean }) {
         style={{
           left: by(-left),
           top: by(-top),
-          width: by(of.size[0]),
-          height: by(of.size[1]),
+          width: by(size[0]),
+          height: by(size[1]),
         }}
       />
     </span>
