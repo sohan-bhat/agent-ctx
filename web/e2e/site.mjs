@@ -2227,6 +2227,45 @@ async function slowed(b, site) {
   );
 }
 
+function begun() {
+  const t = (window.__begun = { fade: 0, faded: 0, ready: 0 });
+  const parts = () => {
+    const out = [];
+    for (let e = document.querySelector('h1'); e && e !== document.body; e = e.parentElement) for (const other of e.parentElement.children) if (other !== e) out.push(other);
+    return out;
+  };
+  const tick = () => {
+    if (t.fade && !t.faded && parts().every((e) => getComputedStyle(e).opacity === '1')) t.faded = performance.now();
+    if (!t.ready || !t.faded) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  new MutationObserver(() => {
+    if (!t.fade && document.documentElement.getAttribute('data-intro') === 'fade') t.fade = performance.now();
+    if (!t.ready && document.querySelector('[aria-roledescription=space][data-ready="1"]')) t.ready = performance.now();
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-intro', 'data-ready'] });
+}
+
+async function begin(b, site) {
+  const loads = [];
+  for (let i = 0; i < 3; i++) {
+    const { ctx, page } = await context(b, { w: 1440, h: 900, scheme: 'dark' });
+    try {
+      await ctx.addInitScript(begun);
+      await page.goto(site.url, { waitUntil: 'commit' });
+      await waitFor(() => page.evaluate(() => window.__begun.ready > 0 && window.__begun.faded > 0).catch(() => false), 15000);
+      await page.waitForTimeout(400);
+      loads.push(await page.evaluate(() => ({ ...window.__begun, marks: performance.getEntriesByType('resource').filter((e) => /\.(?:svg|png)$/.test(e.name) && !/favicon/.test(e.name)).map((e) => [e.name.split('/').pop(), e.startTime]) })).catch(() => ({ fade: 0, faded: 0, ready: 0, marks: [] })));
+    } finally {
+      await ctx.close();
+    }
+  }
+  const took = loads.map((v) => (v.ready && v.faded ? v.ready - v.faded : Infinity));
+  const mid = [...took].sort((a, z) => a - z)[1];
+  check('at 1440x900 the first frame of the scene comes at most 400 ms after the end of the fade in the median of three loads', mid <= 400, took.map((v) => (Number.isFinite(v) ? `${Math.round(v)} ms` : 'no scene')).join(', '));
+  const later = loads.map((v) => v.marks.filter(([f]) => !/^(?:claude|cursor-on-dark)-/.test(f)));
+  check('the marks of the later names are asked for only after the first frame of the scene', later.every((list, i) => list.length >= 4 && list.every(([, at]) => at >= loads[i].ready - 1)), loads.map((v, i) => `${later[i].length} marks from ${Math.round(Math.min(...later[i].map(([, at]) => at)) - v.ready)} ms after the scene`).join(', '));
+}
+
 async function lost(b, site) {
   const { ctx, page } = await context(b, { w: 1440, h: 900, scheme: 'dark' });
   try {
@@ -2655,6 +2694,7 @@ try {
   await run('switch point walk', () => fit(b, plain));
   await run('first pair walk', () => pair(b, plain));
   await run('logo walk', () => logo(b, plain));
+  await run('start walk', () => begin(b, plain));
   await run('lost event walk', () => lost(b, plain));
   await run('intro walk', () => intro(b, plain, later));
   if (engine === 'chromium') await run('slowed walk', () => slowed(b, plain));
