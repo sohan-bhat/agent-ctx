@@ -64,6 +64,7 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
   const webgl = useMemo(hasWebGL, []);
   const [focus, setFocus] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [shown, setShown] = useState<string | null>(null);
   const [mode, setMode] = useState<'scene' | 'list'>('scene');
   const [broken, setBroken] = useState(false);
   const [Scene, setScene] = useState(() => made);
@@ -98,10 +99,11 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
   }, [item, onPanel]);
   const select = useCallback((id: string | null) => {
     setMode('scene');
+    setShown(null);
     setSelected(id);
   }, []);
   const span = Math.max(end - start, 60 * 60_000);
-  const sheet = !!item && (narrow || mode === 'list' || !webgl || broken);
+  const sheet = !!item && (mode === 'list' || !webgl || broken || (narrow && shown === item.id));
   const panel = item ? <Panel item={item} queued={queue.has(item.id)} actions={actions} headingId="panel-title" /> : null;
   const list = (visible: boolean) => (
     <ItemList
@@ -154,6 +156,7 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
                     inline={!narrow}
                     label={label}
                     onSelect={select}
+                    onShow={setShown}
                     onPlate={(key) => {
                       chose.current = true;
                       setFocus((now) => (now === key ? null : key));

@@ -4,7 +4,7 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import type { Item, Read, RuleBody } from '@/lib/api';
 import { headline, useReduced } from '@/lib/utils';
 import { plan, usePalette, type Frame, type Tale } from './layout';
-import { World, type Probe, type WorldApi } from './World';
+import { World, type Anchor, type Probe, type Room, type WorldApi } from './World';
 
 export interface SceneProps {
   projects: { key: string; name: string }[];
@@ -19,6 +19,7 @@ export interface SceneProps {
   inline: boolean;
   label: string;
   onSelect: (id: string | null) => void;
+  onShow: (id: string) => void;
   onPlate: (key: string) => void;
   onHold: (holding: boolean) => void;
   onReady: () => void;
@@ -40,9 +41,10 @@ type Busy = 'press' | 'turn' | 'hover';
 const PIXELS = 2.4e6;
 const ratio = (w: number, h: number) => Math.round(Math.max(1, Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PIXELS / Math.max(1, w * h)))) * 100) / 100;
 
-const COUNTS = ['sheets', 'blue', 'slabs', 'frames', 'held', 'pins', 'rides', 'flying', 'sweep', 'lit'] as const;
+const COUNTS = ['sheets', 'blue', 'slabs', 'frames', 'held', 'pins', 'rides', 'flying', 'sweep', 'lit', 'out'] as const;
+const CARD = 22;
 
-export default function Scene({ projects, agents, items, reads, time, span, focusKey, selected, panel, inline, label, onSelect, onPlate, onHold, onReady, play = null }: SceneProps) {
+export default function Scene({ projects, agents, items, reads, time, span, focusKey, selected, panel, inline, label, onSelect, onShow, onPlate, onHold, onReady, play = null }: SceneProps) {
   const palette = usePalette();
   const reduced = useReduced();
   const overlay = useRef<HTMLDivElement>(null);
@@ -75,16 +77,18 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   const [hover, setHover] = useState<string | null>(null);
   const [live, setLive] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [anchor, setAnchor] = useState<[number, number] | null>(null);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [ready, setReady] = useState(false);
   const glide = useRef(0);
   const busy = useRef({ press: false, turn: false, hover: false });
   const down = useRef<[number, number] | null>(null);
   const spot = useRef<[number, number] | null>(null);
+  const was = useRef(selected);
+  const quiet = useRef(false);
   const told = byId.get(hover ?? live ?? '');
   const held = useRef(false);
-  const now = useRef({ hover, selected, onSelect });
-  now.current = { hover, selected, onSelect };
+  const now = useRef({ hover, selected, inline, onSelect, onShow });
+  now.current = { hover, selected, inline, onSelect, onShow };
   held.current = busy.current.press || busy.current.turn || busy.current.hover || selected !== null;
   const loop = useMemo(() => (play ? { start: play.start, end: play.end, back: play.back, awake: play.awake, still: play.still, held, onPlace: play.onPlace } : null), [play?.start, play?.end, play?.back, play?.awake, play?.still, play?.onPlace]);
 
@@ -100,7 +104,10 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     for (const k of COUNTS) if (el.dataset[k] !== String(f[k])) el.dataset[k] = String(f[k]);
     const has = (id: string) => f.boxes.some((b) => b.id === id);
     if (now.current.hover && !has(now.current.hover)) setHover(null);
-    if (now.current.selected && !has(now.current.selected)) now.current.onSelect(null);
+    if (now.current.selected && !has(now.current.selected)) {
+      quiet.current = true;
+      now.current.onSelect(null);
+    }
   };
 
   useEffect(() => {
@@ -124,19 +131,51 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
 
   useLayoutEffect(placeCard, [told?.id]);
 
+  const cardRoom = (): Room => {
+    if (inline) return { beside: CARD * parseFloat(getComputedStyle(document.documentElement).fontSize) + 28, under: 0 };
+    const box = wrap.current?.getBoundingClientRect();
+    const sheet = document.querySelector('[data-slot=sheet-content][data-side=bottom]');
+    return { beside: 0, under: box && sheet instanceof HTMLElement ? Math.max(0, Math.min(box.height * 0.7, box.bottom - innerHeight + sheet.offsetHeight)) : 0 };
+  };
+
   const openAt = (id: string) => {
     if (!api.current || !api.current.project(id)) return;
     setAnchor(null);
     const token = ++glide.current;
     onSelect(id);
-    void api.current.focus(id).then(() => {
+    if (!inline && !api.current.layer(id)) onShow(id);
+    requestAnimationFrame(() => {
       if (token !== glide.current || !api.current) return;
-      setAnchor(api.current.project(id));
+      void api.current.focus(id, cardRoom()).then(() => {
+        if (token !== glide.current || !api.current) return;
+        setAnchor(api.current.anchor(id));
+        if (inline) onShow(id);
+      });
     });
   };
 
+  const onSlid = (id: string) => {
+    if (now.current.inline || now.current.selected !== id) return;
+    const token = glide.current;
+    now.current.onShow(id);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const under = cardRoom();
+        if (token === glide.current && under.under > 0) void api.current?.focus(id, under, true);
+      }),
+    );
+  };
+
   useEffect(() => {
-    if (!selected) setAnchor(null);
+    if (!selected) {
+      setAnchor(null);
+      if (was.current && !quiet.current) {
+        glide.current++;
+        api.current?.back();
+      }
+    }
+    quiet.current = false;
+    was.current = selected;
   }, [selected]);
 
   const close = () => {
@@ -286,6 +325,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
             glide.current++;
             setHover(null);
             if (selected) {
+              quiet.current = true;
               setAnchor(null);
               onSelect(null);
             }
@@ -296,6 +336,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
             onReady();
           }}
           onFrame={onFrame}
+          onSlid={onSlid}
         />
       </Canvas>
       <div ref={overlay} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden />
@@ -318,13 +359,14 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
           }}
         >
           <PopoverAnchor asChild>
-            <div className="pointer-events-none absolute size-px" style={{ left: anchor?.[0] ?? 0, top: anchor?.[1] ?? 0 }} />
+            <div className="pointer-events-none absolute" style={{ left: anchor?.x ?? 0, top: anchor?.y ?? 0, width: Math.max(1, anchor?.w ?? 0), height: Math.max(1, anchor?.h ?? 0) }} />
           </PopoverAnchor>
           {selected && anchor && (
             <PopoverContent
               aria-labelledby="panel-title"
-              side="top"
+              side={anchor.side}
               align="center"
+              sideOffset={anchor.side === 'top' ? 4 : 12}
               collisionPadding={12}
               className="w-[22rem] gap-3 p-3.5 text-sm"
               onOpenAutoFocus={(e) => {

@@ -4,7 +4,7 @@ import { BoxGeometry, Color, InstancedInterleavedBuffer, InterleavedBufferAttrib
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { at, cornersOf, moves, type Box, type Frame, type Palette, type Plan, type V3 } from './layout';
+import { at, cornersOf, moves, toward, type Box, type Frame, type Palette, type Plan, type V3 } from './layout';
 
 export interface Pointing {
   hover: string | null;
@@ -14,6 +14,15 @@ export interface Pointing {
 export interface Shown {
   frame: Frame;
   time: number;
+}
+
+interface Slide {
+  side: number;
+  from: number;
+  to: number;
+  at: number;
+  span: number;
+  rest: boolean;
 }
 
 export interface Loop {
@@ -27,6 +36,8 @@ export interface Loop {
 }
 
 const WIDTH = 1;
+const OUT = 450;
+const BACK = 300;
 const EDGES = [0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7];
 const RANK = { soft: 0, mid: 1, line: 2, ink: 3, full: 4, blue: 5, lime: 6 };
 const KINDS = ['gray', 'blue'] as const;
@@ -36,6 +47,11 @@ const M = new Matrix4();
 const Q = new Quaternion();
 const P = new Vector3();
 const S = new Vector3();
+
+function shareOf(s: Slide, now: number): number {
+  const k = s.span > 0 ? (s.at < 0 ? 0 : Math.min(1, Math.max(0, (now - s.at) / s.span))) : 1;
+  return s.from + (s.to - s.from) * (1 - (1 - k) ** 3);
+}
 
 function tint(a: string, b: string, k: number): Color {
   return new Color(a).convertLinearToSRGB().lerp(new Color(b).convertLinearToSRGB(), k).convertSRGBToLinear();
@@ -124,7 +140,7 @@ function put(mesh: InstancedMesh, i: number, b: Box) {
   mesh.setMatrixAt(i, M.compose(P, Q, S));
 }
 
-export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, onFrame }: { plan: Plan; time: number; palette: Palette; pointing: Pointing; reduced: boolean; shown: RefObject<Shown>; loop: Loop | null; onFrame: (frame: Frame) => void }) {
+export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, onFrame, onSlid }: { plan: Plan; time: number; palette: Palette; pointing: Pointing; reduced: boolean; shown: RefObject<Shown>; loop: Loop | null; onFrame: (frame: Frame) => void; onSlid: (id: string) => void }) {
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera) as OrthographicCamera;
   const bodies = useRef<Record<(typeof KINDS)[number], InstancedMesh | null>>({ gray: null, blue: null });
@@ -135,6 +151,7 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
   const place = useRef(0);
   const rewind = useRef(false);
   const dirty = useRef(true);
+  const slides = useRef(new Map<string, Slide>());
   if (!loop) aim.current = time;
   else if (loop.still) aim.current = loop.end;
   const tones = useMemo(() => {
@@ -164,6 +181,13 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     for (const s of plan.still) wires.still.path(s.points, tones[s.tone]);
     wires.still.end();
   }, [plan, tones, wires]);
+  useLayoutEffect(() => {
+    const now = performance.now();
+    const id = pointing.selected;
+    for (const [key, s] of slides.current) if (key !== id && s.to !== 0) slides.current.set(key, { ...s, from: shareOf(s, now), to: 0, at: -1, span: reduced ? 0 : BACK, rest: false });
+    const s = id ? slides.current.get(id) : undefined;
+    if (id && s?.to !== 1) slides.current.set(id, { side: s?.side ?? toward(camera.getWorldDirection(P).toArray()), from: s ? shareOf(s, now) : 0, to: 1, at: -1, span: reduced ? 0 : OUT, rest: false });
+  }, [pointing.selected]);
   useLayoutEffect(() => {
     dirty.current = true;
     invalidate();
@@ -198,7 +222,9 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
   }, [loop, plan, invalidate]);
 
   const draw = () => {
-    const f = at(plan, clock.current, rewind.current);
+    const now = performance.now();
+    for (const s of slides.current.values()) if (s.at < 0) s.at = now;
+    const f = at(plan, clock.current, rewind.current, [...slides.current].map(([id, s]) => ({ id, share: s.side * shareOf(s, now) })));
     shown.current = { frame: f, time: clock.current };
     const { gray, blue } = bodies.current;
     const d = dots.current;
@@ -236,6 +262,14 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     if (d.instanceColor) d.instanceColor.needsUpdate = true;
     for (const w of moving) w.end();
     onFrame(f);
+    for (const [id, s] of slides.current) {
+      if (s.rest || now - s.at < s.span) continue;
+      if (s.to === 0) slides.current.delete(id);
+      else {
+        s.rest = true;
+        onSlid(id);
+      }
+    }
   };
 
   useFrame((state, dt) => {
@@ -246,10 +280,13 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     }
     wires.lead.object.material.dashScale = camera.zoom;
     wires.dash.object.material.dashScale = camera.zoom;
-    if (dirty.current) {
+    let sliding = false;
+    for (const s of slides.current.values()) if (!s.rest) sliding = true;
+    if (dirty.current || sliding) {
       dirty.current = false;
       draw();
     }
+    for (const s of slides.current.values()) if (!s.rest) state.invalidate();
     if (clock.current !== aim.current) state.invalidate();
   }, -1);
 

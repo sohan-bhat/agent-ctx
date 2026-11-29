@@ -17,6 +17,12 @@ export interface Box {
   yaw: number;
   tone: Tone;
   dashed: boolean;
+  slid?: number;
+}
+
+export interface Slid {
+  id: string;
+  share: number;
 }
 
 export interface Stroke {
@@ -55,6 +61,7 @@ export interface Frame {
   flying: number;
   sweep: number;
   lit: number;
+  out: number;
 }
 
 export interface Find {
@@ -204,6 +211,7 @@ const CARRY = 0.045;
 const HOLD = 0.03;
 const TALL = 6;
 const REACH = 24;
+const SLIDE = 0.4;
 const SMALL: Role[] = ['ride', 'lift', 'sent', 'bar'];
 const CELL = { x: (SHEET[0] - GRID.edge * 2) / GRID.cols, z: (SHEET[2] - GRID.edge * 2) / GRID.rows };
 
@@ -443,7 +451,7 @@ function frameOf(key: string, id: string | null, x: number, z: number, deep: num
   ];
 }
 
-export function at(p: Plan, time: number, rewind = false): Frame {
+export function at(p: Plan, time: number, rewind = false, slid: Slid[] = []): Frame {
   const { land, window, rise, carry, hold, grow, rest } = p.pace;
   const span = p.span;
   const boxes: Box[] = [p.plate];
@@ -452,7 +460,7 @@ export function at(p: Plan, time: number, rewind = false): Frame {
   const dots: Dot[] = [];
   const tops = p.stacks.map(() => -1);
   const level = p.stacks.map(() => PLATE);
-  const count = { sheets: 0, blue: 0, slabs: 0, frames: 0, held: 0, pins: 0, rides: 0, flying: 0, sweep: 0, lit: 0 };
+  const count = { sheets: 0, blue: 0, slabs: 0, frames: 0, held: 0, pins: 0, rides: 0, flying: 0, sweep: 0, lit: 0, out: 0 };
   const lit = (s: Sheet) => !rewind && !!s.lit && time >= s.lit[0] && time < s.lit[1] && time < s.blueFrom;
   let live: Frame['live'] = null;
   let since = -Infinity;
@@ -473,7 +481,9 @@ export function at(p: Plan, time: number, rewind = false): Frame {
       if (s.item.held) count.held++;
       if (s.item.pinned) count.pins++;
       if (lit(s)) count.lit++;
-      boxes.push({ key: s.item.id, id: s.item.id, role: 'sheet', at: s.at, size: full, yaw: 0, tone: blue ? 'blue' : lit(s) ? 'full' : 'mid', dashed: false });
+      const by = (slid.find((v) => v.id === s.item.id)?.share ?? 0) * SLIDE * SHEET[2];
+      count.out = Math.max(count.out, Math.round((Math.abs(by) / SHEET[2]) * 100));
+      boxes.push({ key: s.item.id, id: s.item.id, role: 'sheet', at: by ? [s.at[0], s.at[1], s.at[2] + by] : s.at, size: full, yaw: 0, tone: blue ? 'blue' : lit(s) ? 'full' : 'mid', dashed: false, ...(by ? { slid: by } : {}) });
       say(s.due - land, s.due + hold, s.item.id, [s.at[0], s.at[1] + s.h, s.at[2]]);
       continue;
     }
@@ -500,6 +510,7 @@ export function at(p: Plan, time: number, rewind = false): Frame {
     }
   }
   for (const i of tops) if (i >= 0 && boxes[i].tone === 'mid') boxes[i] = { ...boxes[i], tone: 'line' };
+  const lead = tops.map((i) => (i >= 0 ? (boxes[i].slid ?? 0) : 0));
   const [w, d] = [SHEET[0] / 2, SHEET[2] / 2];
   const places: Stroke[] = p.stacks.filter((_, j) => tops[j] < 0).map((s) => ({ tone: 'mid', points: [[s.x - w, PLATE, s.z - d], [s.x + w, PLATE, s.z - d], [s.x + w, PLATE, s.z + d], [s.x - w, PLATE, s.z + d], [s.x - w, PLATE, s.z - d]] }));
 
@@ -551,7 +562,7 @@ export function at(p: Plan, time: number, rewind = false): Frame {
     const tone: Tone = time >= s.blueFrom ? 'blue' : lit(s) ? 'full' : 'line';
     const stack = p.stacks[s.stack];
     for (let n = s.first; n < s.first + s.dots; n++)
-      dots.push({ at: [stack.x - SHEET[0] / 2 + GRID.edge + ((n % GRID.cols) + 0.5) * CELL.x, level[s.stack] + 0.004, stack.z - SHEET[2] / 2 + GRID.edge + (Math.floor(n / GRID.cols) + 0.5) * CELL.z], side, tone });
+      dots.push({ at: [stack.x - SHEET[0] / 2 + GRID.edge + ((n % GRID.cols) + 0.5) * CELL.x, level[s.stack] + 0.004, stack.z + lead[s.stack] - SHEET[2] / 2 + GRID.edge + (Math.floor(n / GRID.cols) + 0.5) * CELL.z], side, tone });
   }
 
   return { boxes, strokes, leaders, places, dots, live, ...count };
@@ -595,6 +606,15 @@ export function pick(p: Plan, f: Frame, from: V3, along: V3, zoom: number): Hit 
   return { id: null, stack: p.stacks.reduce((a, s) => (Math.abs(s.z - z) < Math.abs(a.z - z) ? s : a)).key };
 }
 
+export const toward = (along: V3): number => (along[2] > 0 ? -1 : 1);
+
+export const reach = (b: Box, side: number): number => side * SLIDE * b.size[2];
+
+export function drawer(b: Box): Box {
+  const by = b.slid ?? 0;
+  return { ...b, at: [b.at[0], b.at[1], b.at[2] + (Math.sign(by) * (b.size[2] - Math.abs(by))) / 2], size: [b.size[0], b.size[1], Math.abs(by)] };
+}
+
 export function cornersOf(b: Box): V3[] {
   const c = Math.cos(b.yaw);
   const s = Math.sin(b.yaw);
@@ -620,7 +640,7 @@ function viewQuat(theta: number, phi: number): Quaternion {
   return new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(eye, new Vector3(), new Vector3(0, 1, 0)));
 }
 
-export function fit(camera: OrthographicCamera, points: Vector3[], theta: number, phi: number, pad: Pad): { target: Vector3; zoom: number } {
+export function fit(camera: OrthographicCamera, points: Vector3[], theta: number, phi: number, pad: Pad, least = 1, most = Infinity): { target: Vector3; zoom: number } {
   const q = viewQuat(theta, phi);
   const inv = q.clone().invert();
   let x0 = Infinity;
@@ -641,7 +661,7 @@ export function fit(camera: OrthographicCamera, points: Vector3[], theta: number
   const center = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, z).applyQuaternion(q);
   const w = camera.right - camera.left;
   const h = camera.top - camera.bottom;
-  const zoom = Math.max(1, Math.min((w - pad.left - pad.right) / (2 * mx), (h - pad.top - pad.bottom) / (2 * my)));
+  const zoom = Math.max(least, Math.min(most, (w - pad.left - pad.right) / (2 * mx), (h - pad.top - pad.bottom) / (2 * my)));
   const right = new Vector3(1, 0, 0).applyQuaternion(q).multiplyScalar((pad.right - pad.left) / 2 / zoom);
   const up = new Vector3(0, 1, 0).applyQuaternion(q).multiplyScalar((pad.top - pad.bottom) / 2 / zoom);
   return { target: center.add(right).add(up), zoom };

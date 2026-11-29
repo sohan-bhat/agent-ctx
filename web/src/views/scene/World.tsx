@@ -3,13 +3,28 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, CameraControlsImpl, Html } from '@react-three/drei';
 import { Vector3, type OrthographicCamera } from 'three';
 import { Drawing, type Loop, type Pointing, type Shown } from './Drawing';
-import { at, cornersOf, fit, frameTo, homePad, pick, type Box, type Frame, type Hit, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
+import { at, cornersOf, drawer, fit, frameTo, homePad, pick, reach, toward, type Box, type Frame, type Hit, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
+
+export interface Room {
+  beside: number;
+  under: number;
+}
+
+export interface Anchor {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  side: 'top' | 'left' | 'right';
+}
 
 export interface WorldApi {
   home: (smooth: boolean) => void;
-  focus: (id: string) => Promise<void>;
+  focus: (id: string, card: Room, again?: boolean) => Promise<void>;
   back: () => boolean;
   project: (id: string) => [number, number] | null;
+  anchor: (id: string) => Anchor | null;
+  layer: (id: string) => boolean;
   spots: () => { id: string; x: number; y: number }[];
   pick: (x: number, y: number) => Hit;
   turn: (azimuth: number, polar: number) => void;
@@ -40,14 +55,16 @@ export interface WorldProps {
   onReady: () => void;
   onLive: (id: string | null, x: number, y: number) => void;
   onFrame: (frame: Frame) => void;
+  onSlid: (id: string) => void;
 }
 
 const ORDER = ['sheet', 'ride', 'sent', 'lift', 'bar', 'plate'];
+const NEAR = 1.3;
 const SHIFT = { start: 'translate(0, -50%)', end: 'translate(-100%, -50%)', over: 'translate(-50%, -150%)', under: 'translate(-50%, 50%)' };
 const topOf = (b: Box): V3 => [b.at[0], b.at[1] + b.size[1], b.at[2]];
 const rank = (b: Box) => ORDER.indexOf(b.role) * 2 + (b.role === 'bar' && !b.key.endsWith('c') ? 1 : 0);
 
-export function World({ plan, time, loop, room, palette, portal, pointing, reduced, api, probe, focusKey, onMove, onHold, onReady, onLive, onFrame }: WorldProps) {
+export function World({ plan, time, loop, room, palette, portal, pointing, reduced, api, probe, focusKey, onMove, onHold, onReady, onLive, onFrame, onSlid }: WorldProps) {
   const controls = useRef<CameraControlsImpl | null>(null);
   const camera = useThree((s) => s.camera) as OrthographicCamera;
   const size = useThree((s) => s.size);
@@ -69,8 +86,11 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
   };
   const ranked = () => [...shown.current.frame.boxes].sort((a, b) => rank(a) - rank(b));
   const find = (id: string) => ranked().find((b) => b.id === id);
+  const waiting = useRef<{ id: string; done: () => void } | null>(null);
+  const bound = useRef({ least: 0, most: Infinity });
   const spotOf = (b: Box): V3 => {
     if (b.role !== 'sheet') return topOf(b);
+    if (b.slid) return topOf(drawer(b));
     const eye = camera.getWorldDirection(new Vector3());
     return [b.at[0] - (Math.sign(eye.x) * b.size[0]) / 2, b.at[1] + b.size[1] / 2, b.at[2] - (Math.sign(eye.z) * b.size[2]) / 2];
   };
@@ -118,18 +138,42 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
         saved.current = null;
         placeHome(smooth);
       },
-      focus: async (id) => {
+      focus: async (id, card, again = false) => {
         const c = controls.current;
         const b = find(id);
         if (!c || !b) return;
         if (!saved.current) saved.current = c.toJSON();
         free.current = true;
-        const grow = Math.max(1.4, Math.max(b.size[0], b.size[2]) * 0.9);
-        const points = cornersOf({ ...b, at: [b.at[0], b.at[1] - grow / 2, b.at[2]], size: [b.size[0] + grow * 2, b.size[1] + grow, b.size[2] + grow * 2] }).map((v) => new Vector3(...v));
-        const pad = Math.min(size.width, size.height) * 0.08;
-        const { target, zoom } = fit(camera, points, c.azimuthAngle, c.polarAngle, { left: pad, right: pad, top: pad, bottom: pad });
-        const to = Math.max(c.camera.zoom, Math.min(zoom, homeZoom.current * 3.2));
-        await Promise.all([c.moveTo(target.x, target.y, target.z, !reduced), c.zoomTo(to, !reduced)]);
+        const edge = Math.min(size.width, size.height) * 0.08;
+        if (b.role !== 'sheet') {
+          const grow = Math.max(1.4, Math.max(b.size[0], b.size[2]) * 0.9);
+          const points = cornersOf({ ...b, at: [b.at[0], b.at[1] - grow / 2, b.at[2]], size: [b.size[0] + grow * 2, b.size[1] + grow, b.size[2] + grow * 2] }).map((v) => new Vector3(...v));
+          const { target, zoom } = fit(camera, points, c.azimuthAngle, c.polarAngle, { left: edge, right: edge, top: edge, bottom: edge });
+          const to = Math.max(c.camera.zoom, Math.min(zoom, homeZoom.current * 3.2));
+          await Promise.all([c.moveTo(target.x, target.y, target.z, !reduced), c.zoomTo(to, !reduced)]);
+          return;
+        }
+        const side = b.slid ? Math.sign(b.slid) : toward(camera.getWorldDirection(new Vector3()).toArray());
+        const rest: Box = { ...b, at: [b.at[0], b.at[1], b.at[2] - (b.slid ?? 0)], slid: 0 };
+        const full = reach(rest, side);
+        const end: Box = { ...rest, at: [rest.at[0], rest.at[1], rest.at[2] + full], slid: full };
+        const pile = shown.current.frame.boxes.filter((o) => o.role === 'sheet' && o.at[0] === rest.at[0] && Math.abs(o.at[2] - (o.slid ?? 0) - rest.at[2]) < 1e-6);
+        const low = Math.min(...pile.map((o) => o.at[1]));
+        const stack: Box = { ...rest, at: [rest.at[0], low, rest.at[2]], size: [rest.size[0], Math.max(...pile.map((o) => o.at[1] + o.size[1])) - low, rest.size[2]] };
+        const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion).z * side >= 0;
+        const pad = { left: edge + (right ? 0 : card.beside), right: edge + (right ? card.beside : 0), top: edge, bottom: edge + room + card.under };
+        const now = c.camera.zoom;
+        if (!again) bound.current = { least: now > homeZoom.current * 1.02 ? now : 0, most: Math.min(homeZoom.current, now) * NEAR };
+        const both = [...cornersOf(stack), ...cornersOf(end)].map((v) => new Vector3(...v));
+        const whole = fit(camera, both, c.azimuthAngle, c.polarAngle, pad).zoom;
+        const to = Math.max(bound.current.least, Math.min(whole, bound.current.most));
+        const { target } = fit(camera, to > whole * 1.001 ? cornersOf(drawer(end)).map((v) => new Vector3(...v)) : both, c.azimuthAngle, c.polarAngle, pad, to, to);
+        const out = new Promise<void>((done) => {
+          if (Math.abs(b.slid ?? 0) >= Math.abs(full) - 1e-6) return done();
+          waiting.current = { id, done };
+          setTimeout(done, 1500);
+        });
+        await Promise.all([c.moveTo(target.x, target.y, target.z, !reduced), c.zoomTo(to, !reduced), out]);
       },
       back: () => {
         const c = controls.current;
@@ -142,6 +186,19 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
         const b = find(id);
         return b ? screen(spotOf(b)) : null;
       },
+      anchor: (id) => {
+        const b = find(id);
+        if (!b) return null;
+        if (b.role !== 'sheet' || !b.slid) {
+          const [x, y] = screen(spotOf(b));
+          return { x, y, w: 0, h: 0, side: 'top' };
+        }
+        const at = cornersOf(drawer(b)).map(screen);
+        const x = Math.min(...at.map((v) => v[0]));
+        const y = Math.min(...at.map((v) => v[1]));
+        return { x, y, w: Math.max(...at.map((v) => v[0])) - x, h: Math.max(...at.map((v) => v[1])) - y, side: new Vector3(1, 0, 0).applyQuaternion(camera.quaternion).z * b.slid >= 0 ? 'right' : 'left' };
+      },
+      layer: (id) => find(id)?.role === 'sheet',
       spots: () => {
         const seen = new Set<string>();
         const out: { id: string; x: number; y: number }[] = [];
@@ -172,7 +229,7 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
         void c.zoomTo(c.camera.zoom * factor, !reduced);
       },
     }),
-    [camera, size, plan, reduced],
+    [camera, size, plan, reduced, room],
   );
   useImperativeHandle<Probe | null, Probe | null>(
     probe,
@@ -208,6 +265,13 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
         reduced={reduced}
         shown={shown}
         loop={loop}
+        onSlid={(id) => {
+          if (waiting.current?.id === id) {
+            waiting.current.done();
+            waiting.current = null;
+          }
+          onSlid(id);
+        }}
         onFrame={(f) => {
           onFrame(f);
           if (loop) return;
