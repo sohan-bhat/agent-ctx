@@ -1114,6 +1114,106 @@ async function walk(b, site, w, h, scheme) {
   }
 }
 
+async function layered(b, site, w, h) {
+  const tag = `dark ${w}x${h}`;
+  const { ctx, page, errors, touch } = await context(b, { w, h, scheme: 'dark' });
+  try {
+    await page.goto(site.url);
+    await ready(page);
+    const pointed = () =>
+      page.evaluate(() => {
+        const card = document.querySelector('[data-card]');
+        const [x, y] = (card?.dataset.at ?? '').split(' ').map(Number);
+        return card?.dataset.told && Number.isFinite(y) ? { id: card.dataset.told, x, y } : null;
+      });
+    const twice = async (test, ms) => {
+      const first = await waitFor(async () => {
+        const v = await pointed();
+        return v && test(v) ? v : null;
+      }, ms, 15);
+      if (!first) return null;
+      await page.waitForTimeout(40);
+      const again = await pointed();
+      return again && test(again) ? again : null;
+    };
+    const out = () => page.evaluate(() => Number(document.querySelector('[aria-roledescription=space]').dataset.out));
+    const step = w < 600 ? 2 : 3;
+    let got = { layers: [], run: [], calm: false };
+    let scene = null;
+    for (let n = 0; n < 3 && !(got.calm && got.run.length >= 12); n++) {
+      await page.keyboard.press('Escape');
+      await page.mouse.move(2, 2);
+      await page.evaluate(() => delete document.querySelector('[data-card]')?.dataset.at);
+      scene = await centre(page);
+      await waitFor(async () => (await phase(page)) === 'save' && (await readout(page)) < 2500, 60000, 40);
+      await page.locator('[aria-roledescription=space]').focus();
+      const spots = [];
+      for (let k = 0; k < 14; k++) {
+        await page.keyboard.press('ArrowRight');
+        const last = spots.at(-1);
+        const next = await twice((v) => v.id !== last?.id && (v.x !== last?.x || v.y !== last?.y), 700);
+        if (!next) break;
+        spots.push(next);
+      }
+      const edge = spots.map((v) => Math.round(v.x)).sort((a, z) => spots.filter((v) => Math.round(v.x) === z).length - spots.filter((v) => Math.round(v.x) === a).length)[0];
+      const layers = spots.filter((v) => Math.abs(v.x - edge) < 1.5).sort((a, z) => z.y - a.y);
+      const top = layers.at(-1);
+      const run = [];
+      for (let k = 0; top && k < 90; k++) {
+        const at = { x: top.x, y: top.y - 5 - k * step };
+        await page.mouse.move(scene.x + at.x, scene.y + at.y);
+        const seen = await twice((v) => Math.abs(v.x - at.x) < 0.6 && Math.abs(v.y - at.y) < 0.6, 300);
+        if (!seen) break;
+        run.push(seen);
+      }
+      if (layers[0]) await page.mouse.move(scene.x + layers[0].x, scene.y + layers[0].y);
+      got = { layers, run, top, calm: (await readout(page)) < 4300 && (await space(page)).sheets === layers.length };
+    }
+    const { layers, run, top } = got;
+    const other = run.filter((v) => v.id !== top?.id);
+    const aim = run[Math.floor(run.length / 2)];
+    const band = async () => {
+      const hide = await page.addStyleTag({ content: '[data-label], [data-told], [data-site=moment] { visibility: hidden !important; }' });
+      const shot = decode(await page.screenshot({ clip: { x: scene.x + aim.x - 2, y: scene.y, width: 5, height: scene.height } }));
+      await hide.evaluate((el) => el.remove());
+      return shot;
+    };
+    let above = 0;
+    let below = 0;
+    if (aim && layers[0]) {
+      await waitFor(async () => (await pointed())?.id === layers[0].id, 800, 20);
+      await page.waitForTimeout(120);
+      const dim = await band();
+      await page.mouse.move(scene.x + aim.x, scene.y + aim.y);
+      await waitFor(async () => Math.abs(((await pointed())?.y ?? -99) - aim.y) < 0.6, 800, 20);
+      await page.waitForTimeout(120);
+      const lit = await band();
+      for (let y = 0; y < lit.h; y++) {
+        let gain = 0;
+        for (let x = 0; x < lit.w; x++) for (let c = 0; c < 3; c++) gain = Math.max(gain, lit.px[(y * lit.w + x) * lit.n + c] - dim.px[(y * dim.w + x) * dim.n + c]);
+        if (gain > 30 && y < aim.y - 4) above++;
+        if (gain > 30 && y > aim.y + 4) below++;
+      }
+    }
+    const calm = got.calm && (await readout(page)) < 4300;
+    if (aim) await press(page, touch, scene.x + aim.x, scene.y + aim.y);
+    const opened = await waitFor(() => panel(page), 3000);
+    const share = await waitFor(async () => ((await out()) >= 35 ? await out() : 0), 2500, 30);
+    await page.waitForTimeout(700);
+    const rest = await out();
+    await page.keyboard.press('Escape');
+    const back = await waitFor(async () => (await out()) === 0 && !(await panel(page)), 2500, 30);
+    await page.mouse.move(2, 2);
+    check(
+      `${tag} with a real pointer on the top face of the stack the top layer is lit at every point, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape`,
+      calm && layers.length >= 4 && run.length >= 12 && !other.length && above > 0 && below > 0 && opened === top.id && share >= 35 && rest >= 35 && rest <= 45 && back && !errors.length,
+      `${layers.length} layers, the card of the top layer at ${run.length - other.length} of ${run.length} points of the top face, ${above} lit rows above the pointer and ${below} below, out by ${rest} percent after the click on ${opened === top?.id ? 'the top layer' : 'another part'}, ${back ? 'back' : 'not back'} after Escape${calm ? '' : ', the story did not stand still'}${errors.length ? `, ${errors[0]}` : ''}`,
+    );
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function released(b, site, w, h) {
   const tag = `released ${w}x${h}`;
   const { ctx, page, errors, touch } = await context(b, { w, h, scheme: 'dark' });
@@ -2719,6 +2819,9 @@ try {
   b = await browser();
   for (const scheme of schemes) for (const [w, h] of sizes) await run(`${scheme} ${w}x${h} walk`, () => walk(b, plain, w, h, scheme));
   for (const [w, h] of sizes) await run(`released ${w}x${h} walk`, () => released(b, later, w, h));
+  await run('layer walk', async () => {
+    for (const [w, h] of sizes) await layered(b, plain, w, h);
+  });
   await run('reduced motion walk', () => still(b, plain));
   await run('loop walk', async () => {
     await arrival(b, plain);
