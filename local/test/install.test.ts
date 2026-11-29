@@ -30,6 +30,12 @@ function make(t: TestContext, prefix = 'agent-ctx-home-'): Paths {
   return { home, app: APP, node: NODE, platform: 'darwin' };
 }
 
+function noting(t: TestContext, p: Paths): Paths {
+  const state = fs.mkdtempSync(join(os.tmpdir(), 'agent-ctx-state-'));
+  t.after(() => fs.rmSync(state, { recursive: true, force: true }));
+  return { ...p, state };
+}
+
 function put(file: string, value: unknown, mode = 0o640): void {
   fs.mkdirSync(dirname(file), { recursive: true });
   fs.writeFileSync(file, typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`);
@@ -608,7 +614,7 @@ describe('antigravity', () => {
 
   test('antigravity loses the config folder made for the two files and keeps a folder with any other file', (t) => {
     const folder = (p: Paths): string => join(p.home, '.gemini', 'config');
-    const p = make(t);
+    const p = noting(t, make(t));
     connect('antigravity', p);
     const changes = disconnect('antigravity', p);
     assert.deepEqual(changes.map((change) => [change.file, !!change.folder]), [[join(p.home, MCP), false], [join(p.home, STEPS), false], [folder(p), true]]);
@@ -1539,7 +1545,7 @@ describe('one program', () => {
   });
 
   test('one program is the command of every server and hook of the three newer agents', (t) => {
-    const p = one(t);
+    const p = noting(t, one(t));
     const newer: Agent[] = ['antigravity', 'grok', 'muse'];
     for (const agent of newer) connect(agent, p);
     check(p, {

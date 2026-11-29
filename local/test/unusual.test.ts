@@ -960,10 +960,12 @@ describe('findings of the fourth review', () => {
   test('F2 a later install with a moved program and no note leaves no empty container for any agent', (t) => {
     const problems: string[] = [];
     for (const [agent, files] of MOVES) {
-      for (const flow of ['moved', 'note deleted then moved']) {
+      const later = !OLDER.includes(agent);
+      for (const flow of ['moved', 'note deleted then moved', ...(later ? ['note and backup deleted then moved'] : [])]) {
         const p = homeOf(t, files, '/opt/one/agent-ctx');
         on(agent, p);
         if (flow !== 'moved') fs.rmSync(join(p.state, 'made.json'), { force: true });
+        if (flow.includes('backup')) for (const rel of Object.keys(files)) fs.rmSync(join(p.home, rel + BACKUP), { force: true });
         p.app = '/opt/two/agent-ctx';
         on(agent, p);
         off(agent, p);
