@@ -2085,7 +2085,7 @@ async function drawing(b, site, w, h) {
 
 async function logo(b, site) {
   const clocks = [await clock(b, site, 390, 664), await clock(b, site, 1440, 900)];
-  check('the logo is fully drawn between 1.4 and 1.7 s after the first paint at 390x664 and at 1440x900', clocks.every((v) => v.took >= 1400 && v.took <= 1700), clocks.map((v) => `${Number.isFinite(v.took) ? `${Math.round(v.took)} ms` : 'no drawing'} at ${v.size}`).join(' and '));
+  check('the logo is fully drawn between 1.1 and 1.3 s after the first paint at 390x664 and at 1440x900', clocks.every((v) => v.took >= 1100 && v.took <= 1300), clocks.map((v) => `${Number.isFinite(v.took) ? `${Math.round(v.took)} ms` : 'no drawing'} at ${v.size}`).join(' and '));
   const small = await drawing(b, site, 390, 664);
   await small.ctx.close();
   const { ctx, page, got } = await drawing(b, site, 1440, 900);
@@ -2138,7 +2138,7 @@ async function logo(b, site) {
     await waitFor(() => page.evaluate(() => document.querySelector('[data-site=logo]')?.getAttribute('data-draw') === 'done'), 5000);
     await page.waitForTimeout(400);
     const rest = await read();
-    check('after the drawing every shape is filled, no stroke and no animation is left and the drawing ended within 1.65 s', calm(rest) && rest.mode === 'done' && got?.runs === 27 && got.end > 750 && got.end <= 1650, `the drawing ends at ${Math.round(got?.end ?? 0)} ms and took ${Math.round(rest.took)} ms on this run, ${rest.fills.filter((v) => v === 1).length} of ${rest.fills.length} shapes filled, ${rest.left} animations left`);
+    check('after the drawing every shape is filled, no stroke and no animation is left and the drawing ended within 1.25 s', calm(rest) && rest.mode === 'done' && got?.runs === 27 && got.end > 560 && got.end <= 1250, `the drawing ends at ${Math.round(got?.end ?? 0)} ms and took ${Math.round(rest.took)} ms on this run, ${rest.fills.filter((v) => v === 1).length} of ${rest.fills.length} shapes filled, ${rest.left} animations left`);
     check('the top of the typed sentence never moves from the first sight of the logo until 2 s after the drawing', rest.frames > 60 && rest.tops.length === 1, `${rest.tops.join(' and ')} px in ${rest.frames} frames`);
     const at = await box(page, '[data-site=logo]');
     await page.mouse.move((at?.x ?? 0) + (at?.width ?? 0) / 2, (at?.y ?? 0) + (at?.height ?? 0) / 2);
@@ -2252,7 +2252,7 @@ async function lost(b, site) {
 function stilled() {
   const timer = window.setTimeout.bind(window);
   const intro = (window.__intro = { held: [], caught: false, end: 0, fade: 0, clear: 0, free: null, plan: [], frames: [], boxes: new Set(), back: null });
-  window.setTimeout = (f, ms, ...rest) => (ms === 1575 ? ((intro.caught = true), 0) : timer(f, ms, ...rest));
+  window.setTimeout = (f, ms, ...rest) => (ms === 1181 ? ((intro.caught = true), 0) : timer(f, ms, ...rest));
   intro.parts = () => {
     const out = [];
     for (let e = document.querySelector('h1'); e && e !== document.body; e = e.parentElement) for (const other of e.parentElement.children) if (other !== e) out.push(other);
@@ -2392,7 +2392,7 @@ async function late(b, site, name, script) {
     await page.goto(site.url, { waitUntil: 'commit' });
     await waitFor(() => page.evaluate(() => (window.__first?.free ?? -1) >= 0).catch(() => false), 7000);
     const first = await page.evaluate(() => window.__first ?? null).catch(() => null);
-    check(`${name} the page is hidden at first and visible and free at the latest 2.25 s after the first paint`, first?.mode === 'hide' && first.shown === 0 && first.free > 0 && first.free <= 2250, first ? `${first.shown} of ${first.parts} parts shown at first, free after ${Math.round(first.free)} ms` : 'no page');
+    check(`${name} the page is hidden at first and visible and free at the latest 1.75 s after the first paint`, first?.mode === 'hide' && first.shown === 0 && first.free > 0 && first.free <= 1750, first ? `${first.shown} of ${first.parts} parts shown at first, free after ${Math.round(first.free)} ms` : 'no page');
   } finally {
     await ctx.close();
   }
