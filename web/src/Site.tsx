@@ -304,7 +304,7 @@ const FAQ = [
   ],
   [
     "Is agent-ctx made by one of these companies?",
-    "agent-ctx is an independent open source project and is not affiliated with, endorsed by or sponsored by any company named on this page. Every product name and logo belongs to the company that owns that product.",
+    "agent-ctx is an independent open source project and is not affiliated with, endorsed by or sponsored by any company named on this page. Every product name and logo belongs to the company that owns that product, and Junie and the Junie logo belong to [JetBrains](https://www.jetbrains.com).",
   ],
   [
     "Where is the memory kept?",
@@ -351,6 +351,17 @@ const whole = (text: string) =>
       </span>
     ) : (
       part
+    ),
+  );
+
+const linked = (text: string) =>
+  text.split(/\[([^\]]+)\]\(([^)\s]+)\)/).map((part, i, all) =>
+    i % 3 === 1 ? (
+      <a key={i} href={all[i + 1]} rel="noreferrer">
+        {part}
+      </a>
+    ) : i % 3 ? null : (
+      <Fragment key={i}>{whole(part)}</Fragment>
     ),
   );
 
@@ -984,7 +995,7 @@ function Site() {
                       {whole(part)}
                     </code>
                   ) : (
-                    <Fragment key={i}>{whole(part)}</Fragment>
+                    <Fragment key={i}>{linked(part)}</Fragment>
                   ),
                 )}
               </p>
