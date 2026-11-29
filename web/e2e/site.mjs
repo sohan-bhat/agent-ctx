@@ -57,6 +57,7 @@ const FILES = ['azeret-mono', 'castoro', 'figtree', 'geist', 'google-sans-flex',
 const EARLY = ['castoro', 'hedvig-letters-sans'];
 const RESERVED = { 'typed-sans': ['Typed Sans', 'Mona'], 'typed-serif': ['Typed Serif', 'Plex'] };
 const TINT = { Kiro: 266, Junie: 125, 'Mistral Vibe': 18 };
+const HANG = { Amp: [20.03, 112, 143.11] };
 const SETUP = path.join(web, '..', 'docs', 'setup.md');
 const FULL = NAMES.map((n) => (WEARS[n] ? `*${n}` : n));
 const sum = (data) => crypto.createHash('sha256').update(data).digest('hex');
@@ -1598,7 +1599,8 @@ async function random(b, site) {
     check('on the dark ground each name with two mark files shows the light file and each other name shows the one file of that name', NAMES.every((n, i) => n in typed.files && right(n, files[i], 'dark')), NAMES.map((n, i) => `${n} ${files[i] || 'none'}`).join(', '));
     check('no mark ever has an animation, a transition, a filter, a mask, a blend mode, a transform or an opacity below 1, and every mark is drawn in the ratio of the file', typed.marks > 100 && typed.spoiled === 0, `${typed.spoiled} of ${typed.marks} looks at a mark${typed.why.length ? `, ${typed.why.join(' and ')}` : ''}`);
     const shapes = NAMES.filter((n) => WEARS[n]).map((n) => [n, typed.shape[n]]);
-    check('the visible shape of each mark is as tall as the capital letters of that name within one pixel, sits on the baseline and is lower than the mark in the h1', shapes.every(([, v]) => v && Math.abs(v.tall - v.cap) <= 1 && Math.abs(v.sit) <= 1 && v.logo > 0 && v.tall < v.logo), shapes.map(([n, v]) => (v ? `${n} ${v.tall.toFixed(1)} of ${v.cap.toFixed(1)} px, ${v.sit.toFixed(1)} px off the baseline` : `${n} not measured`)).join(', '));
+    const upper = (n) => (HANG[n] ? (HANG[n][1] - HANG[n][0]) / (HANG[n][2] - HANG[n][0]) : 1);
+    check('the visible shape of each mark is as tall as the capital letters of that name within one pixel, sits on the baseline and is lower than the mark in the h1, and the letters of the Amp wordmark stand on the baseline with the descender below', shapes.every(([n, v]) => v && Math.abs(v.tall * upper(n) - v.cap) <= 1 && Math.abs(v.sit - v.tall * (1 - upper(n))) <= 1 && v.logo > 0 && v.tall < v.logo), shapes.map(([n, v]) => (v ? `${n} ${(v.tall * upper(n)).toFixed(1)} of ${v.cap.toFixed(1)} px, ${v.sit.toFixed(1)} px under the baseline${HANG[n] ? ` for a descender of ${(v.tall * (1 - upper(n))).toFixed(1)} px` : ''}` : `${n} not measured`)).join(', '));
     check('a clear space of a third of the capital height stands on both sides of each mark', shapes.every(([, v]) => v && v.before >= v.cap / 3 - 0.3 && v.after >= v.cap / 3 - 0.3), shapes.map(([n, v]) => (v ? `${n} ${v.before.toFixed(1)} and ${v.after.toFixed(1)} px for ${(v.cap / 3).toFixed(1)} px` : `${n} not measured`)).join(', '));
     const named = typed.lives.flat().filter((v) => v.name);
     const set = (v) => v.faces[0]?.split('|') ?? [];
