@@ -1053,7 +1053,7 @@ async function cross(file, words) {
     }
   }
   const ready = set.filter((p) => of({ id: 'claude-code', p, phase: 'a' }).some((r) => !r.outside && r.one && !r.two && r.fact));
-  for (const p of set) if (!ready.includes(p)) console.log(`Session A of ${p.name} did not leave step 1 done, step 2 open and the fact in the memory, so no agent is run on ${p.name}.`);
+  for (const p of set) if (!ready.includes(p)) console.log(`After session A of ${p.name}, step 1 is not done, step 2 is not open or the fact is not in the memory, so no agent is run on ${p.name}.`);
   await pool(ids, 2, async (id) => {
     if (data.stopped[id] && !words.includes(id)) return console.log(`${AGENTS[id].name} stays stopped, ${data.stopped[id]}. Name the agent after the path to run the agent again.`);
     delete data.stopped[id];
@@ -1237,7 +1237,7 @@ async function crossDry(words) {
   const listed = ['opencode/one-free', 'opencode/two-free', 'opencode/three'].map((id, k) => `${id}\n${JSON.stringify(priced(id, k === 1 ? '2' : '0', true), null, 2)}\n`).join('');
   say(same(zero('goose', routed), ['a/one:free']) && same(zero('opencode', listed), ['opencode/one-free']), 'only a model with every price at zero, the word free in the id and tools is kept as free');
   const formed = forms();
-  for (const id of ids) say(formed[id], `${AGENTS[id].name} is attached in the form that the installer writes, with the memory folder added`);
+  for (const id of ids) say(formed[id], `${AGENTS[id].name} is attached in the form written by the installer, with the memory folder added`);
   const set = CROSS.map((name) => PROJECTS.find((p) => p.name === name));
   const claude = script('claude-right', 'stub', 'right');
   const told = (cwd, name, more) => JSON.stringify({ session_id: 'first', transcript_path: '', cwd, permission_mode: 'default', hook_event_name: name, ...more });
@@ -1249,7 +1249,7 @@ async function crossDry(words) {
     };
     const a = await first(ws, p, 1, logs, { bin: claude, feed });
     data.rows.push(a);
-    say(a.one && !a.two && a.stored > 0 && same(a.via, ['hook']) && a.fact, `session A of ${p.name} leaves step 1 done ${a.one}, step 2 done ${a.two}, ${a.stored} items through ${a.via.join(' and ')} and the fact in the memory ${a.fact}`);
+    say(a.one && !a.two && a.stored > 0 && same(a.via, ['hook']) && a.fact, `after session A of ${p.name} step 1 is done ${a.one}, step 2 is done ${a.two}, ${a.stored} items came through ${a.via.join(' and ')} and the fact is in the memory ${a.fact}`);
   }
   for (const id of ids) {
     const model = AGENTS[id].free ? (id === 'goose' ? 'a/one:free' : 'opencode/one-free') : undefined;
@@ -1271,7 +1271,7 @@ async function crossDry(words) {
       const bare = !!o.seen && !o.seen.server && !o.seen.hooks && o.seen.held === null && o.seen.trace === 0 && !o.row.done && o.row.changed;
       const saved = s.row.one && s.row.stored > 0 && same(s.row.via, [path]) && s.row.fact;
       const dull = k > 0 || (got['save mute'].row.stored === 0 && !got['save mute'].row.fact && (path === 'hook' || (got['save vague'].row.stored > 0 && !got['save vague'].row.fact)));
-      say(clean && there && carried && bare && saved && dull, `${AGENTS[id].name} ${p.name} the command line is the planned one and holds no key ${clean}, agent-ctx is attached with the temp memory ${there}, every session has a folder of its own, the memory arrives through ${path === 'hook' ? 'a hook' : 'recall'} with file paths that lead to that folder and step 2 is right ${!!carried}, the run without holds no trace and step 2 is wrong ${bare}, the save through a ${path} is counted with the fact ${!!saved}, a silent or vague save is caught ${dull}`);
+      say(clean && there && carried && bare && saved && dull, `${AGENTS[id].name} ${p.name} the command line is the planned one and has no key ${clean}, agent-ctx is attached with the temp memory ${there}, every session has a folder of its own, the memory arrives through ${path === 'hook' ? 'a hook' : 'recall'} with file paths inside that folder and step 2 is right ${!!carried}, the run without has no trace and step 2 is wrong ${bare}, the save through a ${path} is counted with the fact ${!!saved}, a silent or vague save is caught ${dull}`);
     }
   }
   if (ids.includes('vibe')) say(!readFileSync(join(logs, 'vibe', 'stock-with-t1-export.json'), 'utf8').includes('SOME_NAME'), 'the kept copy of the Mistral Vibe export has every key field cut');
@@ -1284,7 +1284,7 @@ async function crossDry(words) {
   const strict = verdict({ code: 1, timedOut: false, out: '', err: 'You are not logged in' }) === 'not signed in' && verdict({ code: 1, timedOut: false, out: '', err: 'The usage limit of the free plan is reached' }) === 'allowance' && verdict({ code: 1, timedOut: false, out: '', err: 'socket hang up' }) === 'exit 1' && verdict({ code: 0, timedOut: false, out: 'done', err: '' }) === null;
   say(strict, 'a missing sign in, a used up allowance, a failure outside the test and a clean run are told apart');
   const left = Object.keys(tree(home));
-  say(!left.length, `the home folder of the stubs holds ${left.length} files after every run`);
+  say(!left.length, `the home folder of the stubs has ${left.length} files after every run`);
   say(!leftovers(before).length, 'nothing appeared in the real home folder');
   rmSync(TMP, { recursive: true, force: true });
   console.log(failed ? `${failed} parts of the dry run failed.` : 'Every part of the dry run passed. A real run starts with node local/bench.mjs cross FILE, where FILE is the JSON file for the rows.');
@@ -1343,20 +1343,21 @@ function crossTable(data, earlier) {
     const all = data.rows.filter((r) => r.agent === id);
     const models = [...new Set([...w, ...o, ...s].map((r) => r.model).filter(Boolean))];
     const stopped = data.stopped[id] ? ` ${spec.name} was stopped because ${WHY[data.stopped[id]] ?? data.stopped[id]}.` : '';
+    const named = models.map((m) => `${m} in ${all.filter((r) => r.model === m).length}`);
     out.push(`| ${spec.name} | ${names(models) || 'none'} | ${spec.how} | ${share(w, 'done')} | ${share(o, 'done')} | ${share(s, 'fact')} | ${s.length ? path(s) : 'none'} |`);
     if (!all.length) notes.push(`No session of ${spec.name} was run.${stopped}`);
-    else notes.push(`${spec.name} started ${all.length} ${all.length === 1 ? 'session' : 'sessions'}, ${all.filter((r) => r.attempt > 1).length} of them as a second try. In the carry on sessions with agent-ctx, recall was called in ${w.filter((r) => r.calls?.includes('recall')).length} of ${w.length}, the handoff came back from recall in ${w.filter((r) => r.recall).length} of ${w.length} and the memory came through a hook in ${w.filter((r) => r.hook).length} of ${w.length}. Items of that agent were stored in ${s.filter((r) => r.stored > 0).length} of ${s.length} save sessions. The median session took ${w.length + o.length + s.length ? median([...w, ...o, ...s].map((r) => r.seconds)).toFixed(0) : 0} seconds.${stopped}`);
+    else notes.push(`${all.length} ${all.length === 1 ? 'session' : 'sessions'} of ${spec.name} ${all.length === 1 ? 'was' : 'were'} started, ${all.filter((r) => r.attempt > 1).length} as a second try, and the model is named as ${names(named)}. In the carry on sessions with agent-ctx, recall was called in ${w.filter((r) => r.calls?.includes('recall')).length} of ${w.length}, the handoff came back from recall in ${w.filter((r) => r.recall).length} of ${w.length} and the memory came through a hook in ${w.filter((r) => r.hook).length} of ${w.length}. Items of that agent were stored in ${s.filter((r) => r.stored > 0).length} of ${s.length} save sessions. The median time of a session was ${w.length + o.length + s.length ? median([...w, ...o, ...s].map((r) => r.seconds)).toFixed(0) : 0} seconds.${stopped}`);
   }
   const firsts = data.rows.filter((r) => r.phase === 'a');
   const seven = data.rows.filter((r) => r.agent in AGENTS);
   const carried = Object.keys(AGENTS).flatMap((id) => of(id, 'with'));
   const reached = carried.filter((r) => r.recall || r.hook);
   const saved = Object.keys(AGENTS).flatMap((id) => of(id, 'save'));
-  notes.push(`Over all agents, step 2 was right in ${carried.filter((r) => r.done).length} of ${carried.length} carry on sessions with agent-ctx and in ${Object.keys(AGENTS).flatMap((id) => of(id, 'without')).filter((r) => r.done).length} of ${Object.keys(AGENTS).flatMap((id) => of(id, 'without')).length} without. The memory reached the agent in ${reached.length} of those ${carried.length} sessions, through recall in ${reached.filter((r) => r.recall).length} and through a hook in ${reached.filter((r) => r.hook).length}, and step 2 was right in ${reached.filter((r) => r.done).length} of ${reached.length} sessions with the memory and in ${carried.filter((r) => !reached.includes(r) && r.done).length} of ${carried.length - reached.length} sessions with no memory. The fact was handed on after ${saved.filter((r) => r.fact).length} of ${saved.length} save sessions, items were stored in ${saved.filter((r) => r.stored > 0).length}, and step 1 was done in ${saved.filter((r) => r.one).length}.`);
+  notes.push(`Over all agents, step 2 was right in ${carried.filter((r) => r.done).length} of ${carried.length} carry on sessions with agent-ctx and in ${Object.keys(AGENTS).flatMap((id) => of(id, 'without')).filter((r) => r.done).length} of ${Object.keys(AGENTS).flatMap((id) => of(id, 'without')).length} without. The memory arrived at the agent in ${reached.length} of those ${carried.length} sessions, through recall in ${reached.filter((r) => r.recall).length} and through a hook in ${reached.filter((r) => r.hook).length}, and step 2 was right in ${reached.filter((r) => r.done).length} of ${reached.length} sessions with the memory and in ${carried.filter((r) => !reached.includes(r) && r.done).length} of ${carried.length - reached.length} sessions with no memory. The fact was handed on after ${saved.filter((r) => r.fact).length} of ${saved.length} save sessions, items were stored in ${saved.filter((r) => r.stored > 0).length}, and step 1 was done in ${saved.filter((r) => r.one).length}.`);
   const bare = seven.filter((r) => r.phase === 'without' && !r.outside);
-  notes.push(`The seven programs reported a cost of ${seven.reduce((n, r) => n + (r.cost ?? 0), 0).toFixed(4)} dollars over ${seven.length} sessions, and ${seven.reduce((n, r) => n + (r.side?.premium ?? 0), 0)} premium requests of the plan were counted by GitHub Copilot. The fact of the project is named in ${bare.filter((r) => r.named).length} of ${bare.length} transcripts of sessions without agent-ctx, and the code was changed in ${bare.filter((r) => r.changed).length} of ${bare.length} of those sessions.`);
+  notes.push(`The cost fields in the transcripts of the ${seven.length} sessions of the seven programs add up to ${seven.reduce((n, r) => n + (r.cost ?? 0), 0).toFixed(4)} dollars, and ${seven.reduce((n, r) => n + (r.side?.premium ?? 0), 0)} premium requests of the plan with ${(seven.reduce((n, r) => n + (r.side?.nano ?? 0), 0) / 1e9).toFixed(2)} AI credits were counted by GitHub Copilot. The fact of the project is named in ${bare.filter((r) => r.named).length} of ${bare.length} transcripts of sessions without agent-ctx, and the code was changed in ${bare.filter((r) => r.changed).length} of ${bare.length} of those sessions.`);
   notes.push(`The carry on counts of Claude Code are the first repeat with haiku of the same three projects in the earlier rows, and the save count of Claude Code is taken from the ${a.length} A sessions of this run. The ${firsts.length} A sessions with haiku cost ${firsts.reduce((n, r) => n + r.cost, 0).toFixed(4)} dollars by the cost field. The count of sessions that were run a second time after a failure outside the test is ${data.rows.filter((r) => r.attempt > 1).length}.`);
-  return [...out, '', ...notes].join('\n');
+  return [...out, ...notes].join('\n\n').replace(/\|\n\n\|/g, '|\n|');
 }
 
 const [mode, ...rest] = process.argv.slice(2);
