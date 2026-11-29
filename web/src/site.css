@@ -100,20 +100,20 @@
   }
 
   .site-logo[data-draw='run'] [data-part] {
-    animation: site-logo-fill 1.5s linear calc(0.12s + var(--at)) backwards;
+    animation: site-logo-fill 1.125s linear calc(0.09s + var(--at)) backwards;
   }
 
   .site-logo[data-draw='run'] [data-line] {
-    animation: site-logo-line 1.5s linear calc(0.12s + var(--at)) backwards;
+    animation: site-logo-line 1.125s linear calc(0.09s + var(--at)) backwards;
   }
 
   @media (hover: hover) and (pointer: fine) {
     .site-logo[data-draw='done']:hover [data-part] {
-      animation: site-logo-refill 0.78s linear calc(var(--at) * 0.45);
+      animation: site-logo-refill 0.78s linear calc(var(--at) * 0.6);
     }
 
     .site-logo[data-draw='done']:hover [data-line] {
-      animation: site-logo-line 0.78s linear calc(var(--at) * 0.45) backwards;
+      animation: site-logo-line 0.78s linear calc(var(--at) * 0.6) backwards;
     }
   }
 }
