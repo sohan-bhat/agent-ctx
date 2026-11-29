@@ -26,13 +26,17 @@ const FIRST = /^assets\/(?:atkinson-hyperlegible-next|jetbrains-mono)-latin-wght
 const early = (base: string): Plugin => ({
   name: 'early',
   apply: 'build',
+  buildStart() {
+    this.emitFile({ type: 'chunk', id: path.join(here, 'src', 'warm.ts'), name: 'warm' });
+  },
   transformIndexHtml: {
     order: 'post',
-    handler(_html, ctx) {
+    handler(html, ctx) {
       const files = Object.values(ctx.bundle ?? {});
       const fonts = files.filter((f) => FIRST.test(f.fileName)).map((f) => ({ rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: true, href: `${base}${f.fileName}` }));
       const scene = files.filter((f) => f.type === 'chunk' && f.isDynamicEntry && f.name === 'Scene').map((f) => ({ rel: 'modulepreload', crossorigin: true, fetchpriority: 'low', href: `${base}${f.fileName}` }));
-      return [...fonts, ...scene].map((attrs) => ({ tag: 'link', attrs, injectTo: 'head' as const }));
+      const warm = files.filter((f) => f.type === 'chunk' && f.isEntry && f.name === 'warm').map((f) => `<script type="module" crossorigin src="${base}${f.fileName}"></script>\n    `).join('');
+      return { html: html.replace('<script type="module"', `${warm}<script type="module"`), tags: [...fonts, ...scene].map((attrs) => ({ tag: 'link', attrs, injectTo: 'head' as const })) };
     },
   },
 });
