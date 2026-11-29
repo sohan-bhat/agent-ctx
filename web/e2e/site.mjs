@@ -21,20 +21,20 @@ const NAMES = ['Claude Code', 'Cursor', 'Codex', 'Antigravity', 'Grok Build', 'M
 const OPEN = 'Your context follows you';
 const LEADS = ['from', 'to'];
 const MARKS = {
-  'amp-on-dark.svg': '3c2a38b678b384d73558330e225498fb987e44895591dae22eac9826cc9b5e55',
-  'amp-on-light.svg': '25153838590e120c0c1b70a0d3e9b61b227f1fda66d750c5767daf5001459857',
   'antigravity.svg': 'd775965ea1f8060538c15f758a3e22487317211fcb6051333b5e023f35aa726f',
   'claude.svg': '6d53db4be375e899c937c26cf16684a80d6e869b1928d72b37748bef2560e219',
   'cline-on-dark.svg': 'b291fd6e5338ebedb248c340a549221de517acd3b0d17158b07f334173ccd2c6',
   'cline-on-light.svg': 'a34dcb49437c420e107c986e1e63b721d64843e82238ba0c43786447c92e0589',
   'codex-on-dark.svg': '01d158767c4eec0e47bd617e67759c33da0accd1438be1a8d29dfdb99ce87285',
   'codex-on-light.svg': '75c1e9fffa5e8c437bec1d67197a73992bca45d166c6ff23215185dea8fae92a',
-  'copilot-on-dark.svg': 'ae3ac7a6dc1415aeaf7064c7a749d9efd7f1ec49a68450590df7cf0da8d83781',
-  'copilot-on-light.svg': 'd5aa364673444e6158fedb206efa2aa71886b465921d8911de3cb4e7a3a951bc',
   'cursor-on-dark.svg': 'cd0e3e5d8991a4cdd4577f8896cd063105207665165c73e25a1ff918dd367eb7',
   'cursor-on-light.svg': 'c483c02f78eb2619778fdd959e72a9adfac4844854472cd2653d4cbfd60e4d71',
   'devin-on-dark.svg': '91aa298be0c31e2c6d889a78728852f345e7abf996349333abacd91f1f769463',
   'devin-on-light.svg': 'b08ae47766711db160bcb2fd3f8cf16a4d874b074a5d0af9ff78cc6e1210142f',
+  'github-on-dark.svg': 'ccd84c89b1056345608fc3489357f8acc7397e49a3cdc2d418b6c8016911d47b',
+  'github-on-light.svg': '693d7abe6f899646cc2e96856723b45e95f71885a54910b2749f6decdf7e1ee1',
+  'goose-on-dark.png': '2c65dc076e4de0726755ebe9f69b7f5a87e6e724a3580663f1b6b1d7ded66cfc',
+  'goose-on-light.svg': '27cb1fef4a85a1779394dbfd0c7d5285d8cb6b120b36446b1cdbd9aad798da0b',
   'factory.svg': '416ea4962d7b0b8be8bec7f7190c13c22d5f20fdcac401aa72886fd5c81d2fb2',
   'grok-on-dark.svg': 'b20648e2f111d7fbc91f58b22d1e76e9885b68a163cb5a1010f7f11bf5840491',
   'grok-on-light.svg': 'a127a7cd42b0450f7d3827a331b0730aab49fd99c3fe920d172475b9ffc83992',
@@ -42,14 +42,12 @@ const MARKS = {
   'kiro.svg': '774cbc1c7ecec8c935a6091595583d7a92fc8289d6f1db3f071c0f50c61c369f',
   'meta.svg': '9c354dc7d40f7862df2dfb34df05ae08c3e956d55a450379803d6cac6878a63e',
   'mistral.svg': '1455a231b2ffd9b9bc8174e5f516fe3940107a566507353f4a55323b41e34773',
-  'opencode-on-dark.svg': '502ff18efbef0432d8a702481669767c0738d744d18c45d6c3bd3b776d2d6a8e',
-  'opencode-on-light.svg': '8fb1cffb7171c85d4c12a8219250f31a397e316b53e94ca14c171452eb3efed7',
   'warp.svg': 'cbf3e7d8bffb3133e323e09f85906e6be4ccda285b490ab366d174c7ce291848',
   'zed-on-dark.svg': 'c15e0ebdc5487158da18a0606939b7e0df900f801e7982724bc12aee53155869',
   'zed-on-light.svg': '6e765c7cf630c8acd064146127e36a061b59b1bd206ea4870e4285ba59fdace4',
 };
 const GONE = ['5b8121138dcb017642ccf15d9f5cda738e61d8d70a12277c9cf5aeec3e575e81', '5b5d0cfd07cb79ba5d299d80b754e7c91d782dc1199811688dec67a0a11ba240'];
-const WEARS = { 'Claude Code': 'claude', Cursor: 'cursor-on', Codex: 'codex-on', Antigravity: 'antigravity', 'Grok Build': 'grok-on', 'Muse Code': 'meta', 'GitHub Copilot': 'copilot-on', Devin: 'devin-on', Kiro: 'kiro', Junie: 'junie', OpenCode: 'opencode-on', Zed: 'zed-on', Cline: 'cline-on', Warp: 'warp', Amp: 'amp-on', Droid: 'factory', 'Mistral Vibe': 'mistral', 'Claude desktop': 'claude' };
+const WEARS = { 'Claude Code': 'claude', Cursor: 'cursor-on', Codex: 'codex-on', Antigravity: 'antigravity', 'Grok Build': 'grok-on', 'Muse Code': 'meta', 'GitHub Copilot': 'github-on', Devin: 'devin-on', Kiro: 'kiro', Junie: 'junie', Zed: 'zed-on', Cline: 'cline-on', Warp: 'warp', goose: 'goose-on', Droid: 'factory', 'Mistral Vibe': 'mistral', 'Claude desktop': 'claude' };
 const SANS = ['Typed Sans', 440, 0.943];
 const TIKTOK = ['TikTok Sans', 410, 0.961];
 const FACES = { 'Claude Code': ['Castoro', 400, 1.042], Cursor: ['Hedvig Letters Sans', 400, 0.957], Codex: ['Figtree', 430, 0.995], Antigravity: ['Google Sans Flex', 400, 0.976], 'Grok Build': TIKTOK, 'Muse Code': ['Google Sans Flex', 400, 0.976], 'GitHub Copilot': SANS, Devin: ['Google Sans Flex', 400, 0.976], Kiro: ['Nunito Sans', 400, 1.021], Junie: ['JetBrains Mono', 420, 0.905], OpenCode: ['Roboto Mono', 400, 0.943], Zed: ['Typed Serif', 400, 0.961], Cline: ['Stack Sans Headline', 330, 0.888], Warp: ['Azeret Mono', 350, 0.905], goose: SANS, Amp: TIKTOK, Droid: ['Geist', 420, 0.939], 'Mistral Vibe': TIKTOK, 'Claude desktop': ['Castoro', 400, 1.042] };
@@ -57,7 +55,6 @@ const FILES = ['azeret-mono', 'castoro', 'figtree', 'geist', 'google-sans-flex',
 const EARLY = ['castoro', 'hedvig-letters-sans'];
 const RESERVED = { 'typed-sans': ['Typed Sans', 'Mona'], 'typed-serif': ['Typed Serif', 'Plex'] };
 const TINT = { Kiro: 266, Junie: 125, 'Mistral Vibe': 18 };
-const HANG = { Amp: [20.03, 112, 143.11] };
 const SETUP = path.join(web, '..', 'docs', 'setup.md');
 const FULL = NAMES.map((n) => (WEARS[n] ? `*${n}` : n));
 const sum = (data) => crypto.createHash('sha256').update(data).digest('hex');
@@ -67,7 +64,8 @@ const worn = (address) => {
   const hash = fs.existsSync(file) ? sum(fs.readFileSync(file)) : '';
   return Object.keys(MARKS).find((k) => MARKS[k] === hash) ?? 'unknown';
 };
-const right = (name, file, ground) => (WEARS[name] ? file === (WEARS[name].endsWith('-on') ? `${WEARS[name]}-${ground}.svg` : `${WEARS[name]}.svg`) : file === '');
+const bare = (file) => file.replace(/\.(?:svg|png)$/, '');
+const right = (name, file, ground) => (WEARS[name] ? bare(file) === (WEARS[name].endsWith('-on') ? `${WEARS[name]}-${ground}` : WEARS[name]) : file === '');
 const told = (file) => {
   const d = fs.readFileSync(file);
   if (d.toString('latin1', 0, 4) !== 'wOF2') return '';
@@ -148,7 +146,7 @@ const schemes = (process.env.SCHEMES ?? 'dark,light').split(',');
 const shots = process.env.SHOTS;
 const walks = process.env.WALKS?.split(',');
 const GROUND = { light: 'rgb(250, 250, 250)', dark: 'rgb(20, 20, 20)' };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const results = [];
 
 const check = (name, ok, detail = '') => {
@@ -417,7 +415,12 @@ const shape = (page) =>
       if (!el || el.closest('[data-site=faq], [data-site=demo], .sr-only, script, style') || !el.checkVisibility({ visibilityProperty: true })) continue;
       words += count(node.textContent);
     }
-    const items = [...document.querySelectorAll('[data-site=faq] h3')].map((h) => ({ q: h.textContent.trim(), a: h.nextElementSibling?.tagName === 'P' ? h.nextElementSibling.textContent.trim() : '' }));
+    const deco = (a) => {
+      const c = getComputedStyle(a);
+      return `${c.textDecorationLine} ${c.textDecorationColor} ${c.textDecorationThickness} ${c.textUnderlineOffset}`;
+    };
+    const items = [...document.querySelectorAll('[data-site=faq] h3')].map((h) => ({ q: h.textContent.trim(), a: h.nextElementSibling?.tagName === 'P' ? h.nextElementSibling.textContent.trim() : '', links: [...(h.nextElementSibling?.querySelectorAll('a') ?? [])].map((a) => [a.textContent.trim(), a.href, deco(a)]) }));
+    const kin = [...document.querySelectorAll('footer a, nav a')].map(deco);
     const probe = document.createElement('span');
     probe.style.color = 'var(--border)';
     document.body.append(probe);
@@ -465,6 +468,7 @@ const shape = (page) =>
       live: !!typed?.closest('[aria-live], [role=status], [role=alert], [role=log]') || !!typed?.querySelector('[aria-live]'),
       kept: localStorage.length + sessionStorage.length,
       cookie: document.cookie,
+      kin,
     };
   });
 
@@ -587,6 +591,7 @@ const watch = (page) =>
           before: seen.left - (unit.closest('[data-site=box]').getBoundingClientRect().left + 1),
           after: first.left - seen.right,
           logo: logo.length ? Math.max(...logo.map((v) => v.bottom)) - Math.min(...logo.map((v) => v.top)) : 0,
+          dense: img.naturalHeight / r.height,
         };
       };
       const look = () => {
@@ -749,7 +754,7 @@ const typedOf = (page) =>
       gone: list(t.gone),
       rested: window.__rested ?? null,
       starts: t.moved.filter((v) => v !== null),
-      timing: { paint: performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint')?.startTime ?? NaN, fonts: performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.woff2')).map((e) => [e.name.split('/').pop(), e.startTime, e.responseEnd]), marks: performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.svg') && !/favicon/.test(e.name)).map((e) => [e.name.split('/').pop(), e.startTime]) },
+      timing: { paint: performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint')?.startTime ?? NaN, fonts: performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.woff2')).map((e) => [e.name.split('/').pop(), e.startTime, e.responseEnd]), marks: performance.getEntriesByType('resource').filter((e) => /\.(?:svg|png)$/.test(e.name) && !/favicon/.test(e.name)).map((e) => [e.name.split('/').pop(), e.startTime]) },
       open: list(t.open),
       stack: [first, words[0], spots[0]?.getBoundingClientRect(), words[1], spots[1]?.getBoundingClientRect(), end].map(row),
       place: t.place.map(list),
@@ -908,7 +913,7 @@ async function walk(b, site, w, h, scheme) {
     await tap(toggle).catch(() => {});
     const worn1 = (await wears()).map(worn);
     const swapped = worn0.map((v, i) => [v, worn1[i]]).filter(([v, x]) => v && x);
-    check(`${tag} the marks follow the theme switch at once`, swapped.some(([v]) => v.includes('-on-')) && swapped.every(([v, x]) => (v.includes('-on-') ? v.endsWith(`-on-${scheme}.svg`) && x === v.replace(`-on-${scheme}.svg`, `-on-${other}.svg`) : x === v)), swapped.map((v) => v.join(' then ')).join(', '));
+    check(`${tag} the marks follow the theme switch at once`, swapped.some(([v]) => v.includes('-on-')) && swapped.every(([v, x]) => (v.includes('-on-') ? bare(v).endsWith(`-on-${scheme}`) && bare(x) === bare(v).replace(`-on-${scheme}`, `-on-${other}`) : x === v)), swapped.map((v) => v.join(' then ')).join(', '));
     await tap(toggle).catch(() => {});
     scene = await centre(page);
     const flip = async () => {
@@ -1013,7 +1018,7 @@ async function walk(b, site, w, h, scheme) {
     check(`${tag} nine questions exist and each has an answer of one or two sentences`, s.items.length === 9 && !weak.length, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
     const rowed = s.rows.length === 9;
     const honest = s.items.find((v) => v.q === 'Is agent-ctx made by one of these companies?');
-    check(`${tag} one FAQ row says that agent-ctx is independent of every company named on the page`, honest?.a === 'agent-ctx is an independent open source project and is not affiliated with, endorsed by or sponsored by any company named on this page. Every product name and logo belongs to the company that owns that product.', honest?.a ?? 'missing');
+    check(`${tag} one FAQ row says that agent-ctx is independent of every company named on the page and that Junie and the Junie logo belong to JetBrains, with one link to www.jetbrains.com in the style of the other links`, honest?.a === 'agent-ctx is an independent open source project and is not affiliated with, endorsed by or sponsored by any company named on this page. Every product name and logo belongs to the company that owns that product, and Junie and the Junie logo belong to JetBrains.' && honest.links.length === 1 && honest.links[0][0] === 'JetBrains' && honest.links[0][1] === 'https://www.jetbrains.com/' && s.kin.length > 1 && s.kin.every((v) => v === honest.links[0][2]), `${honest?.a ?? 'missing'} with the links ${honest?.links.map((v) => `${v[0]} to ${v[1]} in ${v[2]}`).join(', ') || 'none'} against ${[...new Set(s.kin)].join(' or ')}`);
     const listed = [...new Set(fs.readFileSync(SETUP, 'utf8').split('\n').map((l) => /^\| ([^|`]+?) \| /.exec(l)?.[1]).filter((v) => v && !/^(?:For|The program|The memory)\b/.test(v)).map((v) => v.replace(/^The /, '').replace(/ (?:after the (?:curl|npx) line|on macOS and Linux|on macOS|on Linux|on Windows)$/, '')))];
     const agents = s.items.find((v) => v.q === 'Which agents work with agent-ctx?')?.a ?? '';
     const spots = listed.map((n) => agents.indexOf(n));
@@ -1599,8 +1604,9 @@ async function random(b, site) {
     check('on the dark ground each name with two mark files shows the light file and each other name shows the one file of that name', NAMES.every((n, i) => n in typed.files && right(n, files[i], 'dark')), NAMES.map((n, i) => `${n} ${files[i] || 'none'}`).join(', '));
     check('no mark ever has an animation, a transition, a filter, a mask, a blend mode, a transform or an opacity below 1, and every mark is drawn in the ratio of the file', typed.marks > 100 && typed.spoiled === 0, `${typed.spoiled} of ${typed.marks} looks at a mark${typed.why.length ? `, ${typed.why.join(' and ')}` : ''}`);
     const shapes = NAMES.filter((n) => WEARS[n]).map((n) => [n, typed.shape[n]]);
-    const upper = (n) => (HANG[n] ? (HANG[n][1] - HANG[n][0]) / (HANG[n][2] - HANG[n][0]) : 1);
-    check('the visible shape of each mark is as tall as the capital letters of that name within one pixel, sits on the baseline and is lower than the mark in the h1, and the letters of the Amp wordmark stand on the baseline with the descender below', shapes.every(([n, v]) => v && Math.abs(v.tall * upper(n) - v.cap) <= 1 && Math.abs(v.sit - v.tall * (1 - upper(n))) <= 1 && v.logo > 0 && v.tall < v.logo), shapes.map(([n, v]) => (v ? `${n} ${(v.tall * upper(n)).toFixed(1)} of ${v.cap.toFixed(1)} px, ${v.sit.toFixed(1)} px under the baseline${HANG[n] ? ` for a descender of ${(v.tall * (1 - upper(n))).toFixed(1)} px` : ''}` : `${n} not measured`)).join(', '));
+    check('the visible shape of each mark is as tall as the capital letters of that name within one pixel, sits on the baseline and is lower than the mark in the h1', shapes.every(([, v]) => v && Math.abs(v.tall - v.cap) <= 1 && Math.abs(v.sit) <= 1 && v.logo > 0 && v.tall < v.logo), shapes.map(([n, v]) => (v ? `${n} ${v.tall.toFixed(1)} of ${v.cap.toFixed(1)} px, ${v.sit.toFixed(1)} px off the baseline` : `${n} not measured`)).join(', '));
+    const goose = typed.shape.goose;
+    check('the goose PNG on the dark ground holds at least two image pixels per CSS pixel at the size on the page', worn(typed.files.goose) === 'goose-on-dark.png' && goose?.dense >= 2, goose ? `${worn(typed.files.goose)} with ${goose.dense.toFixed(1)} image pixels per CSS pixel` : 'goose not measured')
     check('a clear space of a third of the capital height stands on both sides of each mark', shapes.every(([, v]) => v && v.before >= v.cap / 3 - 0.3 && v.after >= v.cap / 3 - 0.3), shapes.map(([n, v]) => (v ? `${n} ${v.before.toFixed(1)} and ${v.after.toFixed(1)} px for ${(v.cap / 3).toFixed(1)} px` : `${n} not measured`)).join(', '));
     const named = typed.lives.flat().filter((v) => v.name);
     const set = (v) => v.faces[0]?.split('|') ?? [];
@@ -1615,7 +1621,7 @@ async function random(b, site) {
     check('the letters of each name are drawn in the open face at the weight and the size factor of the table', drawn.every(([n, v]) => v && v.family === FACES[n][0] && Number(v.weight) === FACES[n][1] && Math.abs(v.size - typed.em * FACES[n][2]) < 0.02 && Math.abs(v.text - v.wide) < 0.6 && v.held < 0.1 && v.apart > 0.6), drawn.map(([n, v]) => (v ? `${n} ${v.family} ${v.weight} at ${v.size.toFixed(2)} px, ${v.text.toFixed(1)} px wide for ${v.wide.toFixed(1)} px in that face, ${v.held.toFixed(2)} px apart over a serif and a mono fallback against ${v.apart.toFixed(1)} px without the face` : `${n} not seen`)).join(', '));
     check('the small letters of each face are as tall as the small letters of the page font within half a pixel', drawn.every(([, v]) => v && Math.abs(v.low - v.base) <= 0.5), drawn.map(([n, v]) => (v ? `${n} ${v.low.toFixed(2)} of ${v.base.toFixed(2)} px` : `${n} not seen`)).join(', '));
     const loads = typed.timing.fonts.filter(([f]) => FILES.some((k) => f.startsWith(`${k}-`)));
-    const kinds = [...FILES, ...Object.keys(MARKS).map((k) => k.replace('.svg', ''))].sort((a, z) => z.length - a.length);
+    const kinds = [...FILES, ...Object.keys(MARKS).map(bare)].sort((a, z) => z.length - a.length);
     const kind = (f) => kinds.find((k) => f.startsWith(`${k}-`)) ?? f;
     const soon = (list) => list.filter(([, at]) => at < typed.rested).map(([f]) => kind(f)).sort();
     const late = (list) => list.filter(([, at]) => at >= typed.rested).map(([f]) => kind(f)).sort();
@@ -1652,7 +1658,7 @@ async function random(b, site) {
       const tones = [await hues(b, site, 'dark', typed.units), await hues(b, site, 'light', two.typed.units)];
       const plain = NAMES.filter((n) => WEARS[n]?.endsWith('-on') || ['warp', 'factory'].includes(WEARS[n]));
       const turn = (a, z) => Math.min(Math.abs(a - z), 360 - Math.abs(a - z));
-      check('Antigravity and Muse Code each draw more than one hue in the box at four times the size, Kiro, Junie and Mistral Vibe draw the hue of the company colour, and the marks of Cursor, Codex, Grok Build and the other names in black and white draw no hue', tones.every((v) => COLOUR.every((n) => v[n] > 1) && Object.entries(TINT).every(([n, hue]) => v[n] >= 1 && turn(v[`${n} top`], hue) <= 4) && plain.length === 11 && plain.every((n) => v[n] === 0)), tones.map((v, i) => `${i ? 'light' : 'dark'} ${NAMES.filter((n) => n in v).map((n) => `${n} ${v[n]}${n in TINT ? ` at ${v[`${n} top`]} degrees` : ''}`).join(', ')}`).join(' and '));
+      check('Antigravity and Muse Code each draw more than one hue in the box at four times the size, Kiro, Junie and Mistral Vibe draw the hue of the company colour, and the marks of Cursor, Codex, Grok Build and the other names in black and white draw no hue', tones.every((v) => COLOUR.every((n) => v[n] > 1) && Object.entries(TINT).every(([n, hue]) => v[n] >= 1 && turn(v[`${n} top`], hue) <= 4) && plain.length === 10 && plain.every((n) => v[n] === 0)), tones.map((v, i) => `${i ? 'light' : 'dark'} ${NAMES.filter((n) => n in v).map((n) => `${n} ${v[n]}${n in TINT ? ` at ${v[`${n} top`]} degrees` : ''}`).join(', ')}`).join(' and '));
     } finally {
       await two.ctx.close();
     }
