@@ -34,20 +34,45 @@ import {
 } from "@/story";
 import { useReduced } from "@/lib/utils";
 import { Space } from "@/views/Space";
+import azeret from "./faces/azeret-mono.woff2";
 import castoro from "./faces/castoro.woff2";
 import figtree from "./faces/figtree.woff2";
+import geist from "./faces/geist.woff2";
 import flex from "./faces/google-sans-flex.woff2";
 import hedvig from "./faces/hedvig-letters-sans.woff2";
+import jetbrains from "./faces/jetbrains-mono-subset.woff2";
+import nunito from "./faces/nunito-sans.woff2";
+import roboto from "./faces/roboto-mono.woff2";
+import stack from "./faces/stack-sans-headline.woff2";
 import tiktok from "./faces/tiktok-sans.woff2";
+import typedSans from "./faces/typed-sans.woff2";
+import typedSerif from "./faces/typed-serif.woff2";
+import ampOnDark from "./marks/amp-on-dark.svg";
+import ampOnLight from "./marks/amp-on-light.svg";
 import antigravity from "./marks/antigravity.svg";
 import claude from "./marks/claude.svg";
+import clineOnDark from "./marks/cline-on-dark.svg";
+import clineOnLight from "./marks/cline-on-light.svg";
 import codexOnDark from "./marks/codex-on-dark.svg";
 import codexOnLight from "./marks/codex-on-light.svg";
+import copilotOnDark from "./marks/copilot-on-dark.svg";
+import copilotOnLight from "./marks/copilot-on-light.svg";
 import cursorOnDark from "./marks/cursor-on-dark.svg";
 import cursorOnLight from "./marks/cursor-on-light.svg";
+import devinOnDark from "./marks/devin-on-dark.svg";
+import devinOnLight from "./marks/devin-on-light.svg";
+import factory from "./marks/factory.svg";
 import grokOnDark from "./marks/grok-on-dark.svg";
 import grokOnLight from "./marks/grok-on-light.svg";
+import junie from "./marks/junie.svg";
+import kiro from "./marks/kiro.svg";
 import meta from "./marks/meta.svg";
+import mistral from "./marks/mistral.svg";
+import opencodeOnDark from "./marks/opencode-on-dark.svg";
+import opencodeOnLight from "./marks/opencode-on-light.svg";
+import warp from "./marks/warp.svg";
+import zedOnDark from "./marks/zed-on-dark.svg";
+import zedOnLight from "./marks/zed-on-light.svg";
 import ROOM from "./room.json";
 import "./index.css";
 import "./site.css";
@@ -94,6 +119,13 @@ const FLEX = {
   size: 0.976,
   file: flex,
 };
+const TIKTOK = { family: "TikTok Sans", weight: 410, size: 0.961, file: tiktok };
+const SANS = { family: "Typed Sans", weight: 440, size: 0.943, file: typedSans };
+const sign = (files: string[], size: number[], box: number[]) => ({
+  files,
+  size,
+  box,
+});
 const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
   { name: "Claude Code", mark: SPARK, face: SERIF },
   {
@@ -135,7 +167,7 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
       size: [1024, 1024],
       box: [0, 0, 1024, 987.31],
     },
-    face: { family: "TikTok Sans", weight: 410, size: 0.961, file: tiktok },
+    face: TIKTOK,
   },
   {
     name: "Muse Code",
@@ -146,6 +178,80 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
       least: 12,
     },
     face: FLEX,
+  },
+  {
+    name: "GitHub Copilot",
+    mark: sign([copilotOnDark, copilotOnLight], [96, 96], [0, 7.92, 96, 88.08]),
+    face: SANS,
+  },
+  {
+    name: "Devin",
+    mark: sign([devinOnDark, devinOnLight], [71, 80], [0, 0, 70.27, 80]),
+    face: FLEX,
+  },
+  {
+    name: "Kiro",
+    mark: sign([kiro, kiro], [1200, 1200], [0, 0, 1200, 1200]),
+    face: { family: "Nunito Sans", weight: 400, size: 1.021, file: nunito },
+  },
+  {
+    name: "Junie",
+    mark: sign([junie, junie], [48, 48], [0, 0, 48, 48]),
+    face: {
+      family: "JetBrains Mono",
+      weight: 420,
+      size: 0.905,
+      file: jetbrains,
+    },
+  },
+  {
+    name: "OpenCode",
+    mark: sign(
+      [opencodeOnDark, opencodeOnLight],
+      [240, 300],
+      [0, 0, 239.94, 300],
+    ),
+    face: { family: "Roboto Mono", weight: 400, size: 0.943, file: roboto },
+  },
+  {
+    name: "Zed",
+    mark: sign([zedOnDark, zedOnLight], [90, 90], [0, 0, 90, 90]),
+    face: { family: "Typed Serif", weight: 400, size: 0.961, file: typedSerif },
+  },
+  {
+    name: "Cline",
+    mark: sign(
+      [clineOnDark, clineOnLight],
+      [112, 112],
+      [6.73, 6.4, 105.27, 96.03],
+    ),
+    face: {
+      family: "Stack Sans Headline",
+      weight: 330,
+      size: 0.888,
+      file: stack,
+    },
+  },
+  {
+    name: "Warp",
+    mark: sign([warp, warp], [37, 35], [0, 0, 36.22, 33.91]),
+    face: { family: "Azeret Mono", weight: 350, size: 0.905, file: azeret },
+  },
+  { name: "goose", mark: null, face: SANS },
+  {
+    name: "Amp",
+    mark: sign([ampOnDark, ampOnLight], [281, 144], [0, 20.03, 280.59, 143.11]),
+    face: TIKTOK,
+  },
+  {
+    name: "Droid",
+    mark: sign([factory, factory], [508, 508], [0, 0, 508, 508]),
+    face: { family: "Geist", weight: 420, size: 0.939, file: geist },
+  },
+  {
+    name: "Mistral Vibe",
+    mark: sign([mistral, mistral], [32, 32], [0, 0, 32, 32]),
+    face: TIKTOK,
   },
   { name: "Claude desktop", mark: SPARK, face: SERIF },
 ];
