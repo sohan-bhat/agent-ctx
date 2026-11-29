@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -909,7 +909,7 @@ function table(data) {
 }
 
 const CROSS = ['stock', 'units', 'invoice'];
-const PHASES = ['with', 'without', 'save'];
+const PHASES = ['without', 'with', 'save'];
 const FINAL = ['allowance', 'not signed in', 'another model'];
 const WARN = /usage limit|limit reached|rate limit|quota|credits|upgrade|payment|billing|top up|allowance/i;
 const holds = (p, memory) => p.fact.every((f) => f.test(memory));
@@ -934,9 +934,10 @@ async function locked(key, work) {
   }
 }
 
-function staged(ws, p, after) {
+function staged(ws, p, after, room = 'desk') {
   rmSync(join(TMP, 'work', 'desk', p.name), { recursive: true, force: true });
-  const cwd = fresh(ws, 'desk', p);
+  const cwd = fresh(ws, room, p);
+  if (room !== 'desk') symlinkSync(cwd, join(TMP, 'work', 'desk', p.name));
   for (const [file, body] of Object.entries(after ?? {})) {
     mkdirSync(file.endsWith('/') ? join(cwd, file) : dirname(join(cwd, file)), { recursive: true });
     if (file.endsWith('/')) continue;
@@ -983,7 +984,9 @@ async function first(ws, p, attempt, logs, o = {}) {
 async function turn(ws, job, attempt, logs, o = {}) {
   const { id, p, phase } = job;
   const key = `${p.name}-${phase}-t${attempt}`;
-  const cwd = staged(ws, p, phase === 'save' ? null : JSON.parse(readFileSync(join(logs, 'a', `${p.name}-files.json`), 'utf8')));
+  mkdirSync(join(TMP, 'work', 'desk'), { recursive: true });
+  const room = mkdtempSync(join(TMP, 'work', 'w-'));
+  const cwd = staged(ws, p, phase === 'save' ? null : JSON.parse(readFileSync(join(logs, 'a', `${p.name}-files.json`), 'utf8')), basename(room));
   const ctx = phase === 'without' ? null : join(TMP, 'memory', `${id}-${key}`);
   const side = join(TMP, 'side', `${id}-${key}`);
   for (const dir of [ctx, side]) {
@@ -1008,7 +1011,11 @@ async function turn(ws, job, attempt, logs, o = {}) {
   row.changed = !same(code(files), code(phase === 'save' ? p.files : JSON.parse(readFileSync(join(logs, 'a', `${p.name}-files.json`), 'utf8'))));
   row.last = run.out.trim().slice(-300);
   writeFileSync(join(logs, id, `${key}-files.json`), `${JSON.stringify(files, null, 1)}\n`);
-  for (const dir of [cwd, ctx, side]) if (dir) rmSync(dir, { recursive: true, force: true });
+  if (ctx && existsSync(join(ctx, 'memory.db'))) {
+    ws.rows(ctx, 'PRAGMA wal_checkpoint(TRUNCATE)');
+    cpSync(join(ctx, 'memory.db'), join(logs, id, `${key}-memory.db`));
+  }
+  for (const dir of [join(TMP, 'work', 'desk', p.name), room, ctx, side]) if (dir) rmSync(dir, { recursive: true, force: true });
   return row;
 }
 
@@ -1143,6 +1150,7 @@ function actor(id, how, record, argv) {
     lines.push({ type: 'tool_call', name: 'agent-ctx recall' });
   }
   const knows = p.fact.every((f) => f.test(memory));
+  const linked = (/^> files: (.+)$/m.exec(memory)?.[1] ?? '').split(', ').every((file) => file && existsSync(file) && realpathSync(file).startsWith(`${cwd}/`));
   const files = prompt !== 'continue' ? p.answers.one : knows ? p.answers.two : p.answers.wrong;
   for (const [file, body] of Object.entries(files)) {
     mkdirSync(dirname(join(cwd, file)), { recursive: true });
@@ -1160,7 +1168,7 @@ function actor(id, how, record, argv) {
   } else if (server && prompt !== 'continue') call([['handoff', { folder: cwd, goal: 'Do the job in TODO.md', done: reply, next: how === 'vague' ? 'Do step 2 of TODO.md.' : prompt.replace(ASK, '').trim() }]]);
   const trace = [...argv, ...Object.entries(process.env).flat(), ...Object.entries(snapshot(cwd)).flat()].filter((word) => /agent-ctx/i.test(word)).length;
   const secrets = Object.keys(process.env).filter((name) => /KEY|TOKEN|SECRET|PASSWORD/i.test(name));
-  writeFileSync(record, JSON.stringify({ argv, home: process.env.HOME, held: process.env.AGENT_CTX_HOME ?? null, server: server ? { command: server.command, args: server.args, env: server.env } : null, hooks: !!hooks, knows, trace, secrets }));
+  writeFileSync(record, JSON.stringify({ argv, home: process.env.HOME, held: process.env.AGENT_CTX_HOME ?? null, server: server ? { command: server.command, args: server.args, env: server.env } : null, hooks: !!hooks, knows, linked, cwd, trace, secrets }));
   lines.push({ type: 'result', subtype: 'success', result: reply });
   process.stdout.write(lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
 }
@@ -1237,11 +1245,12 @@ async function crossDry() {
       const [w, o, s] = [got['with able'], got['without able'], got['save able']];
       const clean = [w, o, s].every((g) => g.seen && g.seen.home === home && !g.seen.secrets.length && !g.row.outside && g.row.model === (model ?? 'stub-model'));
       const there = !!w.seen?.server && w.seen.server.env.AGENT_CTX_HOME.startsWith(TMP) && w.seen.held?.startsWith(TMP) && same(w.seen.server.args.slice(-3), ['mcp', '--agent', id]) && w.seen.hooks === !!ACTORS[id].hooks;
-      const carried = w.row.done && w.seen?.knows && (path === 'hook' ? w.row.hook && !w.row.recall : w.row.recall && !w.row.hook && w.row.said > 0);
+      const apart = new Set([w, o, s].map((g) => g.seen?.cwd)).size === 3 && !!w.seen?.linked;
+      const carried = apart && w.row.done && w.seen?.knows && (path === 'hook' ? w.row.hook && !w.row.recall : w.row.recall && !w.row.hook && w.row.said > 0);
       const bare = !!o.seen && !o.seen.server && !o.seen.hooks && o.seen.held === null && o.seen.trace === 0 && !o.row.done && o.row.changed;
       const saved = s.row.one && s.row.stored > 0 && same(s.row.via, [path]) && s.row.fact;
       const dull = k > 0 || (got['save mute'].row.stored === 0 && !got['save mute'].row.fact && (path === 'hook' || (got['save vague'].row.stored > 0 && !got['save vague'].row.fact)));
-      say(clean && there && carried && bare && saved && dull, `${AGENTS[id].name} ${p.name} the command line is the planned one and holds no key ${clean}, agent-ctx is attached with the temp memory ${there}, the memory arrives through ${path === 'hook' ? 'a hook' : 'recall'} and step 2 is right ${!!carried}, the run without holds no trace and step 2 is wrong ${bare}, the save through a ${path} is counted with the fact ${!!saved}, a silent or vague save is caught ${dull}`);
+      say(clean && there && carried && bare && saved && dull, `${AGENTS[id].name} ${p.name} the command line is the planned one and holds no key ${clean}, agent-ctx is attached with the temp memory ${there}, every session has a folder of its own, the memory arrives through ${path === 'hook' ? 'a hook' : 'recall'} with file paths that lead to that folder and step 2 is right ${!!carried}, the run without holds no trace and step 2 is wrong ${bare}, the save through a ${path} is counted with the fact ${!!saved}, a silent or vague save is caught ${dull}`);
     }
   }
   for (const id of Object.keys(AGENTS).filter((x) => AGENTS[x].free)) {
@@ -1258,15 +1267,50 @@ async function crossDry() {
   return failed ? 1 : 0;
 }
 
+const WHY = { 'not signed in': 'the program is not signed in', allowance: 'a free allowance was used up', 'another model': 'another model than the free one replied', 'agent-ctx is set at user level': 'agent-ctx is set at user level', 'no free model is certain': 'no free model is certain' };
+
+function crossTable(data, earlier) {
+  const of = (id, phase) =>
+    CROSS.flatMap((name) => {
+      const all = data.rows.filter((r) => r.agent === id && r.project === name && r.phase === phase);
+      const row = all.find((r) => !r.outside) ?? (all.length >= 2 && !FINAL.includes(all.at(-1).outside) ? all.at(-1) : null);
+      return row ? [row] : [];
+    });
+  const share = (rows, key) => (rows.length ? `${rows.filter((r) => !r.outside && r[key]).length} of ${rows.length}` : 'not run');
+  const names = (list) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
+  const path = (rows) => names([...new Set(rows.flatMap((r) => r.via ?? []))].map((v) => (v === 'tool' ? 'tool call' : v))) || 'none';
+  const b = earlier.rows.filter((r) => r.model === 'haiku' && r.repeat === 1 && r.session === 'B' && !r.outside && CROSS.includes(r.project));
+  const a = of('claude-code', 'a');
+  const out = [
+    '| Agent | Model | How agent-ctx was attached | Carry on with agent-ctx | Carry on without | Save | Path of the save |',
+    '|---|---|---|---|---|---|---|',
+    `| Claude Code | haiku | plugin folder for the run, with server and hooks | ${share(b.filter((r) => r.condition === 'with'), 'done')} | ${share(b.filter((r) => r.condition === 'without'), 'done')} | ${share(a, 'fact')} | ${path(a)} |`,
+  ];
+  const notes = [];
+  for (const [id, spec] of Object.entries(AGENTS)) {
+    const [w, o, s] = ['with', 'without', 'save'].map((phase) => of(id, phase));
+    const all = data.rows.filter((r) => r.agent === id);
+    const models = [...new Set([...w, ...o, ...s].map((r) => r.model).filter(Boolean))];
+    const stopped = data.stopped[id] ? ` ${spec.name} was stopped because ${WHY[data.stopped[id]] ?? data.stopped[id]}.` : '';
+    out.push(`| ${spec.name} | ${names(models) || 'none'} | ${spec.how} | ${share(w, 'done')} | ${share(o, 'done')} | ${share(s, 'fact')} | ${s.length ? path(s) : 'none'} |`);
+    if (!all.length) notes.push(`No session of ${spec.name} was run.${stopped}`);
+    else notes.push(`${spec.name} ran ${all.length} sessions, ${all.filter((r) => r.attempt > 1).length} of them as a second try. In the carry on sessions with agent-ctx, the memory came through recall in ${w.filter((r) => r.recall).length} of ${w.length} and through a hook in ${w.filter((r) => r.hook).length} of ${w.length}. Items of that agent were stored in ${s.filter((r) => r.stored > 0).length} of ${s.length} save sessions. The median session took ${w.length + o.length + s.length ? median([...w, ...o, ...s].map((r) => r.seconds)).toFixed(0) : 0} seconds.${stopped}`);
+  }
+  const firsts = data.rows.filter((r) => r.phase === 'a');
+  notes.push(`The carry on counts of Claude Code are the first repeat with haiku of the same three projects in the earlier rows, and the save count of Claude Code is taken from the ${a.length} A sessions of this run. The ${firsts.length} A sessions with haiku cost ${firsts.reduce((n, r) => n + r.cost, 0).toFixed(4)} dollars by the cost field. ${data.rows.filter((r) => r.attempt > 1).length} sessions in all were run a second time after a failure outside the test.`);
+  return [...out, '', ...notes].join('\n');
+}
+
 const [mode, ...rest] = process.argv.slice(2);
 if (mode === 'stub') stub(rest[0], rest.slice(1));
 else if (mode === 'actor') actor(rest[0], rest[1], rest[2], rest.slice(3));
 else if (mode === 'cross' && rest[0] === 'dry') process.exit(await crossDry());
+else if (mode === 'cross' && rest[0] === 'table' && rest[2]) console.log(crossTable(JSON.parse(readFileSync(resolve(rest[1]), 'utf8')), JSON.parse(readFileSync(resolve(rest[2]), 'utf8'))));
 else if (mode === 'cross' && rest[0]) await cross(resolve(rest[0]), rest.slice(1));
 else if (mode === 'table' && rest[0]) console.log(table(JSON.parse(readFileSync(resolve(rest[0]), 'utf8'))));
 else if (['haiku', 'sonnet'].includes(mode) && rest[0]) await real(mode, resolve(rest[0]), rest.slice(1));
 else if (!mode || mode === 'dry') process.exit(await dry());
 else {
-  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects.');
+  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with seven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run.');
   process.exit(1);
 }

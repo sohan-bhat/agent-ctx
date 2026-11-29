@@ -406,11 +406,11 @@ export function workspace(TMP) {
   }
 
   function stored(ctx, label) {
-    if (!existsSync(join(ctx, 'memory.db'))) return { said: '', items: [], reached: false, recalled: false, sessions: 0, primed: false, events: 0 };
+    if (!existsSync(join(ctx, 'memory.db'))) return { said: '', items: [], reached: false, recalled: false, sessions: 0, primed: false, events: {} };
     const said = own(MAIN, ['status'], ctx).split('\n').find((l) => l.startsWith('The memory has')) ?? '';
     const items = rows(ctx, "SELECT kind, json_extract(origin, '$.via') AS via FROM items WHERE json_extract(origin, '$.agent') = ? ORDER BY kind, via", label);
     const sessions = rows(ctx, 'SELECT id, primed FROM sessions WHERE agent = ?', label);
-    const events = rows(ctx, 'SELECT COUNT(*) AS n FROM events WHERE session IN (SELECT id FROM sessions WHERE agent = ?)', label)[0].n;
+    const events = Object.fromEntries(rows(ctx, 'SELECT t, COUNT(*) AS n FROM events WHERE session IN (SELECT id FROM sessions WHERE agent = ?) GROUP BY t ORDER BY t', label).map((r) => [r.t, r.n]));
     const read = rows(ctx, 'SELECT items FROM delivered WHERE reader = ?', `g-${label}`)[0];
     return { said, items, reached: rows(ctx, 'SELECT id FROM agents WHERE id = ?', label).length > 0, recalled: JSON.parse(read?.items ?? '[]').length > 0, sessions: sessions.length, primed: sessions.some((s) => s.primed), events };
   }
