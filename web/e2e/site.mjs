@@ -18,7 +18,7 @@ const STORY = 27360;
 const RULED = 23960;
 const MOMENTS = ['save', 'carry on', 'find', 'rule'];
 const NAMES = ['Claude Code', 'Cursor', 'Codex', 'Antigravity', 'Grok Build', 'Muse Code', 'GitHub Copilot', 'Devin', 'Kiro', 'Junie', 'OpenCode', 'Zed', 'Cline', 'Warp', 'goose', 'Amp', 'Droid', 'Mistral Vibe', 'Claude desktop'];
-const OPEN = 'Your context follows you';
+const OPEN = 'Let your context follow you';
 const LEADS = ['from', 'to'];
 const MARKS = {
   'antigravity.svg': 'd775965ea1f8060538c15f758a3e22487317211fcb6051333b5e023f35aa726f',
@@ -135,7 +135,7 @@ const named = (file) => {
 const MARK = 'M0 0L5 0L5 3L3 3L3 13L5 13L5 16L0 16ZM6 6L10 6L10 10L6 10ZM8 0L12.243 0L20.243 8L12.243 16L8 16L16 8Z';
 const LOCKUP = '163099391999c215';
 const TAIL = '.';
-const SPOKEN = 'Your context follows you from Claude Code to Cursor.';
+const SPOKEN = 'Let your context follow you from Claude Code to Cursor.';
 const COLOUR = ['Antigravity', 'Muse Code'];
 const ROOM = path.join(web, 'src', 'room.json');
 const ONE = '[data-site=typed] [data-site=open], [data-site=typed] [data-room] { display: inline !important; white-space: nowrap !important; }';
