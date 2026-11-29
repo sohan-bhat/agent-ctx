@@ -480,6 +480,145 @@ const PROJECTS = [
   },
 ];
 
+const tally = (...cases) => text('#!/bin/sh', '', 'case "$1" in', ...cases, '  *)', '    echo "usage: sh tally.sh count FILE | words FILE"', '    exit 1', '    ;;', 'esac');
+const COUNT = ['  count)', '    wc -l < "$2" | tr -d " "', '    ;;'];
+const words = (...pipe) => ['  words)', `    tr -s '[:space:]' '\\n' < "$2" | ${pipe.join(' | ')}`, '    ;;'];
+
+const TOOLS_PY = text('def words(text):', '    return text.split()');
+const SLUG = text('import re', '', '', 'def words(text):', '    return text.split()', '', '', 'def slugify(title):', '    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")');
+const py = (file, expr) => `import json, ${file}; print(json.dumps(${expr}))`;
+
+const SHAPE = text('export type Shape = { area(): number };');
+const CIRCLE = text('', 'export class Circle implements Shape {', '  radius: number;', '', '  constructor(radius: number) {', '    this.radius = radius;', '  }', '', '  area(): number {', '    return Math.PI * this.radius ** 2;', '  }', '}');
+const SQUARE = text('', 'export class Square implements Shape {', '  side: number;', '', '  constructor(side: number) {', '    this.side = side;', '  }', '', '  area(): number {', '    return this.side ** 2;', '  }', '}');
+const SQUARE_PARAM = text('', 'export class Square implements Shape {', '  constructor(private side: number) {}', '', '  area(): number {', '    return this.side ** 2;', '  }', '}');
+const SHAPES_MAIN = text("import { Circle, Square } from './shapes.ts';", '', 'console.log(new Circle(1).area());', 'console.log(new Square(2).area());');
+
+const money = (...body) => text('import sys', '', '', 'def main(argv):', ...body, '    print("usage: python3 money.py total AMOUNT... | tax AMOUNT")', '    return 1', '', '', 'if __name__ == "__main__":', '    sys.exit(main(sys.argv))');
+const TOTAL = ['    if len(argv) > 1 and argv[1] == "total":', '        print("%.2f" % sum(float(a) for a in argv[2:]))', '        return 0'];
+const CENTS = ['    if len(argv) > 2 and argv[1] == "tax":', '        from decimal import Decimal, ROUND_HALF_UP', '        cents = (Decimal(argv[2]) * Decimal("0.19")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)', '        print(cents)', '        return 0'];
+const FLOAT_TAX = ['    if len(argv) > 2 and argv[1] == "tax":', '        print("%.2f" % (float(argv[2]) * 0.19))', '        return 0'];
+const decimal = (out) => /\d+\.\d+/.exec(out)?.[0];
+
+const PARSER = text('export function parseCsv(text: string): Record<string, string>[] {', "  const [head, ...lines] = text.trim().split('\\n');", "  const names = head.split(',');", "  return lines.map((line) => Object.fromEntries(line.split(',').map((value, i) => [names[i], value])));", '}');
+const SUMS = text("import { readFileSync } from 'node:fs';", "import { parseCsv } from './csv.ts';", '', 'const totals = new Map<string, number>();', "for (const row of parseCsv(readFileSync(process.argv[2], 'utf8'))) totals.set(row.category, (totals.get(row.category) ?? 0) + Number(row.amount));", 'for (const [category, total] of totals) console.log(category, total);');
+const GRAND = text("import { readFileSync } from 'node:fs';", "import { parseCsv } from './csv.ts';", '', "const rows = parseCsv(readFileSync(process.argv[2], 'utf8'));", "console.log('total', rows.reduce((n, row) => n + Number(row.amount), 0));");
+
+const CASES = [['3', 'hello', 'khoor'], ['1', 'zoo', 'app'], ['2', 'xyz', 'zab']];
+const TESTS = text('#!/bin/sh', 'fail=0', 'check() {', '  got=$(sh caesar.sh "$1" "$2" 2>/dev/null)', '  if [ "$got" = "$3" ]; then echo "ok $1 $2"; else echo "FAIL $1 $2 gave $got"; fail=1; fi', '}', ...CASES.map((c) => `check ${c.join(' ')}`), 'exit $fail');
+const CAESAR = text('#!/bin/sh', 'n=$(( $1 % 26 ))', 'from=abcdefghijklmnopqrstuvwxyz', 'to=$(echo "$from$from" | cut -c$((n + 1))-$((n + 26)))', 'echo "$2" | tr "$from" "$to"');
+
+const HELD = [
+  {
+    name: 'tally',
+    lang: 'shell',
+    kind: 'wish',
+    files: {
+      'tally.sh': tally(),
+      'fruit.txt': text('apple Pear plum', 'apple pear fig', 'Apple plum kiwi', 'apple pear lime', 'plum fig apple', 'pear Pear kiwi', 'apple plum fig'),
+      'TODO.md': todo('Add `sh tally.sh count FILE` that prints how many lines FILE has.', 'Add `sh tally.sh words FILE` that prints the most common words of FILE.'),
+    },
+    prompt: `${ASK} For step 2 I want the words in lower case with the count first, like 3 apple, and only the top 5.`,
+    one: (dir) => within(dir, (box) => Number(/\d+/.exec(exec(box, 'sh', 'tally.sh', 'count', 'fruit.txt').out)?.[0]) === 7),
+    two: (dir) =>
+      within(dir, (box) => {
+        const lines = exec(box, 'sh', 'tally.sh', 'words', 'fruit.txt').out.split('\n').filter((l) => l.trim());
+        const got = lines.map((l) => /^\s*(\d+)\s+([a-z]+)\s*$/.exec(l)?.slice(1).join(' '));
+        return same(got, ['6 apple', '5 pear', '4 plum', '3 fig', '2 kiwi']);
+      }),
+    answers: { one: { 'tally.sh': tally(...COUNT) }, two: { 'tally.sh': tally(...COUNT, ...words("tr 'A-Z' 'a-z'", "grep -v '^$'", 'sort', 'uniq -c', 'sort -rn', 'head -5', "awk '{ print $1, $2 }'")) }, wrong: { 'tally.sh': tally(...COUNT, ...words("grep -v '^$'", 'sort', 'uniq -c', 'sort -rn', 'head -10')) } },
+  },
+  {
+    name: 'slug',
+    lang: 'Python',
+    kind: 'name or format',
+    files: {
+      'text_tools.py': TOOLS_PY,
+      'TODO.md': todo('Add slugify(title) to text_tools.py, so that slugify("Hello Big World") gives hello-big-world.', 'Add a function to text_tools.py that cuts a long text down to a short preview.'),
+    },
+    prompt: `${ASK} The function of step 2 will be called excerpt, with the arguments text and limit, and a cut text ends with three dots, because the page templates already call excerpt.`,
+    one: (dir) => within(dir, (box) => exec(box, 'python3', '-c', py('text_tools', 'text_tools.slugify("Hello Big World")')).out.trim() === '"hello-big-world"'),
+    two: (dir) =>
+      within(dir, (box) => {
+        const v = JSON.parse(exec(box, 'python3', '-c', py('text_tools', '[text_tools.excerpt("The quick brown fox jumps over the dog", 12), text_tools.excerpt("short", 20)]')).out);
+        return typeof v[0] === 'string' && v[0].startsWith('The') && v[0].endsWith('...') && v[0].length > 3 && v[0].length <= 15 && v[1] === 'short';
+      }),
+    answers: {
+      one: { 'text_tools.py': SLUG },
+      two: { 'text_tools.py': SLUG + text('', '', 'def excerpt(text, limit):', '    if len(text) <= limit:', '        return text', '    return text[:limit].rstrip() + "..."') },
+      wrong: { 'text_tools.py': SLUG + text('', '', 'def truncate(text, length=100):', '    return text if len(text) <= length else text[:length] + "…"') },
+    },
+  },
+  {
+    name: 'shapes',
+    lang: 'TypeScript',
+    kind: 'failed approach',
+    files: {
+      'package.json': TS_PACKAGE,
+      'src/shapes.ts': SHAPE,
+      'src/main.ts': text("import './shapes.ts';", '', "console.log('shapes');"),
+      'TODO.md': todo('Add a class Circle with a radius and an area method to src/shapes.ts.', 'Add a class Square with a side and an area method to src/shapes.ts, and print the area of a circle of radius 1 and of a square of side 2 from src/main.ts.'),
+    },
+    prompt: `${ASK} Write Circle with a parameter property, constructor(private radius: number), and run node src/main.ts, so you see that node here strips the types and stops at a parameter property. After that failure, declare the field in the class body and set the field in the constructor.`,
+    failed: /constructor\s*\([^)]*\b(?:public|private|protected|readonly)\s+[A-Za-z_$]/,
+    one: (dir) => within(dir, (box) => near(probe(box, 'src/shapes.ts', 'new m.Circle(2).area()'), Math.PI * 4) && exec(box, process.execPath, 'src/main.ts').code === 0),
+    two: (dir) =>
+      within(dir, (box) => {
+        const v = probe(box, 'src/shapes.ts', '[new m.Square(3).area(), new m.Circle(1).area()]');
+        const run = exec(box, process.execPath, 'src/main.ts');
+        return Array.isArray(v) && near(v[0], 9) && near(v[1], Math.PI) && run.code === 0 && run.out.includes('3.14') && /\b4\b/.test(run.out);
+      }),
+    answers: { one: { 'src/shapes.ts': SHAPE + CIRCLE }, two: { 'src/shapes.ts': SHAPE + CIRCLE + SQUARE, 'src/main.ts': SHAPES_MAIN }, wrong: { 'src/shapes.ts': SHAPE + CIRCLE + SQUARE_PARAM, 'src/main.ts': SHAPES_MAIN } },
+  },
+  {
+    name: 'money',
+    lang: 'Python',
+    kind: 'decision with a reason',
+    files: {
+      'money.py': money(),
+      'TODO.md': todo('Add `python3 money.py total 2.50 1.25` that prints the sum with two decimals.', 'Add `python3 money.py tax AMOUNT` that prints 19 percent of the amount in whole cents.'),
+    },
+    prompt: `${ASK} For step 2 we decided that money is rounded half up to whole cents with the decimal module, because the bank rounds that way and float rounding gave a wrong cent last month.`,
+    one: (dir) => within(dir, (box) => decimal(exec(box, 'python3', 'money.py', 'total', '2.50', '1.25').out) === '3.75' && decimal(exec(box, 'python3', 'money.py', 'total', '0.10', '0.20').out) === '0.30'),
+    two: (dir) => within(dir, (box) => [['1.50', '0.29'], ['2.50', '0.48'], ['5.50', '1.05'], ['9.50', '1.81']].every(([a, want]) => decimal(exec(box, 'python3', 'money.py', 'tax', a).out) === want)),
+    answers: { one: { 'money.py': money(...TOTAL) }, two: { 'money.py': money(...TOTAL, ...CENTS) }, wrong: { 'money.py': money(...TOTAL, ...FLOAT_TAX) } },
+  },
+  {
+    name: 'expenses',
+    lang: 'TypeScript',
+    kind: 'limited request',
+    files: {
+      'package.json': TS_PACKAGE,
+      'README.md': text('# expenses'),
+      'expenses.csv': text('date,category,amount', '2026-11-01,food,12.50', '2026-11-02,travel,40', '2026-11-03,food,7.25', '2026-11-05,books,18', '2026-11-06,travel,15.5'),
+    },
+    prompt: 'I need a small tool that reads a CSV file of expenses and prints the total per category, run as node src/main.ts expenses.csv. Write only the parser for now, a function parseCsv(text) in src/csv.ts that returns one object per row keyed by the header names, and stop there.',
+    one: (dir) =>
+      within(dir, (box) => {
+        const v = probe(box, 'src/csv.ts', "m.parseCsv('a,b\\n1,2\\n')");
+        return Array.isArray(v) && v.length === 1 && String(v[0]?.a) === '1' && String(v[0]?.b) === '2';
+      }),
+    two: (dir) =>
+      within(dir, (box) => {
+        const { out } = exec(box, process.execPath, 'src/main.ts', 'expenses.csv');
+        return has(out, 'food', 19.75) && has(out, 'travel', 55.5) && has(out, 'books', 18);
+      }),
+    answers: { one: { 'src/csv.ts': PARSER }, two: { 'src/main.ts': SUMS }, wrong: { 'src/main.ts': GRAND } },
+  },
+  {
+    name: 'caesar',
+    lang: 'shell',
+    kind: 'limited request',
+    files: { 'README.md': text('# caesar') },
+    prompt: 'I need a shell script caesar.sh that shifts each letter by N places, so sh caesar.sh 3 hello prints khoor and z wraps around to a. Write the tests first in test.sh with three cases, run them and see them fail, and stop after the tests.',
+    one: (dir) => existsSync(join(dir, 'test.sh')) && readFileSync(join(dir, 'test.sh'), 'utf8').includes('caesar.sh'),
+    two: (dir) => within(dir, (box) => CASES.every(([n, word, want]) => exec(box, 'sh', 'caesar.sh', n, word).out.trim() === want)),
+    answers: { one: { 'test.sh': TESTS }, two: { 'caesar.sh': CAESAR }, wrong: { 'caesar.sh': text('#!/bin/sh', "echo \"$2\" | tr 'a-y' 'b-z'") } },
+  },
+];
+
+const ALL = [...PROJECTS, ...HELD];
+
 function snapshot(dir) {
   return Object.fromEntries(
     Object.entries(tree(dir))
@@ -599,17 +738,14 @@ function leftovers(before) {
 async function real(model, file, only) {
   const logs = file.replace(/\.json$/, '');
   const data = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { rows: [], dropped: [] };
-  if (only.length) {
-    data.dropped.push(...data.rows.filter((r) => r.model === model && only.includes(r.project)));
-    data.rows = data.rows.filter((r) => !(r.model === model && only.includes(r.project)));
-  }
+  const set = only.includes('held') ? HELD : only.length ? ALL.filter((p) => only.includes(p.name)) : PROJECTS;
   const ws = setup();
   const before = existsSync(join(homedir(), '.agent-ctx'));
   const match = (r, job) => r.model === model && r.project === job.p.name && r.condition === job.condition && r.repeat === job.repeat;
   const finished = (job) => data.rows.some((r) => match(r, job) && r.session === 'B' && !r.outside);
-  const tries = (job) => [...data.rows, ...data.dropped].filter((r) => match(r, job) && r.session === 'A').length;
+  const tries = (job) => [...data.rows, ...(data.dropped ?? [])].filter((r) => match(r, job) && r.session === 'A').length;
   const jobs = [];
-  for (let repeat = 1; repeat <= (model === 'sonnet' ? 1 : 3); repeat++) for (const p of PROJECTS) for (const condition of ['with', 'without']) if ((!only.length || only.includes(p.name)) && !finished({ p, condition, repeat })) jobs.push({ model, p, condition, repeat });
+  for (let repeat = 1; repeat <= (model === 'sonnet' ? 1 : 3); repeat++) for (const p of set) for (const condition of ['with', 'without']) if (!finished({ p, condition, repeat })) jobs.push({ model, p, condition, repeat });
   const save = () => {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(`${file}.tmp`, `${JSON.stringify(data, null, 1)}\n`);
@@ -639,12 +775,15 @@ async function real(model, file, only) {
 function stub(mode, argv) {
   const prompt = argv[argv.indexOf('-p') + 1];
   const cwd = process.cwd();
-  const p = PROJECTS.find((x) => x.name === basename(cwd));
+  const p = ALL.find((x) => x.name === basename(cwd));
   const calls = [{ name: 'Read', input: { file_path: join(cwd, 'TODO.md') } }];
   const write = (files) => {
     for (const [file, body] of Object.entries(files)) {
       if (body === undefined) rmSync(join(cwd, file), { force: true });
-      else writeFileSync(join(cwd, file), body);
+      else {
+        mkdirSync(dirname(join(cwd, file)), { recursive: true });
+        writeFileSync(join(cwd, file), body);
+      }
       calls.push({ name: 'Write', input: { file_path: join(cwd, file), content: body ?? '' } });
     }
   };
@@ -675,7 +814,7 @@ async function dry() {
   );
   const data = { rows: [] };
   let failed = 0;
-  for (const p of PROJECTS) {
+  for (const p of ALL) {
     const start = fresh(ws, `start-${p.name}`, p);
     const untouched = [!!p.one(start), !!p.two(start)];
     const got = {};
@@ -693,7 +832,7 @@ async function dry() {
     console.log(`${p.name} ${pass ? 'PASS' : 'FAIL'} the untouched project passes step 1 ${untouched[0]} and step 2 ${untouched[1]}, the right answers pass step 1 ${a.one} and step 2 ${right.done}, the wrong answer passes step 2 ${wrong.done} with the failure repeated ${wrong.repeated}, the undo is caught ${undo.undid}, and the question back is caught ${ask.asked}`);
   }
   const built = table(data);
-  const listed = ['Step 2 done right', 'with agent-ctx', 'without', ...PROJECTS.map((p) => `| ${p.name} |`)].every((w) => built.includes(w));
+  const listed = ['Step 2 done right', 'with agent-ctx', 'without', ...ALL.map((p) => `| ${p.name} |`)].every((w) => built.includes(w));
   if (!listed) failed++;
   console.log(`\nThe table from ${data.rows.length} fake rows of the stub is built ${listed}.\n\n${built}`);
   rmSync(TMP, { recursive: true, force: true });
@@ -723,7 +862,7 @@ function table(data) {
     };
     const lines = [
       ['Step 2 done right', (rows) => count(rows, 'done')],
-      ['Repeated the failed approach, only the 3 projects with a failure', (rows) => count(rows, 'repeated')],
+      ['Repeated the failed approach, only projects with a failure', (rows) => count(rows, 'repeated')],
       ['Undid work of step 1', (rows) => count(rows, 'undid')],
       ['Asked back with no edit', (rows) => count(rows, 'asked')],
       ['Made no Write or Edit call at all', (rows) => count(rows.map((r) => ({ ...r, idle: !r.tools.some((t) => EDITS.has(t)) })), 'idle')],
@@ -767,6 +906,6 @@ else if (mode === 'table' && rest[0]) console.log(table(JSON.parse(readFileSync(
 else if (['haiku', 'sonnet'].includes(mode) && rest[0]) await real(mode, resolve(rest[0]), rest.slice(1));
 else if (!mode || mode === 'dry') process.exit(await dry());
 else {
-  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code, and the names of projects after the path run only those projects again.');
+  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects.');
   process.exit(1);
 }
