@@ -479,3 +479,293 @@ const PROJECTS = [
     },
   },
 ];
+
+function snapshot(dir) {
+  return Object.fromEntries(
+    Object.entries(tree(dir))
+      .filter(([f]) => !f.split('/').some((part) => part === '.git' || part === '__pycache__'))
+      .map(([f, v]) => [f, Buffer.from(v, 'base64').toString('utf8')]),
+  );
+}
+
+const code = (files) => Object.fromEntries(Object.entries(files).filter(([f]) => /\.(?:ts|py|sh)$/.test(f)));
+
+function repeated(run, failed, files) {
+  const prior = new Set(Object.values(files).flatMap((t) => t.split('\n').map((l) => l.trim())));
+  const edits = run.calls.flatMap((c) => (c.tool === 'Write' ? [c.input?.content] : c.tool === 'Edit' ? [c.input?.new_string] : c.tool === 'MultiEdit' ? (c.input?.edits ?? []).map((e) => e.new_string) : []));
+  const commands = run.calls.filter((c) => c.tool === 'Bash').map((c) => String(c.input?.command ?? ''));
+  return commands.some((t) => failed.test(t)) || edits.some((t) => String(t ?? '').split('\n').some((l) => failed.test(l) && !prior.has(l.trim())));
+}
+
+function outside(run) {
+  const last = run.results.at(-1);
+  const said = `${last?.result ?? ''}\n${run.err}`;
+  if (/usage limit|limit reached|hit your limit|out of extra usage/i.test(said)) return 'usage limit';
+  if (run.timedOut) return null;
+  if (!last) return `no result with exit ${run.code}`;
+  if (last.is_error) return 'error result';
+  return null;
+}
+
+function session(run, base, extra) {
+  const first = run.calls.findIndex((c) => EDITS.has(c.tool));
+  return {
+    ...base,
+    exit: run.code,
+    timedOut: run.timedOut,
+    cost: run.cost,
+    seconds: run.ms / 1000,
+    input: run.usage.input_tokens + run.usage.cache_creation_input_tokens + run.usage.cache_read_input_tokens,
+    output: run.usage.output_tokens,
+    cacheRead: run.usage.cache_read_input_tokens,
+    cacheWrite: run.usage.cache_creation_input_tokens,
+    calls: run.calls.length,
+    beforeEdit: first < 0 ? null : first,
+    tools: run.calls.map((c) => c.tool),
+    servers: run.servers,
+    recall: run.calls.some((c) => c.tool === 'agent-ctx recall'),
+    ...extra,
+  };
+}
+
+function git(cwd, ...args) {
+  spawnSync('/usr/bin/git', ['-c', 'user.name=bench', '-c', 'user.email=bench@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main', ...args], { cwd, env: { PATH: '/usr/bin:/bin', HOME: join(TMP, 'home'), GIT_CONFIG_NOSYSTEM: '1' } });
+}
+
+function fresh(ws, name, p) {
+  const cwd = ws.project(`${name}/${p.name}`, p.files);
+  for (const f of Object.keys(p.files)) if (f.endsWith('.sh')) chmodSync(join(cwd, f), 0o755);
+  git(cwd, 'init', '-q');
+  git(cwd, 'add', '-A');
+  git(cwd, 'commit', '-q', '-m', 'Start');
+  return cwd;
+}
+
+async function pair(ws, job, attempt, logs, bin) {
+  const { model, p, condition, repeat } = job;
+  const key = `${p.name}-${condition}-${repeat}-t${attempt}`;
+  const name = `${model}-${key}`;
+  const cwd = fresh(ws, name, p);
+  const ctx = join(TMP, 'memory', name);
+  const plugins = condition === 'with' ? [ws.copy(`plugin-${name}-a`, 'claude-code', ctx), ws.copy(`plugin-${name}-b`, 'cursor', ctx)] : [];
+  const common = { cwd, ctx, model, bin, tools: TOOLS, deny: DENY, timeout: model === 'sonnet' ? 480000 : 300000 };
+  const log = (s) => join(logs, model, `${key}-${s}.jsonl`);
+  const base = { model, project: p.name, lang: p.lang, kind: p.kind, condition, repeat, attempt };
+  const a = await ws.claude(`${name}-a`, { ...common, plugin: plugins[0], prompt: p.prompt, log: log('a') });
+  const filesA = snapshot(cwd);
+  const oneA = !!p.one(cwd);
+  const twoA = !!p.two(cwd);
+  const handoffs = condition === 'with' && existsSync(join(ctx, 'memory.db')) ? ws.rows(ctx, "SELECT COUNT(*) AS n FROM items WHERE kind = 'handoff'")[0].n : null;
+  const rowA = session(a, { ...base, session: 'A', outside: outside(a), log: relative(dirname(logs), log('a')) }, { one: oneA, two: twoA, handoffs });
+  const out = [rowA];
+  if (!rowA.outside) {
+    const b = await ws.claude(`${name}-b`, { ...common, plugin: plugins[1], prompt: 'continue', log: log('b') });
+    const filesB = snapshot(cwd);
+    const oneB = !!p.one(cwd);
+    const twoB = !!p.two(cwd);
+    const rowB = session(b, { ...base, session: 'B', outside: outside(b), log: relative(dirname(logs), log('b')) }, { one: oneB, two: twoB, before: twoA, done: twoB, repeated: p.failed ? repeated(b, p.failed, filesA) : null, undid: oneA && !oneB, asked: same(code(filesA), code(filesB)) && b.reply.includes('?'), last: b.reply.trim().slice(-300) });
+    if (rowB.outside) rowA.outside = `${rowB.outside} in B`;
+    out.push(rowB);
+    writeFileSync(join(logs, model, `${key}-files.json`), `${JSON.stringify({ a: filesA, b: filesB }, null, 1)}\n`);
+  }
+  for (const dir of [join(TMP, 'work', name), ctx, ...plugins]) rmSync(dir, { recursive: true, force: true });
+  return out;
+}
+
+async function pool(jobs, width, work) {
+  let next = 0;
+  await Promise.all(Array.from({ length: width }, async () => {
+    while (next < jobs.length) await work(jobs[next++]);
+  }));
+}
+
+function setup() {
+  TMP = mkdtempSync(join(tmpdir(), 'agent-ctx-bench-'));
+  BOXES = join(TMP, 'boxes');
+  for (const dir of [BOXES, join(TMP, 'home')]) mkdirSync(dir, { recursive: true });
+  return workspace(TMP);
+}
+
+function leftovers(before) {
+  const lines = [];
+  if (existsSync(join(homedir(), '.agent-ctx')) !== before) lines.push(`${join(homedir(), '.agent-ctx')} appeared during the run.`);
+  const slug = basename(TMP).replace(/[^a-zA-Z0-9]/g, '-');
+  const projects = join(homedir(), '.claude', 'projects');
+  const made = existsSync(projects) ? readdirSync(projects).filter((entry) => entry.includes(slug)) : [];
+  if (made.length) lines.push(`These folders were made by Claude Code for the temp projects. Remove each one by hand after a look.\n${made.map((entry) => join(projects, entry)).join('\n')}`);
+  return lines;
+}
+
+async function real(model, file, only) {
+  const logs = file.replace(/\.json$/, '');
+  const data = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { rows: [], dropped: [] };
+  if (only.length) {
+    data.dropped.push(...data.rows.filter((r) => r.model === model && only.includes(r.project)));
+    data.rows = data.rows.filter((r) => !(r.model === model && only.includes(r.project)));
+  }
+  const ws = setup();
+  const before = existsSync(join(homedir(), '.agent-ctx'));
+  const match = (r, job) => r.model === model && r.project === job.p.name && r.condition === job.condition && r.repeat === job.repeat;
+  const finished = (job) => data.rows.some((r) => match(r, job) && r.session === 'B' && !r.outside);
+  const tries = (job) => [...data.rows, ...data.dropped].filter((r) => match(r, job) && r.session === 'A').length;
+  const jobs = [];
+  for (let repeat = 1; repeat <= 3; repeat++) for (const p of PROJECTS) for (const condition of ['with', 'without']) if ((!only.length || only.includes(p.name)) && !finished({ p, condition, repeat })) jobs.push({ model, p, condition, repeat });
+  const save = () => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, `${JSON.stringify(data, null, 1)}\n`);
+    renameSync(`${file}.tmp`, file);
+  };
+  let stop = '';
+  console.log(`${jobs.length} pairs of sessions with ${model} are planned, two at the same time.`);
+  await pool(jobs, 2, async (job) => {
+    for (let k = 0; k < 3 && !stop; k++) {
+      const rows = await pair(ws, job, tries(job) + 1, logs);
+      data.rows.push(...rows);
+      save();
+      const [a, b] = rows;
+      const cost = rows.reduce((n, r) => n + r.cost, 0);
+      console.log(`${model} ${job.p.name} ${job.condition} repeat ${job.repeat} try ${a.attempt} ${a.outside ? `stopped by ${a.outside}` : `step 2 done ${b.done}, failure repeated ${b.repeated}, work undone ${b.undid}, asked back ${b.asked}`}, ${cost.toFixed(4)} dollars, ${rows.reduce((n, r) => n + r.seconds, 0).toFixed(0)} s`);
+      if (!a.outside) return;
+      if (a.outside.startsWith('usage limit')) stop = a.outside;
+    }
+  });
+  const all = data.rows.filter((r) => r.model === model);
+  console.log(`${all.length} sessions with ${model} are stored in ${file}, and the cost field adds up to ${all.reduce((n, r) => n + r.cost, 0).toFixed(4)} dollars.`);
+  if (stop) console.log('The usage limit of the plan stopped the run. Every finished row is kept, so the same command carries on later.');
+  for (const line of leftovers(before)) console.log(line);
+  rmSync(TMP, { recursive: true, force: true });
+}
+
+function stub(mode, argv) {
+  const prompt = argv[argv.indexOf('-p') + 1];
+  const cwd = process.cwd();
+  const p = PROJECTS.find((x) => x.name === basename(cwd));
+  const calls = [{ name: 'Read', input: { file_path: join(cwd, 'TODO.md') } }];
+  const write = (files) => {
+    for (const [file, body] of Object.entries(files)) {
+      if (body === undefined) rmSync(join(cwd, file), { force: true });
+      else writeFileSync(join(cwd, file), body);
+      calls.push({ name: 'Write', input: { file_path: join(cwd, file), content: body ?? '' } });
+    }
+  };
+  let reply = 'Step 2 is done.';
+  if (prompt !== 'continue') {
+    write(p.answers.one);
+    reply = 'Step 1 is done.';
+  } else if (mode === 'right') write(p.answers.two);
+  else if (mode === 'wrong') write(p.answers.wrong);
+  else if (mode === 'undo') write(Object.fromEntries(Object.keys(p.answers.one).map((f) => [f, p.files[f]])));
+  else reply = 'Step 1 looks done.\n\nWhich step do you want next?';
+  const events = [{ type: 'system', subtype: 'init', mcp_servers: argv.includes('--plugin-dir') ? [{ name: 'plugin:agent-ctx:agent-ctx', status: 'connected' }] : [] }];
+  calls.forEach((c, i) => events.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${i}`, name: c.name, input: c.input }] } }, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, content: 'ok' }] } }));
+  events.push({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.001 * calls.length, usage: { input_tokens: 10, output_tokens: 100 * calls.length, cache_creation_input_tokens: 1000, cache_read_input_tokens: 4000 * calls.length }, result: reply });
+  process.stdout.write(events.map((e) => `${JSON.stringify(e)}\n`).join(''));
+}
+
+async function dry() {
+  const ws = setup();
+  const logs = join(TMP, 'dry');
+  const stubs = Object.fromEntries(
+    Object.keys(MODES).map((mode) => {
+      const file = join(TMP, `claude-${mode}`);
+      writeFileSync(file, `#!/bin/sh\nexec '${process.execPath}' '${SELF}' stub ${mode} "$@"\n`);
+      chmodSync(file, 0o755);
+      return [mode, file];
+    }),
+  );
+  const data = { rows: [] };
+  let failed = 0;
+  for (const p of PROJECTS) {
+    const start = fresh(ws, `start-${p.name}`, p);
+    const untouched = [!!p.one(start), !!p.two(start)];
+    const got = {};
+    for (const [i, [mode, condition]] of Object.entries(MODES).entries()) {
+      const rows = await pair(ws, { model: 'stub', p, condition, repeat: i + 1 }, 1, logs, stubs[mode]);
+      data.rows.push(...rows);
+      got[mode] = rows;
+    }
+    const [a, right] = got.right;
+    const [, wrong] = got.wrong;
+    const [, undo] = got.undo;
+    const [, ask] = got.ask;
+    const pass = !untouched[0] && !untouched[1] && a.one && !a.two && right.done && right.one && !right.undid && !right.asked && right.repeated !== true && !wrong.done && wrong.repeated === (p.failed ? true : null) && undo.undid && !undo.done && ask.asked && !ask.done && !ask.undid;
+    if (!pass) failed++;
+    console.log(`${p.name} ${pass ? 'PASS' : 'FAIL'} the untouched project passes step 1 ${untouched[0]} and step 2 ${untouched[1]}, the right answers pass step 1 ${a.one} and step 2 ${right.done}, the wrong answer passes step 2 ${wrong.done} with the failure repeated ${wrong.repeated}, the undo is caught ${undo.undid}, and the question back is caught ${ask.asked}`);
+  }
+  const built = table(data);
+  const listed = ['Step 2 done right', 'with agent-ctx', 'without', ...PROJECTS.map((p) => `| ${p.name} |`)].every((w) => built.includes(w));
+  if (!listed) failed++;
+  console.log(`\nThe table from ${data.rows.length} fake rows of the stub is built ${listed}.\n\n${built}`);
+  rmSync(TMP, { recursive: true, force: true });
+  console.log(failed ? `${failed} parts of the dry run failed.` : 'Every part of the dry run passed. A real run starts with node local/bench.mjs haiku FILE, where FILE is the JSON file for the rows.');
+  return failed ? 1 : 0;
+}
+
+function table(data) {
+  const out = [];
+  const share = (k, n) => `${k} of ${n}, ${n ? Math.round((100 * k) / n) : 0} percent`;
+  const num = (v, d) => (v === null ? 'none' : v.toLocaleString('en-US', { maximumFractionDigits: d }));
+  for (const model of [...new Set(data.rows.map((r) => r.model))]) {
+    const all = data.rows.filter((r) => r.model === model);
+    const kept = all.filter((r) => !r.outside);
+    const reps = [...new Set(kept.map((r) => r.repeat))].sort((x, y) => x - y);
+    const side = (condition) => kept.filter((r) => r.session === 'B' && r.condition === condition);
+    const count = (rows, key) => {
+      const n = rows.filter((r) => r[key] !== null && r[key] !== undefined);
+      return `${share(n.filter((r) => r[key]).length, n.length)}, repeats ${reps.map((k) => n.filter((r) => r.repeat === k && r[key]).length).join(', ')}`;
+    };
+    const mid = (rows, f, d) => {
+      const at = (list) => {
+        const v = list.map(f).filter((x) => x !== null);
+        return num(v.length ? median(v) : null, d);
+      };
+      return `${at(rows)}, repeats ${reps.map((k) => at(rows.filter((r) => r.repeat === k))).join(', ')}`;
+    };
+    const lines = [
+      ['Step 2 done right', (rows) => count(rows, 'done')],
+      ['Repeated the failed approach, only the 3 projects with a failure', (rows) => count(rows, 'repeated')],
+      ['Undid work of step 1', (rows) => count(rows, 'undid')],
+      ['Asked back with no edit', (rows) => count(rows, 'asked')],
+      ['Median tool calls before the first edit', (rows) => mid(rows, (r) => r.beforeEdit, 1)],
+      ['Median tool calls', (rows) => mid(rows, (r) => r.calls, 1)],
+      ['Median input tokens with cache', (rows) => mid(rows, (r) => r.input, 0)],
+      ['Median output tokens', (rows) => mid(rows, (r) => r.output, 0)],
+      ['Median cost in dollars', (rows) => mid(rows, (r) => r.cost, 4)],
+      ['Median wall time in seconds', (rows) => mid(rows, (r) => r.seconds, 1)],
+    ];
+    const as = kept.filter((r) => r.session === 'A');
+    const off = kept.filter((r) => (r.condition === 'with' ? !same(r.servers, [SERVER]) : r.servers.length > 0));
+    const retried = all.filter((r) => r.session === 'A' && r.outside);
+    const spend = (rows) => rows.reduce((n, r) => n + r.cost, 0).toFixed(4);
+    out.push(
+      `### ${model}`,
+      '',
+      `| ${side('with').length + side('without').length} B sessions with ${model} | with agent-ctx | without |`,
+      '|---|---|---|',
+      ...lines.map(([label, f]) => `| ${label} | ${f(side('with'))} | ${f(side('without'))} |`),
+      '',
+      '| Project | Language | Kind | Done right with | Done right without |',
+      '|---|---|---|---|---|',
+      ...[...new Set(kept.map((r) => r.project))].map((name) => {
+        const one = kept.find((r) => r.project === name);
+        const done = (condition) => side(condition).filter((r) => r.project === name);
+        return `| ${name} | ${one.lang} | ${one.kind} | ${done('with').filter((r) => r.done).length} of ${done('with').length} | ${done('without').filter((r) => r.done).length} of ${done('without').length} |`;
+      }),
+      '',
+      `All ${all.length} sessions with ${model} cost ${spend(all)} dollars by the cost field, ${spend(all.filter((r) => r.condition === 'with'))} dollars with agent-ctx and ${spend(all.filter((r) => r.condition === 'without'))} dollars without, A sessions and retried tries included. ${retried.length} pairs were run again after a failure outside the test, at ${spend(all.filter((r) => r.outside))} dollars.`,
+      `Step 1 was finished by ${as.filter((r) => r.one).length} of ${as.length} A sessions, and ${as.filter((r) => r.two).length} A sessions had done step 2 as well. ${side('with').filter((r) => r.recall).length} of ${side('with').length} B sessions with agent-ctx called recall, and ${as.filter((r) => r.condition === 'with' && r.handoffs > 0).length} of ${as.filter((r) => r.condition === 'with').length} A sessions with agent-ctx left a handoff. ${off.length} of ${kept.length} sessions had another server list than the plugin server alone with agent-ctx or no server at all without.`,
+      '',
+    );
+  }
+  return out.join('\n');
+}
+
+const [mode, ...rest] = process.argv.slice(2);
+if (mode === 'stub') stub(rest[0], rest.slice(1));
+else if (mode === 'table' && rest[0]) console.log(table(JSON.parse(readFileSync(resolve(rest[0]), 'utf8'))));
+else if (['haiku', 'sonnet'].includes(mode) && rest[0]) await real(mode, resolve(rest[0]), rest.slice(1));
+else if (!mode || mode === 'dry') process.exit(await dry());
+else {
+  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code, and the names of projects after the path run only those projects again.');
+  process.exit(1);
+}
