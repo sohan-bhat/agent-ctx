@@ -628,6 +628,50 @@ export function cornersOf(b: Box): V3[] {
   return out;
 }
 
+export type P2 = [number, number];
+
+export interface Slider {
+  corners: P2[];
+  by: number;
+  full: number;
+}
+
+function meets(corners: P2[], rect: number[], sides: P2[], way: P2, gap: number): P2 | null {
+  let from = -Infinity;
+  let until = Infinity;
+  for (const [dx, dy] of sides) {
+    const long = Math.hypot(dx, dy);
+    if (long < 1e-9) continue;
+    for (const turn of [1, -1]) {
+      const nx = (turn * -dy) / long;
+      const ny = (turn * dx) / long;
+      const room = Math.max(...corners.map((c) => nx * c[0] + ny * c[1])) - Math.min(nx * rect[0], nx * rect[2]) - Math.min(ny * rect[1], ny * rect[3]) + gap;
+      const along = nx * way[0] + ny * way[1];
+      if (Math.abs(along) < 1e-9) {
+        if (room <= 0) return null;
+      } else if (along > 0) until = Math.min(until, room / along);
+      else from = Math.max(from, room / along);
+    }
+  }
+  return from < until && Number.isFinite(until) ? [from, until] : null;
+}
+
+export function aside(rect: number[], sheets: Slider[], sides: P2[], way: P2, gap: number, cap: number): number {
+  let shift = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    const before = shift;
+    for (const s of sheets) {
+      const span = meets(s.corners, rect, sides, way, gap);
+      if (!span) continue;
+      const over = span[1] - s.by;
+      const until = s.by > 0 && over > 0 ? s.by + over * Math.min(1, s.by / s.full) : span[1];
+      if (shift > span[0] && shift < until) shift = until;
+    }
+    if (shift === before) break;
+  }
+  return Math.min(shift, cap);
+}
+
 export interface Pad {
   left: number;
   right: number;

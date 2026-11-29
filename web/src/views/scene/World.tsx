@@ -1,9 +1,9 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, CameraControlsImpl, Html } from '@react-three/drei';
-import { Vector3, type OrthographicCamera } from 'three';
+import { Vector3, type Group, type OrthographicCamera } from 'three';
 import { Drawing, type Loop, type Pointing, type Shown } from './Drawing';
-import { at, cornersOf, drawer, fit, frameTo, homePad, pick, reach, toward, type Box, type Frame, type Hit, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
+import { aside, at, cornersOf, drawer, fit, frameTo, homePad, pick, reach, toward, type Box, type Frame, type Hit, type P2, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
 
 export interface Room {
   beside: number;
@@ -60,7 +60,9 @@ export interface WorldProps {
 
 const ORDER = ['sheet', 'ride', 'sent', 'lift', 'bar', 'plate'];
 const NEAR = 1.3;
+const CLEAR = 6;
 const SHIFT = { start: 'translate(0, -50%)', end: 'translate(-100%, -50%)', over: 'translate(-50%, -150%)', under: 'translate(-50%, 50%)' };
+const PLACE = { start: [0, -0.5], end: [-1, -0.5], over: [-0.5, -1.5], under: [-0.5, 0.5] };
 const topOf = (b: Box): V3 => [b.at[0], b.at[1] + b.size[1], b.at[2]];
 const rank = (b: Box) => ORDER.indexOf(b.role) * 2 + (b.role === 'bar' && !b.key.endsWith('c') ? 1 : 0);
 
@@ -123,6 +125,29 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
     if (warm.current > 1) onReady();
     else invalidate();
   });
+  const plates = useRef(new Map<string, { group: Group | null; text: HTMLSpanElement | null }>());
+  const plate = (id: string) => plates.current.get(id) ?? plates.current.set(id, { group: null, text: null }).get(id)!;
+  useFrame(() => {
+    const out = shown.current.frame.boxes.filter((b) => b.role === 'sheet' && b.slid);
+    const lead = out.reduce<Box | null>((a, b) => (a && Math.abs(a.slid!) >= Math.abs(b.slid!) ? a : b), null);
+    const side = lead ? Math.sign(lead.slid!) : 0;
+    const zero: P2 = lead ? screen([0, 0, 0]) : [0, 0];
+    const along = (v: V3): P2 => [screen(v)[0] - zero[0], screen(v)[1] - zero[1]];
+    const sides: P2[] = lead ? [along([1, 0, 0]), along([0, 1, 0]), along([0, 0, 1]), [1, 0], [0, 1]] : [];
+    const sheets = out.map((b) => ({ corners: cornersOf(b).map(screen), by: side * b.slid!, full: Math.abs(reach(b, 1)) }));
+    for (const l of plan.labels) {
+      const held = l.kind === 'plate' ? plates.current.get(l.id) : null;
+      if (!held?.group) continue;
+      let by = 0;
+      if (lead && held.text) {
+        const [x, y] = screen(l.at);
+        const [w, h] = [held.text.offsetWidth, held.text.offsetHeight];
+        const [left, top] = [x + PLACE[l.align][0] * w, y + PLACE[l.align][1] * h];
+        by = side * aside([left, top, left + w, top + h], sheets, sides, [sides[2][0] * side, sides[2][1] * side], CLEAR, Math.abs(reach(lead, 1)) + 1);
+      }
+      if (held.group.position.z !== by) held.group.position.z = by;
+    }
+  }, -1);
   const playing = useRef({ time, at: 0, forward: true });
   useEffect(() => {
     if (playing.current.time === time) return;
@@ -282,11 +307,26 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
         }}
       />
       {plan.labels.map((l) => (
-        <Html key={l.id} portal={portalRef} position={l.at} zIndexRange={[20, 0]} pointerEvents="none">
-          <span data-label={l.kind} translate="no" className="ctx-label num absolute left-0 top-0 block whitespace-nowrap leading-none" style={{ transform: SHIFT[l.align] }}>
-            {l.text}
-          </span>
-        </Html>
+        <group
+          key={l.id}
+          ref={(g) => {
+            if (l.kind === 'plate') plate(l.id).group = g;
+          }}
+        >
+          <Html portal={portalRef} position={l.at} zIndexRange={[20, 0]} pointerEvents="none">
+            <span
+              ref={(el) => {
+                if (l.kind === 'plate') plate(l.id).text = el;
+              }}
+              data-label={l.kind}
+              translate="no"
+              className="ctx-label num absolute left-0 top-0 block whitespace-nowrap leading-none"
+              style={{ transform: SHIFT[l.align] }}
+            >
+              {l.text}
+            </span>
+          </Html>
+        </group>
       ))}
       <CameraControls
         ref={controls}
