@@ -4,6 +4,7 @@ import './index.css';
 import { api, type Me } from '@/lib/api';
 import { enter, GONE } from '@/lib/local';
 import { SignedIn } from '@/views/SignedIn';
+import { loadMotion } from '@/components/ui/button';
 import { preloadScene } from '@/views/Space';
 
 enter();
@@ -14,6 +15,7 @@ function Local() {
   const [turn, setTurn] = useState(0);
   useEffect(() => {
     preloadScene();
+    void loadMotion().catch(() => undefined);
     api
       .me()
       .then((m) => (m ? setMe(m) : setFailed(true)))

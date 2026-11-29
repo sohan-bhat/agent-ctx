@@ -12,9 +12,7 @@ import {
   type WheelEvent,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { AnimatePresence } from "motion/react";
-import * as m from "motion/react-m";
-import { Button } from "@/components/ui/button";
+import { Button, loadMotion, useMotion } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { REPO } from "@/agents";
@@ -532,6 +530,7 @@ const land = () => {
   if (landed) return;
   landed = true;
   drawing.dispatchEvent(new Event("change"));
+  void loadMotion().catch(() => undefined);
 };
 
 const page = document.documentElement;
@@ -778,6 +777,7 @@ function Typed() {
 
 function Action() {
   const still = useReduced();
+  const motion = useMotion();
   const [copied, setCopied] = useState(false);
   const back = useRef(0);
   useEffect(() => () => clearTimeout(back.current), []);
@@ -812,6 +812,7 @@ function Action() {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(INSTALL);
+      await loadMotion().catch(() => undefined);
       setCopied(true);
       clearTimeout(back.current);
       back.current = window.setTimeout(() => setCopied(false), 1600);
@@ -857,19 +858,28 @@ function Action() {
         >
           {still ? (
             label
+          ) : motion ? (
+            <motion.LazyMotion features={motion.domAnimation}>
+              <motion.AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={word}
+                  className="inline-flex items-center gap-1.5"
+                  initial={{ opacity: 0, filter: "blur(2px)" }}
+                  animate={{ opacity: 1, filter: "blur(0px)" }}
+                  exit={{ opacity: 0, filter: "blur(2px)" }}
+                  transition={{ duration: 0.09 }}
+                >
+                  {label}
+                </motion.span>
+              </motion.AnimatePresence>
+            </motion.LazyMotion>
           ) : (
-            <AnimatePresence mode="wait" initial={false}>
-              <m.span
-                key={word}
-                className="inline-flex items-center gap-1.5"
-                initial={{ opacity: 0, filter: "blur(2px)" }}
-                animate={{ opacity: 1, filter: "blur(0px)" }}
-                exit={{ opacity: 0, filter: "blur(2px)" }}
-                transition={{ duration: 0.09 }}
-              >
-                {label}
-              </m.span>
-            </AnimatePresence>
+            <span
+              className="inline-flex items-center gap-1.5"
+              style={{ opacity: 1, filter: "blur(0px)" }}
+            >
+              {label}
+            </span>
           )}
         </Button>
         <Button asChild variant="outline" size="lg" className={PILL}>

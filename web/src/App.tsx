@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { api, isMock, type Me } from '@/lib/api';
 import { navigate, usePath } from '@/router';
 import { SignedOut } from '@/views/SignedOut';
+import { loadMotion } from '@/components/ui/button';
 import { preloadScene } from '@/views/Space';
 
 const loadSignedIn = () => import('@/views/SignedIn');
@@ -22,6 +23,7 @@ function Home() {
   }, []);
   useEffect(() => {
     preloadScene();
+    void loadMotion().catch(() => undefined);
     check();
   }, [check]);
   if (me === undefined) return blank;
