@@ -544,10 +544,20 @@ const isSeen = () => page.dataset.intro !== "hide";
 drawing.addEventListener("change", () => {
   if (page.dataset.intro !== "hide") return;
   page.dataset.intro = "fade";
-  window.setTimeout(() => {
+  const rest = () => {
+    clearTimeout(late);
+    document.removeEventListener("transitionend", faded);
+    if (page.dataset.intro !== "fade") return;
     delete page.dataset.intro;
     drawing.dispatchEvent(new Event("change"));
-  }, 420);
+  };
+  const faded = (e: TransitionEvent) => {
+    const part = e.target as Element;
+    const h1 = document.querySelector("h1");
+    if (e.propertyName === "opacity" && h1 && part.parentElement?.contains(h1) && !part.contains(h1)) rest();
+  };
+  const late = window.setTimeout(rest, 420);
+  document.addEventListener("transitionend", faded);
 });
 calm.addEventListener("change", () => {
   if (calm.matches) finish();
