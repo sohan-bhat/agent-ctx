@@ -651,7 +651,7 @@ describe('antigravity', () => {
   test('antigravity replaces a hook of the same name and keeps extra keys of a stdio entry', (t) => {
     const p = make(t);
     put(join(p.home, MCP), { mcpServers: { 'agent-ctx': { command: 'node', args: ['/old/agent-ctx.js', 'mcp', '--agent', 'antigravity'], timeoutSeconds: 600 } } });
-    put(join(p.home, STEPS), { 'agent-ctx': { enabled: false, SessionStart: [{ type: 'command', command: 'node /old/hook.mjs --agent antigravity --event SessionStart' }] }, reminder: { PreInvocation: [{ type: 'command', command: './scripts/reminder.sh' }] } });
+    put(join(p.home, STEPS), { 'agent-ctx': { enabled: false, Stop: [{ type: 'command', command: 'node /old/hook.mjs --agent antigravity --event Stop' }] }, reminder: { PreInvocation: [{ type: 'command', command: './scripts/reminder.sh' }] } });
     connect('antigravity', p);
     assert.deepEqual(look(join(p.home, MCP)), { mcpServers: { 'agent-ctx': { ...(agyServer(p) as object), timeoutSeconds: 600 } } });
     assert.deepEqual(look(join(p.home, STEPS)), { 'agent-ctx': agyHooks(`${NODE} ${beside(APP)}`), reminder: { PreInvocation: [{ type: 'command', command: './scripts/reminder.sh' }] } });

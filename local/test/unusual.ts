@@ -567,7 +567,7 @@ export function olderRows(): Case[] {
   const turns = (id: string, data: string, more: Partial<Case> = {}): Case => o('codex', '.codex/hooks.json', id, data, { count: 3, ...more });
   const gemini = (id: string, data: string): Case => o('gemini', '.gemini/settings.json', id, data, { count: 4 });
   const agy = (id: string, data: string): Case => o('antigravity', '.gemini/config/mcp_config.json', id, data);
-  const steps = (id: string, data: string): Case => o('antigravity', '.gemini/config/hooks.json', id, data);
+  const steps = (id: string, data: string, more: Partial<Case> = {}): Case => o('antigravity', '.gemini/config/hooks.json', id, data, more);
   const grok = (id: string, data: string): Case => o('grok', '.grok/config.toml', id, data);
   const muse = (id: string, data: string): Case => o('muse', '.config/muse/settings.json', id, data);
   const claude = (id: string, data: string, more: Partial<Case> = {}): Case => o('claude-code', '.claude/settings.json', id, data, { count: 9, ...more });
@@ -642,7 +642,7 @@ export function olderRows(): Case[] {
     agy('oa05-tabs', '{\n\t"mcpServers": {}\n}\n'),
     steps('ob01-real', '{\n  "my-linter-hook": {\n    "PostToolUse": [{ "matcher": "run_command", "hooks": [{ "type": "command", "command": "./lint.sh", "timeout": 10 }] }]\n  }\n}\n'),
     steps('ob02-empty-object', '{}\n'),
-    steps('ob03-existing-old', '{\n  "agent-ctx": {\n    "Stop": [{ "type": "command", "command": "/old/agent-ctx hook --agent antigravity --event Stop" }]\n  },\n  "reminder": { "PreInvocation": [] }\n}\n'),
+    steps('ob03-existing-old', '{\n  "agent-ctx": {\n    "Stop": [{ "type": "command", "command": "/old/agent-ctx hook --agent antigravity --event Stop" }]\n  },\n  "reminder": { "PreInvocation": [] }\n}\n', { extra: { '.gemini/config/mcp_config.json': `{\n  "mcpServers": {\n    "agent-ctx": ${old('antigravity')}\n  }\n}\n` } }),
     steps('ob04-existing-other', '{\n  "agent-ctx": {\n    "Stop": [{ "type": "command", "command": "./other.sh" }]\n  }\n}\n'),
     steps('ob05-one-line', '{"reminder":{"PreInvocation":[{"type":"command","command":"./r.sh"}]}}\n'),
     grok('or01-real', '[models]\ndefault = "grok-4"\n\n[mcp_servers.linear]\nurl = "https://mcp.linear.example/mcp"\n'),

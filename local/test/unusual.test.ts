@@ -962,7 +962,8 @@ describe('findings of the fourth review', () => {
     for (const [agent, files] of MOVES) {
       const later = !OLDER.includes(agent);
       for (const flow of ['moved', 'note deleted then moved', ...(later ? ['note and backup deleted then moved'] : [])]) {
-        const p = homeOf(t, files, '/opt/one/agent-ctx');
+        const p = homeOf(t, files, '');
+        p.app = join(p.home, '.agent-ctx', 'app', 'agent-ctx');
         on(agent, p);
         if (flow !== 'moved') fs.rmSync(join(p.state, 'made.json'), { force: true });
         if (flow.includes('backup')) for (const rel of Object.keys(files)) fs.rmSync(join(p.home, rel + BACKUP), { force: true });
