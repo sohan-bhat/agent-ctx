@@ -667,6 +667,12 @@ const watch = (page) =>
             const [low, wide] = [pen.measureText(letter).actualBoundingBoxAscent, pen.measureText(name).width];
             pen.font = font(p);
             t.face[name] = { family: fam(units[i]), weight: getComputedStyle(units[i]).fontWeight, size: parseFloat(getComputedStyle(units[i]).fontSize), text: e.getBoundingClientRect().width, wide, low, base: pen.measureText(letter).actualBoundingBoxAscent, other: pen.measureText(name).width };
+            const alone = (fallback, face) => {
+              pen.font = `${t.face[name].weight} ${t.face[name].size}px ${face ? `"${t.face[name].family}", ` : ''}${fallback}`;
+              return pen.measureText(name).width;
+            };
+            t.face[name].held = Math.abs(alone('serif', true) - alone('monospace', true));
+            t.face[name].apart = Math.abs(alone('serif', false) - alone('monospace', false));
             if (marks[i] && words[i]) size(name, marks[i], words[i], e.firstChild, units[i]);
           }
           if (t.keys[i].at(-1)?.[0] === keys[i]) return;
@@ -1604,7 +1610,7 @@ async function random(b, site) {
     const turned = typed.lives.flat().filter((v) => v.faces.length > 1);
     check('no letter changes face while that letter is on screen', typed.lives.flat().length > 10 && !turned.length, `${typed.lives.flat().length} typed names, ${turned.length} with a change of face${turned.length ? `, ${turned[0].name || 'a name'} from ${turned[0].faces.join(' to ')}` : ''}`);
     const drawn = NAMES.map((n) => [n, typed.face[n]]);
-    check('the letters of each name are drawn in the open face at the weight and the size factor of the table', drawn.every(([n, v]) => v && v.family === FACES[n][0] && Number(v.weight) === FACES[n][1] && Math.abs(v.size - typed.em * FACES[n][2]) < 0.02 && Math.abs(v.text - v.wide) < 0.6 && Math.abs(v.wide - v.other) > 0.6), drawn.map(([n, v]) => (v ? `${n} ${v.family} ${v.weight} at ${v.size.toFixed(2)} px, ${v.text.toFixed(1)} px wide for ${v.wide.toFixed(1)} px in that face and ${v.other.toFixed(1)} px in the page font` : `${n} not seen`)).join(', '));
+    check('the letters of each name are drawn in the open face at the weight and the size factor of the table', drawn.every(([n, v]) => v && v.family === FACES[n][0] && Number(v.weight) === FACES[n][1] && Math.abs(v.size - typed.em * FACES[n][2]) < 0.02 && Math.abs(v.text - v.wide) < 0.6 && v.held < 0.1 && v.apart > 0.6), drawn.map(([n, v]) => (v ? `${n} ${v.family} ${v.weight} at ${v.size.toFixed(2)} px, ${v.text.toFixed(1)} px wide for ${v.wide.toFixed(1)} px in that face, ${v.held.toFixed(2)} px apart over a serif and a mono fallback against ${v.apart.toFixed(1)} px without the face` : `${n} not seen`)).join(', '));
     check('the small letters of each face are as tall as the small letters of the page font within half a pixel', drawn.every(([, v]) => v && Math.abs(v.low - v.base) <= 0.5), drawn.map(([n, v]) => (v ? `${n} ${v.low.toFixed(2)} of ${v.base.toFixed(2)} px` : `${n} not seen`)).join(', '));
     const loads = typed.timing.fonts.filter(([f]) => FILES.some((k) => f.startsWith(`${k}-`)));
     const kinds = [...FILES, ...Object.keys(MARKS).map((k) => k.replace('.svg', ''))].sort((a, z) => z.length - a.length);
