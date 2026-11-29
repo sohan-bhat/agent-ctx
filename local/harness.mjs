@@ -16,6 +16,7 @@ export const HOOK = join(PLUGIN, 'scripts', 'hook.mjs');
 const NAME = 'agent-ctx';
 const KEPT = 'write_to_file|replace_file_content|multi_replace_file_content|run_command';
 const PLAIN = /^[\w\-./:=@%+,]+$/;
+const SECRET = /key|token|secret|password|authorization|credential/i;
 const OPENROUTER = 'https://openrouter.ai/api/v1/models';
 const LIMIT = /usage limit|limit reached|hit your limit|rate limit|quota|credits|upgrade|payment|billing|top up|allowance|per[- ]day|free (?:plan|tier|usage)|\b402\b|\b429\b/i;
 const SIGN_IN = /not logged in|not signed in|log ?in required|please (?:log|sign) ?in|unauthenticated|unauthorized|\b401\b|authentication (?:failed|required)|open(?:ing)? (?:a |your |the )?browser/i;
@@ -39,16 +40,6 @@ function loose(file) {
   } catch {
     return null;
   }
-}
-
-function found(value, names, depth = 0) {
-  if (depth > 6 || value === null || typeof value !== 'object') return undefined;
-  for (const name of names) if (!Array.isArray(value) && ['string', 'number'].includes(typeof value[name])) return value[name];
-  for (const inner of Object.values(value)) {
-    const hit = found(inner, names, depth + 1);
-    if (hit !== undefined) return hit;
-  }
-  return undefined;
 }
 
 function plain(path) {
@@ -137,9 +128,10 @@ export const AGENTS = {
       return { files: { '.vibe/config.toml': `${rows.join('\n')}\n` } };
     },
     args: (o) => ['-p', o.prompt, '--output', 'streaming', '--auto-approve', '--trust', '--max-price', '0', '--output-dir', o.side],
+    keep: ['export.json'],
     side(dir) {
       const made = loose(join(dir, 'export.json'));
-      return made ? { models: [found(made, ['active_model', 'model'])].filter((m) => typeof m === 'string'), cost: found(made, ['cost', 'total_cost', 'session_cost']) ?? null, stop: found(made, ['stop_reason', 'outcome']) ?? null } : null;
+      return made ? { models: [made.config?.active_model || made.config?.catalog_default_model].filter(Boolean), cost: made.cost_usd ?? null, stop: made.outcome ?? null } : null;
     },
   },
   goose: {
@@ -194,25 +186,39 @@ export function wire(command, args, env, calls, cwd) {
   return calls.map((_call, k) => (got.find((m) => m.id === k + 1)?.result?.content ?? []).map((c) => c.text ?? '').join(''));
 }
 
-export function facts(out) {
+const TOLD = {
+  antigravity: (e) => (e.event === 'step_update' && e.step_update?.step_type === 'tool' && e.step_update.state === 'ACTIVE' ? `${e.step_update.tool_name} ${JSON.stringify(e.step_update.tool_info?.parameters ?? {})}` : ''),
+  copilot: (e) => (e.type === 'tool.execution_start' ? `${e.data?.mcpServerName ?? ''} ${e.data?.mcpToolName ?? ''}` : ''),
+  kiro: (e) => (e.type === 'tool_call' ? String(e.name ?? '') : ''),
+  cursor: (e) => (e.type === 'tool_call' && e.subtype === 'started' ? String(e.tool_call?.mcpToolCall?.args?.name ?? '') : ''),
+  opencode: (e) => (e.type === 'tool_use' ? String(e.part?.tool ?? '') : ''),
+  vibe: (e) => (e.type === 'effect' ? String(e.detail?.toolName ?? e.title ?? '') : ''),
+  goose: (e) => (e.type === 'message' ? (e.message?.content ?? []).map((c) => (c.type === 'toolRequest' ? String(c.toolCall?.value?.name ?? '') : '')).join(' ') : ''),
+};
+
+export function facts(id, out) {
   const models = new Map();
+  const calls = [];
+  let cost = 0;
   const walk = (v, depth) => {
     if (depth > 8 || v === null || typeof v !== 'object') return;
     for (const [k, x] of Array.isArray(v) ? v.entries() : Object.entries(v)) {
-      if (typeof x === 'string' && x && x.length < 80 && /^(?:model|model_?(?:name|id)|modelName|modelI[dD]|active_model)$/.test(String(k))) models.set(x, (models.get(x) ?? 0) + 1);
+      if (typeof x === 'string' && x && x.length < 80 && /^(?:model|model_?(?:name|id)|modelName|modelI[dD]|requestedModel)$/.test(String(k))) models.set(x, (models.get(x) ?? 0) + 1);
+      else if (typeof x === 'number' && /^(?:cost|cost_usd|total_cost_usd)$/.test(String(k))) cost = Math.max(cost, x);
       else walk(x, depth + 1);
     }
   };
   for (const row of out.split('\n')) {
     if (!row.startsWith('{')) continue;
     try {
-      walk(JSON.parse(row), 0);
+      const event = JSON.parse(row);
+      walk(event, 0);
+      for (const hit of (TOLD[id]?.(event) ?? '').matchAll(new RegExp(`${NAME}[\\W_]{1,8}(?:[A-Za-z]+[\\W_]{1,8})?(recall|checkpoint|handoff|rule)\\b`, 'gi'))) calls.push(hit[1].toLowerCase());
     } catch {
       continue;
     }
   }
-  const said = (out.match(new RegExp(`${NAME}[^a-z\\n]{0,8}(?:(?:tool|name|tool_?name|toolName)[^a-z\\n]{0,8})?recall\\b`, 'gi')) ?? []).length;
-  return { models: [...models].sort((a, b) => b[1] - a[1]).map(([m]) => m), said };
+  return { models: [...models].sort((a, b) => b[1] - a[1]).map(([m]) => m), calls, cost };
 }
 
 export function sqlite(file) {
@@ -387,8 +393,12 @@ export function workspace(TMP) {
     writeFileSync(o.log, scrub(out));
     if (err.trim()) writeFileSync(o.log.replace(/\.jsonl$/, '.err'), scrub(err));
     const side = spec.side?.(o.side) ?? null;
-    const seen = facts(out);
-    return { code, ms, timedOut, out: scrub(out), err: scrub(err), argv: argv.map(scrub), tops: added.tops, side, said: seen.said, models: [...new Set([...seen.models, ...(side?.models ?? [])])] };
+    for (const name of spec.keep ?? []) {
+      const made = loose(join(o.side, name));
+      if (made) writeFileSync(o.log.replace(/\.jsonl$/, `-${name}`), scrub(JSON.stringify(made, (k, v) => (SECRET.test(k) && typeof v === 'string' ? '[cut]' : v), 1)));
+    }
+    const seen = facts(id, out);
+    return { code, ms, timedOut, out: scrub(out), err: scrub(err), argv: argv.map(scrub), tops: added.tops, side, calls: seen.calls, cost: Math.max(seen.cost, side?.cost ?? 0), models: [...new Set([...seen.models, ...(side?.models ?? [])])] };
   }
 
   function listed(id, o = {}) {
@@ -406,13 +416,13 @@ export function workspace(TMP) {
   }
 
   function stored(ctx, label) {
-    if (!existsSync(join(ctx, 'memory.db'))) return { said: '', items: [], reached: false, recalled: false, sessions: 0, primed: false, events: {} };
+    if (!existsSync(join(ctx, 'memory.db'))) return { said: '', items: [], reached: false, recalled: false, sessions: 0, primed: false, models: [], events: {} };
     const said = own(MAIN, ['status'], ctx).split('\n').find((l) => l.startsWith('The memory has')) ?? '';
     const items = rows(ctx, "SELECT kind, json_extract(origin, '$.via') AS via FROM items WHERE json_extract(origin, '$.agent') = ? ORDER BY kind, via", label);
-    const sessions = rows(ctx, 'SELECT id, primed FROM sessions WHERE agent = ?', label);
+    const sessions = rows(ctx, 'SELECT id, primed, model FROM sessions WHERE agent = ?', label);
     const events = Object.fromEntries(rows(ctx, 'SELECT t, COUNT(*) AS n FROM events WHERE session IN (SELECT id FROM sessions WHERE agent = ?) GROUP BY t ORDER BY t', label).map((r) => [r.t, r.n]));
     const read = rows(ctx, 'SELECT items FROM delivered WHERE reader = ?', `g-${label}`)[0];
-    return { said, items, reached: rows(ctx, 'SELECT id FROM agents WHERE id = ?', label).length > 0, recalled: JSON.parse(read?.items ?? '[]').length > 0, sessions: sessions.length, primed: sessions.some((s) => s.primed), events };
+    return { said, items, reached: rows(ctx, 'SELECT id FROM agents WHERE id = ?', label).length > 0, recalled: JSON.parse(read?.items ?? '[]').length > 0, sessions: sessions.length, primed: sessions.some((s) => s.primed), models: [...new Set(sessions.map((s) => s.model).filter(Boolean))], events };
   }
 
   function handed(ctx, cwd) {

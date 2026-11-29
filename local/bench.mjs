@@ -3,7 +3,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AGENTS, HOOK, MAIN, NODE_DIR, OWN, median, scrub, tree, verdict, wire, workspace, zero } from './harness.mjs';
+import { AGENTS, HOOK, MAIN, NODE_DIR, OWN, facts, median, scrub, tree, verdict, wire, workspace, zero } from './harness.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86400000;
@@ -910,7 +910,7 @@ function table(data) {
 
 const CROSS = ['stock', 'units', 'invoice'];
 const PHASES = ['without', 'with', 'save'];
-const FINAL = ['allowance', 'not signed in', 'another model'];
+const FINAL = ['allowance', 'not signed in', 'another model', 'a cost above zero'];
 const WARN = /usage limit|limit reached|rate limit|quota|credits|upgrade|payment|billing|top up|allowance/i;
 const holds = (p, memory) => p.fact.every((f) => f.test(memory));
 const locks = new Map();
@@ -1003,8 +1003,8 @@ async function turn(ws, job, attempt, logs, o = {}) {
   const two = !!p.two(cwd);
   const memory = phase === 'save' ? probed(ws, ctx, cwd) : '';
   const kept = ctx ? ws.stored(ctx, id) : null;
-  const strange = !!o.model && run.models.some((m) => !/free/i.test(m));
-  const row = { agent: id, project: p.name, lang: p.lang, kind: p.kind, phase, attempt, outside: strange ? 'another model' : verdict(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: run.models[0] ?? o.model ?? null, models: run.models, asked: o.model ?? null, argv: run.argv, side: run.side, warn: WARN.exec(run.err)?.[0] ?? null, before, one, two, said: run.said };
+  const strange = run.cost > 0 ? 'a cost above zero' : o.model && run.models.some((m) => !/free/i.test(m)) ? 'another model' : null;
+  const row = { agent: id, project: p.name, lang: p.lang, kind: p.kind, phase, attempt, outside: strange ?? verdict(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: run.models[0] || kept?.models[0] || o.model || null, models: run.models, asked: o.model ?? null, argv: run.argv, side: run.side, warn: WARN.exec(run.err)?.[0] ?? null, cost: run.cost, before, one, two, calls: run.calls };
   if (kept) Object.assign(row, { reached: kept.reached, recall: kept.recalled, hook: kept.primed, sessions: kept.sessions, events: kept.events });
   if (phase === 'save') Object.assign(row, { stored: kept.items.length, via: [...new Set(kept.items.map((i) => i.via))], memory: kept.said, fact: holds(p, memory), handed: memory.slice(0, 1500) });
   else row.done = two;
@@ -1104,6 +1104,16 @@ function extended(flag) {
 
 const listedIn = (made) => (made ? { command: made.command[0], args: made.command.slice(1), env: made.environment } : undefined);
 
+const SHAPES = {
+  antigravity: (tool) => ({ event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_name: 'call_mcp_tool', tool_info: { name: 'call_mcp_tool', parameters: { ServerName: 'agent-ctx', ToolName: tool } } } }),
+  copilot: (tool, model) => (tool ? { type: 'tool.execution_start', data: { toolName: `agent-ctx-${tool}`, mcpServerName: 'agent-ctx', mcpToolName: tool } } : { type: 'session.tools_updated', data: { model } }),
+  kiro: (tool, model) => (tool ? { type: 'tool_call', name: `agent-ctx ${tool}` } : { type: 'system', model }),
+  cursor: (tool, model) => (tool ? { type: 'tool_call', subtype: 'started', tool_call: { mcpToolCall: { args: { name: `agent-ctx-${tool}`, args: {} } } } } : { type: 'system', subtype: 'init', model }),
+  opencode: (tool, _model, cost) => (tool ? { type: 'tool_use', part: { type: 'tool', tool: `agent-ctx_${tool}`, state: { status: 'completed' } } } : { type: 'step_finish', part: { type: 'step-finish', cost } }),
+  vibe: (tool) => ({ type: 'effect', title: `agent-ctx_${tool}`, detail: { toolName: `agent-ctx_${tool}` } }),
+  goose: (tool, model, cost) => (tool ? { type: 'message', message: { role: 'assistant', content: [{ type: 'toolRequest', toolCall: { status: 'success', value: { name: `agent-ctx__${tool}`, arguments: {} } } }] } } : { type: 'complete', cost_usd: cost, inference: { provider: 'openrouter', requestedModel: model } }),
+};
+
 const ACTORS = {
   antigravity: { ask: '--print', need: ['--output-format', 'stream-json', '--dangerously-skip-permissions', '--settings'], server: (cwd) => inside(cwd, '.agents', 'mcp_config.json')?.mcpServers?.['agent-ctx'], hooks: (cwd) => inside(cwd, '.agents', 'hooks.json')?.['agent-ctx'] },
   copilot: { ask: '-p', need: ['--allow-all-tools', '--output-format', 'json', '--no-auto-update'], server: (_cwd, argv) => JSON.parse(next(argv, '--additional-mcp-config') ?? 'null')?.mcpServers?.['agent-ctx'] },
@@ -1138,7 +1148,10 @@ function actor(id, how, record, argv) {
   };
   const talk = `stub-${process.pid}`;
   const told = id === 'cursor' ? { conversation_id: talk, generation_id: 'g-1', model: 'stub-model', cursor_version: '3.2.0', workspace_roots: [cwd] } : { conversationId: talk, workspacePaths: [cwd], transcriptPath: '', artifactDirectoryPath: '', modelName: 'stub-model', lastUserInput: prompt };
-  const lines = [{ type: 'system', subtype: 'init', model: how === 'paid' ? 'big-model' : (next(argv, '--model') ?? 'stub-model') }];
+  const model = how === 'paid' ? 'big-model' : (next(argv, '--model') ?? 'stub-model');
+  const lines = ['antigravity', 'vibe'].includes(id) ? [] : [SHAPES[id](null, model, how === 'paid' ? 0.01 : 0)];
+  if (next(argv, '--usage-output-file')) writeFileSync(next(argv, '--usage-output-file'), JSON.stringify({ totalPremiumRequestCost: 1, totalNanoAiu: 1, modelMetrics: { [model]: {} } }));
+  if (next(argv, '--output-dir')) writeFileSync(join(next(argv, '--output-dir'), 'export.json'), JSON.stringify({ outcome: 'finished', cost_usd: 0, config: { active_model: '', catalog_default_model: model, providers: [{ api_key_env_var: 'SOME_NAME' }] } }));
   let memory = '';
   if (hooks && id === 'cursor') {
     fire(hooks.sessionStart[0].command, { ...told, hook_event_name: 'sessionStart' });
@@ -1147,7 +1160,7 @@ function actor(id, how, record, argv) {
   } else if (hooks) memory = read(fire(hooks.PreInvocation[0].command, { ...told, invocationNum: 1, initialNumSteps: 0 }), ['injectSteps', 0, 'systemMessage', 'systemMessage']);
   else if (server) {
     memory = call([['recall', { folder: cwd }]])[0];
-    lines.push({ type: 'tool_call', name: 'agent-ctx recall' });
+    lines.push(SHAPES[id]('recall'));
   }
   const knows = p.fact.every((f) => f.test(memory));
   const linked = (/^> files: (.+)$/m.exec(memory)?.[1] ?? '').split(', ').every((file) => file && existsSync(file) && realpathSync(file).startsWith(`${cwd}/`));
@@ -1165,7 +1178,10 @@ function actor(id, how, record, argv) {
   } else if (hooks) {
     fire(hooks.PostToolUse[0].hooks[0].command, { ...told, toolCall: { name: 'write_to_file', args: { TargetFile: edited } }, stepIdx: 1, error: '' });
     fire(hooks.Stop[0].command, { ...told, executionNum: 1, terminationReason: 'model_stop', error: '', fullyIdle: true });
-  } else if (server && prompt !== 'continue') call([['handoff', { folder: cwd, goal: 'Do the job in TODO.md', done: reply, next: how === 'vague' ? 'Do step 2 of TODO.md.' : prompt.replace(ASK, '').trim() }]]);
+  } else if (server && prompt !== 'continue') {
+    call([['handoff', { folder: cwd, goal: 'Do the job in TODO.md', done: reply, next: how === 'vague' ? 'Do step 2 of TODO.md.' : prompt.replace(ASK, '').trim() }]]);
+    lines.push(SHAPES[id]('handoff'));
+  }
   const trace = [...argv, ...Object.entries(process.env).flat(), ...Object.entries(snapshot(cwd)).flat()].filter((word) => /agent-ctx/i.test(word)).length;
   const secrets = Object.keys(process.env).filter((name) => /KEY|TOKEN|SECRET|PASSWORD/i.test(name));
   writeFileSync(record, JSON.stringify({ argv, home: process.env.HOME, held: process.env.AGENT_CTX_HOME ?? null, server: server ? { command: server.command, args: server.args, env: server.env } : null, hooks: !!hooks, knows, linked, cwd, trace, secrets }));
@@ -1243,19 +1259,20 @@ async function crossDry() {
         got[`${phase} ${how}`] = { row, seen: json(record) };
       }
       const [w, o, s] = [got['with able'], got['without able'], got['save able']];
-      const clean = [w, o, s].every((g) => g.seen && g.seen.home === home && !g.seen.secrets.length && !g.row.outside && g.row.model === (model ?? 'stub-model'));
+      const clean = [w, o, s].every((g) => g.seen && g.seen.home === home && !g.seen.secrets.length && !g.row.outside && g.row.model === (id === 'antigravity' && g === o ? null : (model ?? 'stub-model')));
       const there = !!w.seen?.server && w.seen.server.env.AGENT_CTX_HOME.startsWith(TMP) && w.seen.held?.startsWith(TMP) && same(w.seen.server.args.slice(-3), ['mcp', '--agent', id]) && w.seen.hooks === !!ACTORS[id].hooks;
       const apart = new Set([w, o, s].map((g) => g.seen?.cwd)).size === 3 && !!w.seen?.linked;
-      const carried = apart && w.row.done && w.seen?.knows && (path === 'hook' ? w.row.hook && !w.row.recall : w.row.recall && !w.row.hook && w.row.said > 0);
+      const carried = apart && w.row.done && w.seen?.knows && (path === 'hook' ? w.row.hook && !w.row.recall && !w.row.calls.length : w.row.recall && !w.row.hook && same(w.row.calls, ['recall']) && same(s.row.calls, ['recall', 'handoff']));
       const bare = !!o.seen && !o.seen.server && !o.seen.hooks && o.seen.held === null && o.seen.trace === 0 && !o.row.done && o.row.changed;
       const saved = s.row.one && s.row.stored > 0 && same(s.row.via, [path]) && s.row.fact;
       const dull = k > 0 || (got['save mute'].row.stored === 0 && !got['save mute'].row.fact && (path === 'hook' || (got['save vague'].row.stored > 0 && !got['save vague'].row.fact)));
       say(clean && there && carried && bare && saved && dull, `${AGENTS[id].name} ${p.name} the command line is the planned one and holds no key ${clean}, agent-ctx is attached with the temp memory ${there}, every session has a folder of its own, the memory arrives through ${path === 'hook' ? 'a hook' : 'recall'} with file paths that lead to that folder and step 2 is right ${!!carried}, the run without holds no trace and step 2 is wrong ${bare}, the save through a ${path} is counted with the fact ${!!saved}, a silent or vague save is caught ${dull}`);
     }
   }
+  say(!readFileSync(join(logs, 'vibe', 'stock-with-t1-export.json'), 'utf8').includes('SOME_NAME'), 'the kept copy of the Mistral Vibe export has every key field cut');
   for (const id of Object.keys(AGENTS).filter((x) => AGENTS[x].free)) {
     const row = await turn(ws, { id, p: set[0], phase: 'without' }, 1, logs, { bin: script(`${id}-paid`, 'actor', id, 'paid', `'${join(TMP, 'record-paid.json')}'`), home, model: id === 'goose' ? 'a/one:free' : 'opencode/one-free', timeout: 60000 });
-    say(row.outside === 'another model', `${AGENTS[id].name} with a reply from another model than the free one is stopped`);
+    say(['another model', 'a cost above zero'].includes(row.outside), `${AGENTS[id].name} with a reply from another model than the free one or with a cost above zero is stopped`);
   }
   const strict = verdict({ code: 1, timedOut: false, out: '', err: 'You are not logged in' }) === 'not signed in' && verdict({ code: 1, timedOut: false, out: '', err: 'The usage limit of the free plan is reached' }) === 'allowance' && verdict({ code: 1, timedOut: false, out: '', err: 'socket hang up' }) === 'exit 1' && verdict({ code: 0, timedOut: false, out: 'done', err: '' }) === null;
   say(strict, 'a missing sign in, a used up allowance, a failure outside the test and a clean run are told apart');
@@ -1267,7 +1284,21 @@ async function crossDry() {
   return failed ? 1 : 0;
 }
 
-const WHY = { 'not signed in': 'the program is not signed in', allowance: 'a free allowance was used up', 'another model': 'another model than the free one replied', 'agent-ctx is set at user level': 'agent-ctx is set at user level', 'no free model is certain': 'no free model is certain' };
+function reread(file) {
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  for (const row of data.rows.filter((r) => r.agent in AGENTS)) {
+    const log = join(dirname(file), row.log);
+    const seen = facts(row.agent, readFileSync(log, 'utf8'));
+    const made = json(log.replace(/\.jsonl$/, '-export.json'));
+    const model = made?.config?.active_model || made?.config?.catalog_default_model || seen.models[0];
+    Object.assign(row, { calls: seen.calls, cost: Math.max(seen.cost, made?.cost_usd ?? 0, row.side?.cost ?? 0), model: model || row.model || null });
+    delete row.said;
+  }
+  writeFileSync(file, `${JSON.stringify(data, null, 1)}\n`);
+  console.log(`${data.rows.length} rows were read again from the transcripts in ${file.replace(/\.json$/, '')}.`);
+}
+
+const WHY = { 'not signed in': 'the program is not signed in', allowance: 'a free allowance was used up', 'another model': 'another model than the free one replied', 'a cost above zero': 'the program reported a cost above zero', 'agent-ctx is set at user level': 'agent-ctx is set at user level', 'no free model is certain': 'no free model is certain' };
 
 function crossTable(data, earlier) {
   const of = (id, phase) =>
@@ -1294,7 +1325,7 @@ function crossTable(data, earlier) {
     const stopped = data.stopped[id] ? ` ${spec.name} was stopped because ${WHY[data.stopped[id]] ?? data.stopped[id]}.` : '';
     out.push(`| ${spec.name} | ${names(models) || 'none'} | ${spec.how} | ${share(w, 'done')} | ${share(o, 'done')} | ${share(s, 'fact')} | ${s.length ? path(s) : 'none'} |`);
     if (!all.length) notes.push(`No session of ${spec.name} was run.${stopped}`);
-    else notes.push(`${spec.name} ran ${all.length} sessions, ${all.filter((r) => r.attempt > 1).length} of them as a second try. In the carry on sessions with agent-ctx, the memory came through recall in ${w.filter((r) => r.recall).length} of ${w.length} and through a hook in ${w.filter((r) => r.hook).length} of ${w.length}. Items of that agent were stored in ${s.filter((r) => r.stored > 0).length} of ${s.length} save sessions. The median session took ${w.length + o.length + s.length ? median([...w, ...o, ...s].map((r) => r.seconds)).toFixed(0) : 0} seconds.${stopped}`);
+    else notes.push(`${spec.name} ran ${all.length} sessions, ${all.filter((r) => r.attempt > 1).length} of them as a second try. In the carry on sessions with agent-ctx, recall was called in ${w.filter((r) => r.calls?.includes('recall')).length} of ${w.length}, the handoff came back from recall in ${w.filter((r) => r.recall).length} of ${w.length} and the memory came through a hook in ${w.filter((r) => r.hook).length} of ${w.length}. Items of that agent were stored in ${s.filter((r) => r.stored > 0).length} of ${s.length} save sessions. The median session took ${w.length + o.length + s.length ? median([...w, ...o, ...s].map((r) => r.seconds)).toFixed(0) : 0} seconds.${stopped}`);
   }
   const firsts = data.rows.filter((r) => r.phase === 'a');
   notes.push(`The carry on counts of Claude Code are the first repeat with haiku of the same three projects in the earlier rows, and the save count of Claude Code is taken from the ${a.length} A sessions of this run. The ${firsts.length} A sessions with haiku cost ${firsts.reduce((n, r) => n + r.cost, 0).toFixed(4)} dollars by the cost field. ${data.rows.filter((r) => r.attempt > 1).length} sessions in all were run a second time after a failure outside the test.`);
@@ -1305,12 +1336,13 @@ const [mode, ...rest] = process.argv.slice(2);
 if (mode === 'stub') stub(rest[0], rest.slice(1));
 else if (mode === 'actor') actor(rest[0], rest[1], rest[2], rest.slice(3));
 else if (mode === 'cross' && rest[0] === 'dry') process.exit(await crossDry());
+else if (mode === 'cross' && rest[0] === 'reread' && rest[1]) reread(resolve(rest[1]));
 else if (mode === 'cross' && rest[0] === 'table' && rest[2]) console.log(crossTable(JSON.parse(readFileSync(resolve(rest[1]), 'utf8')), JSON.parse(readFileSync(resolve(rest[2]), 'utf8'))));
 else if (mode === 'cross' && rest[0]) await cross(resolve(rest[0]), rest.slice(1));
 else if (mode === 'table' && rest[0]) console.log(table(JSON.parse(readFileSync(resolve(rest[0]), 'utf8'))));
 else if (['haiku', 'sonnet'].includes(mode) && rest[0]) await real(mode, resolve(rest[0]), rest.slice(1));
 else if (!mode || mode === 'dry') process.exit(await dry());
 else {
-  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with seven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run.');
+  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with seven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run, cross reread FILE to read the kept transcripts again and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run.');
   process.exit(1);
 }
