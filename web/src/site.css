@@ -390,6 +390,95 @@
   }
 }
 
+.site-tested {
+  --cap: 0.668em;
+  container: tested / inline-size;
+  padding-top: clamp(3.5rem, 9svh, 6rem);
+}
+
+@supports (height: 1cap) {
+  .site-tested {
+    --cap: 1cap;
+  }
+}
+
+.site-tested h2 {
+  text-wrap: balance;
+}
+
+.site-tested table {
+  width: 100%;
+  margin-top: 1.25rem;
+  table-layout: fixed;
+}
+
+.site-tested :is(th, td) {
+  padding: 0.75rem 0;
+  font-weight: 400;
+  text-align: right;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.site-tested th:first-child {
+  text-align: left;
+}
+
+.site-tested thead th {
+  padding: 0 0 0.5rem;
+  color: var(--muted-foreground);
+  font-size: clamp(0.6875rem, 3.35cqi, 0.75rem);
+  vertical-align: bottom;
+  white-space: normal;
+}
+
+.site-tested thead th + th {
+  width: min(9.5rem, (100cqi - 8.75rem) / 2);
+}
+
+.site-tested tbody tr {
+  border-top: 1px solid var(--border);
+}
+
+.site-tested tbody tr:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.site-slot {
+  display: inline-block;
+  width: 1.3em;
+}
+
+.site-tested td .num {
+  font-size: 0.8125em;
+}
+
+.site-jobs {
+  display: inline-flex;
+  gap: 0.1875rem;
+  width: calc(var(--jobs) * 0.625rem - 0.1875rem);
+  margin-right: 0.5rem;
+  vertical-align: 0.09em;
+}
+
+.site-jobs span {
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border: 1px solid var(--muted-foreground);
+}
+
+.site-jobs [data-right] {
+  border-color: var(--foreground);
+  background: var(--foreground);
+}
+
+@container tested (max-width: 22rem) {
+  .site-jobs {
+    display: none;
+  }
+}
+
 .site-foot {
   display: flex;
   flex-wrap: wrap;

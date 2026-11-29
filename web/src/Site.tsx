@@ -70,6 +70,7 @@ import warp from "./marks/warp.svg";
 import zedOnDark from "./marks/zed-on-dark.svg";
 import zedOnLight from "./marks/zed-on-light.svg";
 import ROOM from "./room.json";
+import TESTED from "./tested.json";
 import "./index.css";
 import "./site.css";
 
@@ -995,6 +996,77 @@ function Demo() {
   );
 }
 
+const MOST = Math.max(
+  ...TESTED.flatMap((row) => [row.with[1], row.without[1]]),
+);
+
+function Jobs({ right, of }: { right: number; of: number }) {
+  return (
+    <>
+      <span className="site-jobs" aria-hidden>
+        {Array.from({ length: of }, (_, job) => (
+          <span
+            key={job}
+            data-site="job"
+            data-right={job < right ? "" : undefined}
+          />
+        ))}
+      </span>
+      <span className="num">{`${right} of ${of}`}</span>
+    </>
+  );
+}
+
+function Tested() {
+  const dark = useSyncExternalStore(watch, isDark);
+  const there = useSyncExternalStore(watchDrawn, isLanded);
+  return (
+    <section className="site-column site-tested" data-site="tested">
+      <h2>Jobs carried on right in the next agent</h2>
+      <table style={{ "--jobs": MOST } as CSSProperties}>
+        <caption className="sr-only">
+          Small jobs of two steps that were carried on right in the next agent,
+          with agent-ctx and without
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="sr-only">Agent</span>
+            </th>
+            <th scope="col" className="num">
+              {whole("with agent-ctx")}
+            </th>
+            <th scope="col" className="num">
+              without
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {TESTED.map((row) => {
+            const mark = TYPED.find((agent) => agent.name === row.name)?.mark;
+            return (
+              <tr key={row.name}>
+                <th scope="row">
+                  <span className="site-slot" data-site="slot" aria-hidden>
+                    {mark && there ? <Mark of={mark} dark={dark} /> : null}
+                  </span>
+                  {row.name}
+                </th>
+                <td>
+                  <Jobs right={row.with[0]} of={row.with[1]} />
+                </td>
+                <td>
+                  <Jobs right={row.without[0]} of={row.without[1]} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function Site() {
   useLayoutEffect(() => {
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -1019,6 +1091,7 @@ function Site() {
           <Action />
         </div>
         <Demo />
+        <Tested />
         <section className="site-column site-faq" data-site="faq">
           <h2 id="faq">FAQ</h2>
           {ROWS.map(([question, answer]) => (
