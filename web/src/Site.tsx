@@ -295,7 +295,7 @@ const FAQ = [
   ],
   [
     "Which agents work with agent-ctx?",
-    "Claude Code is proven with the real program, and Cursor, Codex, Antigravity, Grok Build, Muse Code and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. macOS and Linux are supported today.",
+    "Claude Code is proven with the real program, and Cursor, Codex, Gemini CLI, Antigravity, Grok Build, Muse Code, GitHub Copilot, Devin, Kiro, Junie, OpenCode, Zed, Cline, Warp, goose, Amp, Droid, Mistral Vibe and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.",
   ],
   [
     "Is agent-ctx made by one of these companies?",
