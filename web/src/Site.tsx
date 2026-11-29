@@ -565,14 +565,14 @@ function Logo() {
       cancelAnimationFrame(id);
       clearTimeout(late);
       svg.setAttribute("data-draw", "run");
-      end = window.setTimeout(finish, 1575);
+      end = window.setTimeout(finish, 1181);
     };
     const look = (stamp: number) => {
       if (performance.now() - stamp < 34) start();
       else id = requestAnimationFrame(look);
     };
     id = requestAnimationFrame(look);
-    late = window.setTimeout(start, 225);
+    late = window.setTimeout(start, 169);
     return () => {
       cancelAnimationFrame(id);
       clearTimeout(late);
@@ -600,7 +600,7 @@ function Logo() {
         <g
           key={d}
           style={
-            { "--at": `${(0.375 * (1.06 ** i - 1)).toFixed(3)}s` } as CSSProperties
+            { "--at": `${(0.28125 * (1.06 ** i - 1)).toFixed(3)}s` } as CSSProperties
           }
         >
           <path d={d} data-part={i < 3 ? "mark" : "word"} />
