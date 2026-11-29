@@ -19,6 +19,7 @@ const LATE = 2000;
 const DRIFT = 0.15;
 const ROOM = 150;
 const FASTEST = 1.2;
+const SETTLE = 1000;
 
 export interface VoiceApi {
   place: (at: number) => void;
@@ -29,7 +30,7 @@ export function Voice({ api, reduced, hidden, moment }: { api: Ref<VoiceApi>; re
   const [on, setOn] = useState(false);
   const shown = useRef(moment);
   const els = useRef(new Map<Moment, HTMLAudioElement>());
-  const now = useRef({ on: false, running: false, at: 0, line: -1, lag: 0, rate: 1, fit: false, skip: false, played: false, armed: false });
+  const now = useRef({ on: false, running: false, at: 0, line: -1, lag: 0, rate: 1, fit: false, skip: false, played: false, begun: false, sought: 0, armed: false });
 
   const quiet = () => {
     for (const el of els.current.values()) if (!el.paused) el.pause();
@@ -47,6 +48,7 @@ export function Voice({ api, reduced, hidden, moment }: { api: Ref<VoiceApi>; re
       s.fit = false;
       s.skip = false;
       s.played = false;
+      s.begun = false;
     }
     const name = MOMENTS[index];
     const el = name ? els.current.get(name) : undefined;
@@ -56,18 +58,27 @@ export function Voice({ api, reduced, hidden, moment }: { api: Ref<VoiceApi>; re
       if (!el.paused) el.pause();
       return;
     }
-    const ready = Number.isFinite(el.duration) && el.duration > 0;
-    if (s.fit && ready) {
+    const into = s.at - index * STORY_MOMENT;
+    if (!s.played && el.readyState < 3) {
+      s.lag = into;
+      s.fit = into > 0;
+      return;
+    }
+    if (s.fit) {
       s.rate = Math.min(FASTEST, Math.max(1, el.duration / ((STORY_MOMENT - ROOM - s.lag) / 1000)));
       s.fit = false;
     }
     if (el.playbackRate !== s.rate) el.playbackRate = s.rate;
-    const want = ((s.at - index * STORY_MOMENT - s.lag) / 1000) * s.rate;
-    if (ready && want >= el.duration) return;
-    if (!el.seeking && Math.abs(el.currentTime - want) > DRIFT && (el.readyState >= 3 || el.paused)) el.currentTime = Math.max(0, want);
+    const want = ((into - s.lag) / 1000) * s.rate;
+    if (want >= el.duration) return;
+    const gap = Math.abs(el.currentTime - want);
     if (el.paused) {
+      if (gap > DRIFT) el.currentTime = Math.max(0, want);
       s.played = true;
       void el.play().catch(() => {});
+    } else if (s.begun && !el.seeking && gap > DRIFT && performance.now() - s.sought > SETTLE) {
+      el.currentTime = want;
+      s.sought = performance.now();
     }
   };
 
@@ -142,7 +153,17 @@ export function Voice({ api, reduced, hidden, moment }: { api: Ref<VoiceApi>; re
     s.fit = into < LATE && into > 0;
     s.skip = into >= LATE;
     s.played = false;
+    s.begun = false;
     sync();
+  };
+
+  const playing = (name: Moment) => {
+    const s = now.current;
+    const index = Math.floor(s.at / STORY_MOMENT);
+    const el = els.current.get(name);
+    if (reduced || s.begun || !el || MOMENTS[index] !== name) return;
+    s.begun = true;
+    s.lag = s.at - index * STORY_MOMENT - (el.currentTime * 1000) / s.rate;
   };
 
   const ended = (name: Moment) => {
@@ -158,6 +179,7 @@ export function Voice({ api, reduced, hidden, moment }: { api: Ref<VoiceApi>; re
           key={name}
           preload="none"
           data-voice={name}
+          onPlaying={() => playing(name)}
           onEnded={() => ended(name)}
           ref={(el) => {
             if (el) els.current.set(name, el);
