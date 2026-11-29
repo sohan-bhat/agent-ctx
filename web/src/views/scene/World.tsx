@@ -97,9 +97,9 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
   }, [gl]);
   const warm = useRef(0);
   useFrame(() => {
-    if (warm.current > 3) return;
+    if (warm.current > 1) return;
     warm.current++;
-    if (warm.current > 3) onReady();
+    if (warm.current > 1) onReady();
     else invalidate();
   });
   const playing = useRef({ time, at: 0, forward: true });

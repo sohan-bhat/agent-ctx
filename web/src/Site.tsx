@@ -526,6 +526,13 @@ const finish = () => {
   drawn = true;
   drawing.dispatchEvent(new Event("change"));
 };
+let landed = false;
+const isLanded = () => landed;
+const land = () => {
+  if (landed) return;
+  landed = true;
+  drawing.dispatchEvent(new Event("change"));
+};
 
 const page = document.documentElement;
 const arrival = performance.getEntriesByType("navigation")[0] as
@@ -663,6 +670,7 @@ function Typed() {
   const dark = useSyncExternalStore(watch, isDark);
   const rested = useSyncExternalStore(watchDrawn, isRested);
   const seen = useSyncExternalStore(watchDrawn, isSeen);
+  const there = useSyncExternalStore(watchDrawn, isLanded);
   if (seen) worn ??= new Set(READY);
   const [, setFaces] = useState(0);
   const reduced = useReduced();
@@ -686,13 +694,17 @@ function Typed() {
     return () => ids.forEach((id) => clearTimeout(id));
   }, [still]);
   useEffect(() => {
-    if (!rested) return;
+    if (!there) return;
     for (const agent of TYPED)
       for (const file of agent.mark?.files ?? []) {
         const image = new Image();
         image.onload = () => LOADED.set(file, image);
         image.src = file;
       }
+  }, [there]);
+  useEffect(() => {
+    if (!rested) return;
+    const late = window.setTimeout(land, 1000);
     let live = true;
     const text = getComputedStyle(document.body);
     const faces = () => {
@@ -706,6 +718,7 @@ function Typed() {
     document.fonts.load(`${text.fontSize} ${text.fontFamily}`).then(later, later);
     return () => {
       live = false;
+      clearTimeout(late);
     };
   }, [rested]);
   return (
@@ -916,7 +929,10 @@ function Demo() {
     }),
     [awake, reduced, onPlace],
   );
-  const onReady = useCallback(() => setHere(true), []);
+  const onReady = useCallback(() => {
+    setHere(true);
+    land();
+  }, []);
   const space = useMemo(
     () => (
       <Space

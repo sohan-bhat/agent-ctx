@@ -1,14 +1,14 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { Item, Project, Read } from '@/lib/api';
 import { clock, headline, stamp, useNarrow } from '@/lib/utils';
 import { ItemList, Panel, type Actions } from './Panel';
-import type { Play } from './scene/Scene';
+import type { Play, SceneProps } from './scene/Scene';
 
-const loadScene = () => import('./scene/Scene');
-const Scene = lazy(loadScene);
+let made: ComponentType<SceneProps> | null = null;
+const loadScene = () => import('./scene/Scene').then((m) => (made = m.default));
 
 export function preloadScene(): void {
   void loadScene().catch(() => {});
@@ -66,9 +66,21 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setMode] = useState<'scene' | 'list'>('scene');
   const [broken, setBroken] = useState(false);
+  const [Scene, setScene] = useState(() => made);
   const opener = useRef<HTMLElement | null>(null);
   const item = selected ? items.find((i) => i.id === selected) : undefined;
   const chose = useRef(false);
+  useEffect(() => {
+    if (wait || !webgl || Scene) return;
+    let live = true;
+    loadScene().then(
+      (view) => live && setScene(() => view),
+      () => live && setBroken(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [wait, webgl, Scene]);
   useEffect(() => {
     if (focus && !projects.some((p) => p.key === focus)) setFocus(null);
   }, [focus, projects]);
@@ -128,7 +140,7 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
           <>
             <Fallback fallback={<FailedScene onFail={() => setBroken(true)} />}>
               <Suspense fallback={null}>
-                {!wait && (
+                {!wait && Scene && (
                   <Scene
                     projects={projects}
                     agents={agents}
