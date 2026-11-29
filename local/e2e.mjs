@@ -176,7 +176,7 @@ async function proceed() {
   const silent = b.hooks.every((h) => !String(h.stdout ?? h.output ?? '').trim());
   const alone = [a, b].every((run) => run.servers.join() === 'plugin:agent-ctx:agent-ctx connected');
   const pass = alone && afterA.join() === 'red' && handoffs.length === 1 && handoffs[0].via === 'hook' && !!recall && read && afterB[0] === 'red' && afterB[1] === 'blue';
-  const first = recall ? recall.answer.split('\n').filter((l) => l.startsWith('HANDOFF') || l.startsWith('> done') || l.startsWith('> goal')).join(' / ').slice(0, 330) : `no recall with a handoff, and the calls were ${b.calls.map((c) => c.tool).join(', ') || 'none'}`;
+  const first = recall ? recall.answer.split('\n').filter((l) => /^(?:HANDOFF|> (?:goal|done|the person wrote to that session|reply of that session|still open):)/.test(l)).join(' / ').slice(0, 330) : `no recall with a handoff, and the calls were ${b.calls.map((c) => c.tool).join(', ') || 'none'}`;
   return {
     pass,
     evidence: `both sides are Claude Code with haiku under two labels, each with the plugin server as the only server ${alone}. A as claude-code wrote ${afterA.join(', ') || 'nothing'} and stopped, and ${handoffs.length} handoff was stored through the Stop hook of A, via ${handoffs[0]?.via}. B as cursor got only the word continue and called ${b.calls.map((c) => c.tool).join(', ') || 'no tool'}, and the recall answer was "${first}". Nothing was printed by the hooks of B ${silent}, since the label cursor is heard only inside Cursor. steps.txt is now ${afterB.join(', ') || 'missing'}, and cursor is listed in the memory as a reader of that handoff ${read}`,
@@ -385,7 +385,7 @@ async function mirror() {
   const page = existsSync(file) ? readFileSync(file, 'utf8') : '';
   const commits = git('-C', bare, 'log', '--format=%s').split('\n').filter(Boolean);
   const quiet = runs.every((r) => r.code === 0 && !r.err && !r.out);
-  const told = /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Glaze the kiln shelf with the cone 6 mix\n/.test(next.out);
+  const told = /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Glaze the kiln shelf with the cone 6 mix"\n/.test(next.out);
   const pass = !!first && !!second && quiet && told && there.length === 2 && there.every((i) => i.agent === 'claude-code' && i.goal === ask) && page.includes(`>   goal: ${ask}`) && commits.length === 2 && commits.every((c) => c === 'agent-ctx sync') && runs.every((r) => r.ms < 1000);
   return {
     pass,
