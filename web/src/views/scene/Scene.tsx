@@ -114,6 +114,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
     if (!el || !box || !at) return;
     const left = Math.min(Math.max(8, at[0] + 14), box.clientWidth - el.offsetWidth - 8);
     el.style.transform = `translate(${left}px, ${Math.max(8, at[1] - el.offsetHeight - 14)}px)`;
+    el.dataset.at = `${at[0].toFixed(1)} ${at[1].toFixed(1)}`;
   };
 
   const moveCard = (x: number, y: number) => {
@@ -221,6 +222,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
         items: items.map((i) => ({ id: i.id, kind: i.kind, project: i.project, agent: i.origin.agent, created: i.created, held: i.held, pinned: i.pinned, status: i.kind === 'rule' ? (i.body as RuleBody).status : null, headline: headline(i) })),
       }),
       drawn: () => probe.current?.drawn() ?? null,
+      place: (v: [number, number, number]) => probe.current?.place(v) ?? null,
       extent: () => probe.current?.extent() ?? null,
       info: () => probe.current?.info() ?? null,
       spots: () => api.current?.spots() ?? [],
