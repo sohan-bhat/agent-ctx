@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test as plainTest } from 'node:test';
-import { FOOTER, HEADER } from '../../core/src/index.ts';
+import { FOOTER, HEADER, NO_NEXT, SCOPE } from '../../core/src/index.ts';
 import { MAX, SAY } from '../../service/src/limits.ts';
 import { CAPS, local } from '../src/db.ts';
 import { HOOK, MAIN, hook, place, rows, run, server, type Json, type Place } from './kit.ts';
@@ -53,8 +53,23 @@ test('a Claude Code session is stored by three hook runs and the next session ge
   const lines = next.out.split('\n');
   assert.equal(lines[0], HEADER.replace('NAME', 'kiln'));
   assert.equal(lines[lines.length - 1], FOOTER);
-  assert.match(next.out, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Glaze the kiln shelf with the cone 6 mix\n> done: The shelf is glazed and the kiln is loaded\.\n> next: No open request\.\n> files: \/work\/kiln\/glaze\.md\n/);
+  assert.match(next.out, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Glaze the kiln shelf with the cone 6 mix"\n/);
+  assert.ok(next.out.includes([`> scope: ${SCOPE}`, `> reply of that session: ${REPLY}`, `> still open: ${NO_NEXT}`, '> files: /work/kiln/glaze.md'].join('\n')), next.out);
   assert.deepEqual(quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-2'))), SILENT);
+});
+
+test('a limited request of one session reaches the next session as the words of the person to that session, with what is still open', () => {
+  const where = place(TMP);
+  const limited = `${ASK}. Do the first coat only, then stop.`;
+  const reply = 'The first coat is on. The second coat is not started.';
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: limited }))), SILENT);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('Stop', { last_assistant_message: reply }))), SILENT);
+  const next = hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-2'));
+  assert.deepEqual([next.code, next.err], [0, '']);
+  assert.match(next.out, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "/);
+  const block = [`> the person wrote to that session: "${limited}"`, `> scope: ${SCOPE}`, `> reply of that session: ${reply}`, `> still open: ${NO_NEXT}`].join('\n');
+  assert.ok(next.out.includes(`\n${block}\n`), next.out);
+  assert.ok(!/^> (?:goal|done|next):/m.test(next.out), next.out);
 });
 
 test('the hook ends with exit 0 and prints nothing for broken input, a foreign host, an unknown agent and a memory that cannot be opened', () => {
@@ -151,7 +166,7 @@ test('a Cursor prompt is saved with nothing delivered or marked, and the next ke
   const text = context(first.out);
   assert.deepEqual(Object.keys(JSON.parse(first.out) as Json), ['additional_context']);
   assert.equal(text.split('\n')[0], HEADER.replace('NAME', 'kiln'));
-  assert.match(text, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Glaze the kiln shelf with the cone 6 mix\n/);
+  assert.match(text, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Glaze the kiln shelf with the cone 6 mix"\n/);
   assert.deepEqual([delivered(where, 's-c-3'), primed(where, 'c-3'), asked(where).length], [1, [1], 0]);
   assert.deepEqual(rows<{ t: string }>(where, "SELECT t FROM events WHERE session = 'c-3' ORDER BY at, t DESC").map((r) => r.t), ['prompt', 'stop', 'command']);
   assert.deepEqual(quiet(hook(where, 'cursor', cursor('postToolUse', made('Shell', { command: 'ls shelf' })), CURSOR)), SILENT);
@@ -219,7 +234,7 @@ test('an Antigravity conversation is stored through hooks named in the command, 
   const out = JSON.parse(first.out) as { injectSteps: Json[] };
   assert.deepEqual([Object.keys(out), out.injectSteps.length, Object.keys(out.injectSteps[0])], [['injectSteps'], 1, ['systemMessage']]);
   assert.equal(steps(first.out).split('\n')[0], HEADER.replace('NAME', 'kiln'));
-  assert.match(steps(first.out), /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Glaze the kiln shelf with the cone 6 mix\n/);
+  assert.match(steps(first.out), /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Glaze the kiln shelf with the cone 6 mix"\n/);
   assert.deepEqual(quiet(step(where, 'PostToolUse', used('write_to_file', { TargetFile: `${KILN}/tiles.md`, CodeContent: 'cone 6' }))), EMPTY);
   assert.deepEqual(quiet(step(where, 'PostToolUse', used('view_file', { AbsolutePath: `${KILN}/glaze.md` }))), EMPTY);
   assert.deepEqual(quiet(step(where, 'PostToolUse', used('run_command', { CommandLine: 'npm test', Cwd: KILN }, 'exit status 1'))), EMPTY);
@@ -236,7 +251,7 @@ test('an Antigravity conversation is stored through hooks named in the command, 
   ]);
   assert.equal(readFileSync(join(where.AGENT_CTX_HOME, 'memory.db')).includes('tool-result-text'), false);
   const next = hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-9'));
-  assert.match(next.out, /\nHANDOFF from antigravity on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Fire the test tiles for the kiln shelf glaze\n/);
+  assert.match(next.out, /\nHANDOFF from antigravity on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Fire the test tiles for the kiln shelf glaze"\n/);
   assert.equal(said(where).length, 1);
 });
 
@@ -307,7 +322,7 @@ test('a Devin session is stored with the folder of DEVIN_PROJECT_DIR, and the fi
   const out = JSON.parse(first.out) as { hookSpecificOutput: { hookEventName: string; additionalContext: string } };
   assert.deepEqual([Object.keys(out), Object.keys(out.hookSpecificOutput), out.hookSpecificOutput.hookEventName], [['hookSpecificOutput'], ['hookEventName', 'additionalContext'], 'UserPromptSubmit']);
   assert.equal(out.hookSpecificOutput.additionalContext.split('\n')[0], HEADER.replace('NAME', 'kiln'));
-  assert.match(out.hookSpecificOutput.additionalContext, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Glaze the kiln shelf with the cone 6 mix\n/);
+  assert.match(out.hookSpecificOutput.additionalContext, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Glaze the kiln shelf with the cone 6 mix"\n/);
   assert.deepEqual(quiet(hook(where, 'devin', devin('PostToolUse', made('exec', { command: 'npm test', shell_id: 'main' })), DEVIN)), SILENT);
   assert.deepEqual(quiet(hook(where, 'devin', devin('PostToolUse', made('edit', { file_path: `${KILN}/tiles.md` })), DEVIN)), SILENT);
   assert.deepEqual(quiet(hook(where, 'devin', devin('Stop', { stop_hook_active: false }), DEVIN)), SILENT);
@@ -320,7 +335,7 @@ test('a Devin session is stored with the folder of DEVIN_PROJECT_DIR, and the fi
   assert.equal(readFileSync(join(where.AGENT_CTX_HOME, 'memory.db')).includes('tool-result-text'), false);
   assert.deepEqual(quiet(hook(where, 'devin', devin('UserPromptSubmit', { prompt: TILES }, 'd-2'))), SILENT);
   assert.deepEqual(stored(where, 'd-2'), []);
-  assert.match(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-9')).out, /\nHANDOFF from devin on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Fire the test tiles for the kiln shelf glaze\n/);
+  assert.match(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-9')).out, /\nHANDOFF from devin on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Fire the test tiles for the kiln shelf glaze"\n/);
 });
 
 test('a Droid session is stored through the hooks, and the first prompt gets the handoff as plain text', () => {
@@ -330,7 +345,7 @@ test('a Droid session is stored through the hooks, and the first prompt gets the
   assert.deepEqual([first.code, first.err], [0, '']);
   assert.equal(first.out.split('\n')[0], HEADER.replace('NAME', 'kiln'));
   assert.equal(first.out.split('\n').at(-1), FOOTER);
-  assert.match(first.out, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Glaze the kiln shelf with the cone 6 mix\n/);
+  assert.match(first.out, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Glaze the kiln shelf with the cone 6 mix"\n/);
   assert.deepEqual(quiet(hook(where, 'droid', droid('PostToolUse', made('Create', { file_path: `${KILN}/tiles.md`, content: 'cone 6' })), DROID)), SILENT);
   assert.deepEqual(quiet(hook(where, 'droid', droid('PostToolUse', made('Read', { file_path: `${KILN}/glaze.md` })), DROID)), SILENT);
   assert.deepEqual(quiet(hook(where, 'droid', droid('PostToolUse', made('Execute', { command: 'npm test', riskLevel: 'low' })), DROID)), SILENT);
@@ -343,7 +358,7 @@ test('a Droid session is stored through the hooks, and the first prompt gets the
   ]);
   assert.deepEqual(made_by(where, 'droid'), [{ kind: 'card', via: 'hook' }, { kind: 'handoff', via: 'hook' }]);
   assert.equal(readFileSync(join(where.AGENT_CTX_HOME, 'memory.db')).includes('tool-result-text'), false);
-  assert.match(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-9')).out, /\nHANDOFF from droid on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Fire the test tiles for the kiln shelf glaze\n/);
+  assert.match(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-9')).out, /\nHANDOFF from droid on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Fire the test tiles for the kiln shelf glaze"\n/);
 });
 
 test('a hook of another agent started inside Devin or Droid stores nothing and prints nothing, so one prompt is counted once', () => {

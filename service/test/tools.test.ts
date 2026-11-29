@@ -291,7 +291,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
       expect(text.startsWith(HEADER.replace('NAME', 'pantry'))).toBe(true);
       expect(text).toContain('HANDOFF from Claude Code on');
       expect(text).toContain('that session may still be running');
-      expect(text).toContain('> next: Unfinished request. Add a search box to the pantry list page');
+      expect(text).toContain('> still open: Unfinished request. Add a search box to the pantry list page');
       expect(text.endsWith(FOOTER)).toBe(true);
       expect(text.length).toBeLessThanOrEqual(3000);
     });
@@ -532,7 +532,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
       const out = context(first.text);
       expect(out.event).toBe('UserPromptSubmit');
       expect(out.added).toContain('HANDOFF from Claude Code on');
-      expect(out.added).toContain('> next: Unfinished request. Add a barcode scanner to the pantry page');
+      expect(out.added).toContain('> still open: Unfinished request. Add a barcode scanner to the pantry page');
       expect(out.added).toContain('> files: src/scan.ts, src/pantry.tsx, test/scan.test.ts');
       expect(out.added).toContain('Ran npm test exit failed.');
       expect(out.added.endsWith(FOOTER)).toBe(true);
@@ -554,7 +554,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
       const jar = await devSignIn('hooks-two');
       const codex = await mcp((await connect(jar, 'dcr', ['read', 'write'], 'Codex')).access);
       const r = await call(codex, 'recall', { folder: CWD });
-      expect(r.text).toContain('> next: Stopped by an error. Migrate the shelf table to bins');
+      expect(r.text).toContain('> still open: Stopped by an error. Migrate the shelf table to bins');
     });
 
     test('the first prompt of a session gets the handoff even when the prompt is one short word', async () => {

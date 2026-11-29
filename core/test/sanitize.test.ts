@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sanitize, sanitizeItem, stripOwn, stripPrivate, type Flag } from '../src/sanitize.ts';
-import { FOOTER, HEADER } from '../src/recall.ts';
+import { FOOTER, HEADER, SCOPE } from '../src/recall.ts';
+import { NO_NEXT } from '../src/events.ts';
 import { newItem, type CardBody, type Origin, type RuleBody } from '../src/model.ts';
 import { DROPPED } from '../src/redact.ts';
 
@@ -359,6 +360,12 @@ test('ordinary text in other alphabets and with emoji stays clean', () => {
   for (const s of [`${cp(0x41f)}${cp(0x440)}${cp(0x438)}${cp(0x432)}${cp(0x435)}${cp(0x442)} team, the build is green`, `caf${cp(0xe9)} menu page`, `ship it ${cp(0x2764)}${cp(0xfe0f)}`, `${cp(0x3b1)}${cp(0x3b2)} test on the beta branch`]) {
     assert.deepEqual(sanitize(s), { text: s, flags: [] }, s);
   }
+});
+
+test('stripOwn removes the lines of an automatic handoff', () => {
+  const copied = ['HANDOFF from claude-code on 2026-11-19', '> the person wrote to that session: "Do step 1 only, then stop."', `> scope: ${SCOPE}`, '> reply of that session: Step 1 is done.', '>   Step 2 is not started.', `> still open: ${NO_NEXT}`, '> files: src/glaze.ts'];
+  assert.equal(stripOwn(copied.join('\n')), '');
+  assert.equal(stripOwn(`real note\n${copied.slice(1).join('\n')}\nanother real note`), 'real note\nanother real note');
 });
 
 test('stripOwn removes lines in the shapes recall prints even without the header, and keeps other quotes', () => {

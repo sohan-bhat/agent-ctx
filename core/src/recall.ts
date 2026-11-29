@@ -27,6 +27,8 @@ export const NO_MATCH = 'No confident match. Stored topics of this project follo
 export const TOPIC_CHARS = 1400;
 export const OTHERS_CHARS = 120;
 export const READ_IDS = 6;
+export const HANDOFF_CHARS = 1500;
+export const SCOPE = 'The work above was the work of that session, and a limit on that work was a limit of that session only. Facts, names and wishes in that request are still part of the job.';
 export const OTHER_IDS = 6;
 
 const BREAK = /\r\n|[\n\r\u2028\u2029\u0085\u000B\u000C]/;
@@ -61,6 +63,10 @@ function bare(s: string | undefined): string {
 function sentence(s: string | undefined): string {
   const b = bare(s);
   return b ? `${b}.` : '';
+}
+
+function words(s: string | undefined): string {
+  return `"${(s ?? '').replace(/\s+/g, ' ').replace(/"/g, "'").trim()}"`;
 }
 
 function quote(fields: string[], max: number): string {
@@ -101,7 +107,14 @@ function cardFields(i: Item, where: string): string[] {
 
 function handoffFields(i: Item, where: string): string[] {
   const b = i.body as HandoffBody;
-  const out = [`${day(i.created)} ${agentOf(i)} handoff${where}.`, sentence(b.goal)];
+  const out = [`${day(i.created)} ${agentOf(i)} handoff${where}.`];
+  if (b.auto) {
+    out.push(`The person wrote to that session ${words(b.goal)}.`);
+    if (b.done) out.push(`Reply ${sentence(b.done)}`);
+    if (b.next) out.push(`Still open ${sentence(b.next)}`);
+    return [out.join(' ')];
+  }
+  out.push(sentence(b.goal));
   if (b.done) out.push(`Done ${sentence(b.done)}`);
   if (b.next) out.push(`Next ${sentence(b.next)}`);
   return [out.filter(Boolean).join(' ')];
@@ -122,8 +135,28 @@ function block(i: Item, where = ''): Block {
   return { id: i.id, text: quote(itemFields(i, where), RESULT_CHARS) };
 }
 
+function autoText(b: HandoffBody): string {
+  const head = [`the person wrote to that session: ${words(b.goal)}`, `scope: ${SCOPE}`];
+  const open = `still open: ${b.next ?? ''}`;
+  const tail: string[] = [];
+  if (b.blockers?.length) tail.push(`blockers: ${b.blockers.join(', ')}`);
+  if (b.files?.length) tail.push(`files: ${b.files.join(', ')}`);
+  if (b.check) tail.push(`check: ${b.check}`);
+  const last = quote([open], HANDOFF_CHARS);
+  let room = (b.done ?? '').length;
+  const build = () => quote([...head, ...(b.done && room > 0 ? [`reply of that session: ${cut(b.done, room)}`] : []), open, ...tail], HANDOFF_CHARS);
+  let text = build();
+  while (!text.includes(last) && room > 0) {
+    room -= 40;
+    text = build();
+  }
+  return text;
+}
+
 function handoffSection(i: Item, live: Set<string>): Section {
   const b = i.body as HandoffBody;
+  const running = i.origin?.session && live.has(i.origin.session) ? ', that session may still be running' : '';
+  if (b.auto) return { title: `HANDOFF from ${agentOf(i)} on ${day(i.created)}${running}`, blocks: [{ id: i.id, text: autoText(b) }] };
   const fields: string[] = [];
   if (b.question) fields.push(`question: ${b.question}`);
   fields.push(`goal: ${b.goal ?? ''}`);
@@ -132,7 +165,6 @@ function handoffSection(i: Item, live: Set<string>): Section {
   if (b.blockers?.length) fields.push(`blockers: ${b.blockers.join(', ')}`);
   if (b.files?.length) fields.push(`files: ${b.files.join(', ')}`);
   if (b.check) fields.push(`check: ${b.check}`);
-  const running = i.origin?.session && live.has(i.origin.session) ? ', that session may still be running' : '';
   return { title: `HANDOFF from ${agentOf(i)} on ${day(i.created)}${running}`, blocks: [{ id: i.id, text: quote(fields, RESULT_CHARS) }] };
 }
 

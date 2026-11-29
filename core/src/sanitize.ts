@@ -196,7 +196,7 @@ export function stripPrivate(text: string): string {
 
 const RECALLED = [
   /^[ \t]*>[ \t]+(?:[0-9a-f][0-9a-f-]{7,35}[ \t]+)?\d{4}-\d{2}-\d{2}[ \t]+\S/,
-  /^[ \t]*>[ \t]+(?:question|goal|done|next|blockers|files|check):[ \t]/,
+  /^[ \t]*>[ \t]+(?:question|goal|done|next|blockers|files|check|the person wrote to that session|scope|reply of that session|still open):[ \t]/,
   /^[ \t]*>[ \t]+"[^\n]*"[ \t]+(?:added by the person|accepted by the person|proposed in)\b/,
 ];
 const RECALLED_MORE = /^[ \t]*>   \S/;

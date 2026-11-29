@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { EMPTY_RECALL, FOOTER, HEADER, NO_MATCH, OTHERS_CHARS, TOPICS, TOPIC_CHARS, hookOutput, looseMatches, quietPrompt, recall, resolveIds, shortIds, topicList, type RecallInput } from '../src/recall.ts';
+import { NO_NEXT } from '../src/events.ts';
+import { EMPTY_RECALL, FOOTER, HEADER, NO_MATCH, SCOPE, OTHERS_CHARS, TOPICS, TOPIC_CHARS, hookOutput, looseMatches, quietPrompt, recall, resolveIds, shortIds, topicList, type RecallInput } from '../src/recall.ts';
 import { CALL_CHARS, FIRST_CHARS, RESULT_CHARS, RULES_SHOWN, type Body, type Item, type Kind, type Via } from '../src/model.ts';
 import { SET2B, SET3, SET4, SETS } from './precision.ts';
 import * as lang from './corpus-lang.ts';
@@ -305,6 +306,56 @@ test('a handoff prints the open question first', () => {
   assert.deepEqual(lines.slice(at + 1, at + 4), ['> question: Should the box search tags too?', '> goal: Ship the search box', '> next: Wire the input']);
   const plain = item('handoff', { goal: 'Ship the search box', next: 'Wire the input' }, { session: 'other' });
   assert.ok(!recall(input([plain])).text.includes('question:'));
+});
+
+const LIMITED = { goal: 'Add the glaze table in two steps. Do step 1 only, then stop.', done: 'Step 1 is done.\nStep 2 is not started.', next: NO_NEXT, files: ['src/glaze.ts'], auto: true };
+
+test('an automatic handoff prints a limited request as the words of the person to that session, with the scope, the reply and what is still open', () => {
+  const h = item('handoff', LIMITED, { session: 'other', agent: 'claude-code', via: 'hook' });
+  const out = recall(input([h]));
+  shape(out.text);
+  const lines = out.text.split('\n');
+  const at = lines.findIndex((l) => l.startsWith('HANDOFF'));
+  assert.deepEqual(lines.slice(at, at + 7), [
+    'HANDOFF from claude-code on 2026-11-19',
+    '> the person wrote to that session: "Add the glaze table in two steps. Do step 1 only, then stop."',
+    `> scope: ${SCOPE}`,
+    '> reply of that session: Step 1 is done.',
+    '>   Step 2 is not started.',
+    `> still open: ${NO_NEXT}`,
+    '> files: src/glaze.ts',
+  ]);
+  assert.ok(!lines.some((l) => /^> (?:goal|done|next):/.test(l)));
+  assert.deepEqual(out.delivered, [h.id]);
+});
+
+test('an automatic handoff with no reply to the newest request prints that request as still open', () => {
+  const h = item('handoff', { goal: 'Sort the pantry by shelf', next: 'Unfinished request. Now print the shelf labels', auto: true }, { session: 'other', via: 'hook' });
+  const lines = recall(input([h])).text.split('\n');
+  const at = lines.findIndex((l) => l.startsWith('HANDOFF'));
+  assert.deepEqual(lines.slice(at + 1, at + 4), ['> the person wrote to that session: "Sort the pantry by shelf"', `> scope: ${SCOPE}`, '> still open: Unfinished request. Now print the shelf labels']);
+});
+
+test('an automatic handoff with a long request and a long reply still prints the whole request and what is still open', () => {
+  const goal = 'Plan the pantry shelves by size and weight. '.repeat(12).slice(0, 500).trim();
+  const done = 'Shelf one is sorted and labelled. '.repeat(12).slice(0, 400).trim();
+  const files = Array.from({ length: 8 }, (_, k) => `/work/pantry/src/shelves/shelf-${k}.ts`);
+  const h = item('handoff', { goal, done, next: NO_NEXT, files, auto: true }, { session: 'other', via: 'hook' });
+  const out = recall(input([h]));
+  shape(out.text);
+  const lines = out.text.split('\n');
+  assert.ok(lines.includes(`> the person wrote to that session: "${goal}"`));
+  assert.ok(lines.includes(`> still open: ${NO_NEXT}`));
+  assert.ok(out.text.length <= FIRST_CHARS);
+});
+
+test('an automatic handoff found by a query reads as the words of the person to that session', () => {
+  const h = item('handoff', LIMITED, { session: 'other', agent: 'claude-code', via: 'hook' });
+  const lines = recall(input([h], { query: 'glaze table steps' })).text.split('\n');
+  const at = lines.indexOf('EARLIER');
+  assert.ok(lines[at + 1].startsWith('> 2026-11-19 claude-code handoff. The person wrote to that session "Add the glaze table in two steps. Do step 1 only, then stop."'), lines[at + 1]);
+  assert.ok(lines.slice(at + 1).join('\n').includes(`Still open ${NO_NEXT}`));
+  assert.ok(!lines.slice(at + 1).some((l) => l.includes('Next ')));
 });
 
 test('a handoff from a live session says that session may still be running', () => {

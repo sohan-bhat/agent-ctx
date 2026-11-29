@@ -7,6 +7,8 @@ const WINDOW = 5000;
 const COMMAND_PROMPT = /^[/!#]/;
 const BUILD_WORDS = /\b(?:test|tests|build|lint|deploy|migrate|install)\b/i;
 const FAILED = ' exit failed';
+export const REQUEST_CHARS = 500;
+export const NO_NEXT = 'No next step was saved. Compare the request and the reply above with the current files to find what is left of the job.';
 
 function fnv(s: string, seed: number): string {
   let h = seed >>> 0;
@@ -107,8 +109,8 @@ export function autoHandoff(events: Ev[]): HandoffBody | null {
   const newest = asked[asked.length - 1];
   const after = evs.slice(evs.lastIndexOf(newest) + 1);
   const answered = after.some((e) => e.t === 'stop' && said(e));
-  const next = answered ? 'No open request.' : `Unfinished request. ${cut(said(newest), 300)}`;
-  const body: HandoffBody = { goal: cut(said(asked[0]), 200), next };
+  const next = answered ? NO_NEXT : `Unfinished request. ${cut(said(newest), 300)}`;
+  const body: HandoffBody = { goal: cut(said(asked[0]), REQUEST_CHARS), next };
   const stop = lastStop(evs);
   if (stop) body.done = cut(said(stop), 400);
   const files = newestDistinct(editPaths(evs), 8);

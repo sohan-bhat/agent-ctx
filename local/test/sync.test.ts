@@ -150,7 +150,7 @@ test('a memory file made by the program before this build opens with every row, 
   assert.deepEqual(rows(where, `SELECT ${COLUMNS} FROM items ORDER BY id`), items);
   assert.deepEqual(['events', 'sessions', 'projects', 'paths', 'aliases', 'agents'].map((table) => rows(where, `SELECT * FROM ${table} ORDER BY 1, 2`)), kept);
   const text = (await server(where, 'codex', [['recall', { folder: KILN }]]))[0];
-  assert.match(text, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> goal: Load the kiln shelf with the test tiles\n/);
+  assert.match(text, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Load the kiln shelf with the test tiles"\n/);
   assert.ok(text.includes('Glaze the kiln shelf'), text);
   const changed = await engine(where, (e) => e.changes(0));
   assert.deepEqual(changed.items.map((i) => [i.id, i.updated]).sort(), items.map((i) => [i.id, i.created]).sort());

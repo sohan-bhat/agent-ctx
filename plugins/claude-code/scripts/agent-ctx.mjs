@@ -429,8 +429,8 @@ function quoted(s) {
   return `"${(s ?? "").replace(/\s+/g, " ").replace(/"/g, "'").trim()}"`;
 }
 function ruleLine(body2) {
-  const words2 = typeof body2.words === "string" ? body2.words : "";
-  return quoted(words2.trim() ? words2 : body2.text ?? "");
+  const words3 = typeof body2.words === "string" ? body2.words : "";
+  return quoted(words3.trim() ? words3 : body2.text ?? "");
 }
 var ITEM_BYTES, RESULT_CHARS, CALL_CHARS, FIRST_CHARS, RULE_MIN, RULE_MAX, RULE_PROMPT_MAX, RULES_AUTO_PER_DAY, RULES_SHOWN, STORE_BYTES, FOLD_AT, encoder, FLOOR, STEPS, REQUIRED, SCHEME2, SCP, DRIVE, PENDING;
 var init_model = __esm({
@@ -495,9 +495,9 @@ var init_model = __esm({
 });
 
 // core/src/text.ts
-function held(words2) {
+function held(words3) {
   const seen = /* @__PURE__ */ new Map();
-  for (const w of words2) {
+  for (const w of words3) {
     for (const l of SAFE_BY_WORD.get(w) ?? []) {
       const s = seen.get(l) ?? /* @__PURE__ */ new Set();
       s.add(w);
@@ -1081,6 +1081,9 @@ function sentence(s) {
   const b = bare(s);
   return b ? `${b}.` : "";
 }
+function words2(s) {
+  return `"${(s ?? "").replace(/\s+/g, " ").replace(/"/g, "'").trim()}"`;
+}
 function quote(fields, max) {
   const out = [];
   let used = 0;
@@ -1117,7 +1120,14 @@ function cardFields(i, where2) {
 }
 function handoffFields(i, where2) {
   const b = i.body;
-  const out = [`${day(i.created)} ${agentOf(i)} handoff${where2}.`, sentence(b.goal)];
+  const out = [`${day(i.created)} ${agentOf(i)} handoff${where2}.`];
+  if (b.auto) {
+    out.push(`The person wrote to that session ${words2(b.goal)}.`);
+    if (b.done) out.push(`Reply ${sentence(b.done)}`);
+    if (b.next) out.push(`Still open ${sentence(b.next)}`);
+    return [out.join(" ")];
+  }
+  out.push(sentence(b.goal));
   if (b.done) out.push(`Done ${sentence(b.done)}`);
   if (b.next) out.push(`Next ${sentence(b.next)}`);
   return [out.filter(Boolean).join(" ")];
@@ -1134,8 +1144,27 @@ function itemFields(i, where2) {
 function block(i, where2 = "") {
   return { id: i.id, text: quote(itemFields(i, where2), RESULT_CHARS) };
 }
+function autoText(b) {
+  const head2 = [`the person wrote to that session: ${words2(b.goal)}`, `scope: ${SCOPE}`];
+  const open3 = `still open: ${b.next ?? ""}`;
+  const tail = [];
+  if (b.blockers?.length) tail.push(`blockers: ${b.blockers.join(", ")}`);
+  if (b.files?.length) tail.push(`files: ${b.files.join(", ")}`);
+  if (b.check) tail.push(`check: ${b.check}`);
+  const last = quote([open3], HANDOFF_CHARS);
+  let room2 = (b.done ?? "").length;
+  const build2 = () => quote([...head2, ...b.done && room2 > 0 ? [`reply of that session: ${cut2(b.done, room2)}`] : [], open3, ...tail], HANDOFF_CHARS);
+  let text3 = build2();
+  while (!text3.includes(last) && room2 > 0) {
+    room2 -= 40;
+    text3 = build2();
+  }
+  return text3;
+}
 function handoffSection(i, live) {
   const b = i.body;
+  const running = i.origin?.session && live.has(i.origin.session) ? ", that session may still be running" : "";
+  if (b.auto) return { title: `HANDOFF from ${agentOf(i)} on ${day(i.created)}${running}`, blocks: [{ id: i.id, text: autoText(b) }] };
   const fields = [];
   if (b.question) fields.push(`question: ${b.question}`);
   fields.push(`goal: ${b.goal ?? ""}`);
@@ -1144,7 +1173,6 @@ function handoffSection(i, live) {
   if (b.blockers?.length) fields.push(`blockers: ${b.blockers.join(", ")}`);
   if (b.files?.length) fields.push(`files: ${b.files.join(", ")}`);
   if (b.check) fields.push(`check: ${b.check}`);
-  const running = i.origin?.session && live.has(i.origin.session) ? ", that session may still be running" : "";
   return { title: `HANDOFF from ${agentOf(i)} on ${day(i.created)}${running}`, blocks: [{ id: i.id, text: quote(fields, RESULT_CHARS) }] };
 }
 function ruleTail(i) {
@@ -1424,7 +1452,7 @@ function hookOutput(host, event, text3) {
   if (!HOOK_HOSTS.includes(host) || typeof text3 !== "string" || !text3) return "";
   return JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: cut2(text3, FIRST_CHARS) } });
 }
-var HEADER, FOOTER, EMPTY_RECALL, NO_MATCH, TOPIC_CHARS, OTHERS_CHARS, READ_IDS, OTHER_IDS, BREAK, LEAD, MORE, SHORT, TOPICS, LOOSE, QUIET_MIN, HOOK_HOSTS;
+var HEADER, FOOTER, EMPTY_RECALL, NO_MATCH, TOPIC_CHARS, OTHERS_CHARS, READ_IDS, HANDOFF_CHARS, SCOPE, OTHER_IDS, BREAK, LEAD, MORE, SHORT, TOPICS, LOOSE, QUIET_MIN, HOOK_HOSTS;
 var init_recall = __esm({
   "core/src/recall.ts"() {
     "use strict";
@@ -1438,6 +1466,8 @@ var init_recall = __esm({
     TOPIC_CHARS = 1400;
     OTHERS_CHARS = 120;
     READ_IDS = 6;
+    HANDOFF_CHARS = 1500;
+    SCOPE = "The work above was the work of that session, and a limit on that work was a limit of that session only. Facts, names and wishes in that request are still part of the job.";
     OTHER_IDS = 6;
     BREAK = /\r\n|[\n\r\u2028\u2029\u0085\u000B\u000C]/;
     LEAD = "> ";
@@ -1737,7 +1767,7 @@ var init_sanitize = __esm({
     OWN_END = FOOTER.slice(0, FOOTER.indexOf(".") + 1);
     RECALLED = [
       /^[ \t]*>[ \t]+(?:[0-9a-f][0-9a-f-]{7,35}[ \t]+)?\d{4}-\d{2}-\d{2}[ \t]+\S/,
-      /^[ \t]*>[ \t]+(?:question|goal|done|next|blockers|files|check):[ \t]/,
+      /^[ \t]*>[ \t]+(?:question|goal|done|next|blockers|files|check|the person wrote to that session|scope|reply of that session|still open):[ \t]/,
       /^[ \t]*>[ \t]+"[^\n]*"[ \t]+(?:added by the person|accepted by the person|proposed in)\b/
     ];
     RECALLED_MORE = /^[ \t]*>   \S/;
@@ -1832,8 +1862,8 @@ function autoHandoff(events) {
   const newest = asked[asked.length - 1];
   const after2 = evs.slice(evs.lastIndexOf(newest) + 1);
   const answered = after2.some((e) => e.t === "stop" && said(e));
-  const next = answered ? "No open request." : `Unfinished request. ${cut2(said(newest), 300)}`;
-  const body2 = { goal: cut2(said(asked[0]), 200), next };
+  const next = answered ? NO_NEXT : `Unfinished request. ${cut2(said(newest), 300)}`;
+  const body2 = { goal: cut2(said(asked[0]), REQUEST_CHARS), next };
   const stop2 = lastStop(evs);
   if (stop2) body2.done = cut2(said(stop2), 400);
   const files2 = newestDistinct(editPaths(evs), 8);
@@ -1857,7 +1887,7 @@ function droppedAt(events, compactAt) {
   }
   return out;
 }
-var WINDOW, COMMAND_PROMPT, BUILD_WORDS, FAILED;
+var WINDOW, COMMAND_PROMPT, BUILD_WORDS, FAILED, REQUEST_CHARS, NO_NEXT;
 var init_events = __esm({
   "core/src/events.ts"() {
     "use strict";
@@ -1866,6 +1896,8 @@ var init_events = __esm({
     COMMAND_PROMPT = /^[/!#]/;
     BUILD_WORDS = /\b(?:test|tests|build|lint|deploy|migrate|install)\b/i;
     FAILED = " exit failed";
+    REQUEST_CHARS = 500;
+    NO_NEXT = "No next step was saved. Compare the request and the reply above with the current files to find what is left of the job.";
   }
 });
 
@@ -2109,6 +2141,7 @@ __export(src_exports, {
   FOLD_AT: () => FOLD_AT,
   FOOTER: () => FOOTER,
   GROUPS: () => GROUPS,
+  HANDOFF_CHARS: () => HANDOFF_CHARS,
   HEADER: () => HEADER,
   HOOK_HOSTS: () => HOOK_HOSTS,
   ITEM_BYTES: () => ITEM_BYTES,
@@ -2118,6 +2151,7 @@ __export(src_exports, {
   LOOSE: () => LOOSE,
   MIN_MATCH: () => MIN_MATCH,
   NO_MATCH: () => NO_MATCH,
+  NO_NEXT: () => NO_NEXT,
   OTHERS_CHARS: () => OTHERS_CHARS,
   OTHER_IDS: () => OTHER_IDS,
   PENDING: () => PENDING,
@@ -2125,6 +2159,7 @@ __export(src_exports, {
   RARE: () => RARE,
   READ_IDS: () => READ_IDS,
   REL: () => REL,
+  REQUEST_CHARS: () => REQUEST_CHARS,
   RESULT_CHARS: () => RESULT_CHARS,
   RULES_AUTO_PER_DAY: () => RULES_AUTO_PER_DAY,
   RULES_SHOWN: () => RULES_SHOWN,
@@ -2134,6 +2169,7 @@ __export(src_exports, {
   SAME_CONTAINS: () => SAME_CONTAINS,
   SAME_JACCARD: () => SAME_JACCARD,
   SAME_MIN_TERMS: () => SAME_MIN_TERMS,
+  SCOPE: () => SCOPE,
   SHORT: () => SHORT,
   SHORT_TERMS: () => SHORT_TERMS,
   SMALL_POOL: () => SMALL_POOL,
@@ -4107,15 +4143,15 @@ async function run() {
       const late = !hears(host, "UserPromptSubmit") && known3;
       const key = `asked:${a.session}`;
       const now = Date.now();
-      const words2 = () => clean2(stripOwn2(stripPrivate2(a.prompt ?? "")), ASKED_CHARS);
+      const words3 = () => clean2(stripOwn2(stripPrivate2(a.prompt ?? "")), ASKED_CHARS);
       const note2 = (prefix, age) => {
         for (const row of engine.store.q("SELECT k, v FROM meta WHERE k >= ? AND k < ?", `${prefix}:`, `${prefix};`)) {
           if (now - JSON.parse(row.v).at > age) engine.store.dropMeta(row.k);
         }
-        if (a.prompt) engine.store.setMeta(`${prefix}:${a.session}`, { at: now, prompt: words2() });
+        if (a.prompt) engine.store.setMeta(`${prefix}:${a.session}`, { at: now, prompt: words3() });
       };
       if (event === "UserPromptSubmit" && repeats(host) && known3 && a.prompt) {
-        if (engine.store.meta(`said:${a.session}`, null)?.prompt === words2()) return "";
+        if (engine.store.meta(`said:${a.session}`, null)?.prompt === words3()) return "";
         note2("said", SAID);
       }
       if (event === "UserPromptSubmit" && late) {

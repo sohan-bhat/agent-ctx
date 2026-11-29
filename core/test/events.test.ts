@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoCard, autoHandoff, droppedAt, eventKey, type Ev } from '../src/events.ts';
+import { NO_NEXT, autoCard, autoHandoff, droppedAt, eventKey, type Ev } from '../src/events.ts';
 
 const T = Date.parse('2026-11-14T08:00:00Z');
 const s = (k: number) => T + k * 60000;
@@ -126,8 +126,20 @@ test('autoHandoff says no open request when a stop follows the newest prompt', (
     { t: 'prompt', at: s(1), text: 'Fix the login redirect' },
     { t: 'stop', at: s(2), text: 'x'.repeat(900) },
   ])!;
-  assert.equal(h.next, 'No open request.');
+  assert.equal(h.next, NO_NEXT);
   assert.ok(h.done!.length <= 400);
+});
+
+test('autoHandoff keeps a request of up to 500 characters whole and says plainly that no next step was saved after a reply', () => {
+  const ask = `Write the shelf parser only, then stop. ${'Keep the labels short. '.repeat(19)}`.trim();
+  assert.ok(ask.length > 200 && ask.length <= 500);
+  const h = autoHandoff([
+    { t: 'prompt', at: s(1), text: ask },
+    { t: 'stop', at: s(2), text: 'The parser is written.' },
+  ])!;
+  assert.equal(h.goal, ask);
+  assert.equal(h.next, NO_NEXT);
+  assert.ok(!/no open request/i.test(h.next));
 });
 
 test('autoHandoff keeps the newest eight files', () => {
