@@ -157,7 +157,7 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
         camera.updateMatrixWorld();
         const from = new Vector3((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, -1).unproject(camera);
         const along = camera.getWorldDirection(new Vector3());
-        return pick(plan, shown.current.frame, shown.current.time, from.toArray(), along.toArray(), camera.zoom);
+        return pick(plan, shown.current.frame, from.toArray(), along.toArray(), camera.zoom);
       },
       turn: (azimuth, polar) => {
         const c = controls.current;

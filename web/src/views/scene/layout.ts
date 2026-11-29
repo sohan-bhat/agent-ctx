@@ -557,7 +557,7 @@ export function at(p: Plan, time: number, rewind = false): Frame {
   return { boxes, strokes, leaders, places, dots, live, ...count };
 }
 
-function enter(b: Box, from: V3, along: V3, pad: V3): { t: number; axis: number } | null {
+function enter(b: Box, from: V3, along: V3, pad: V3): number | null {
   const c = Math.cos(b.yaw);
   const s = Math.sin(b.yaw);
   const rel = [from[0] - b.at[0], from[1] - b.at[1] - b.size[1] / 2, from[2] - b.at[2]];
@@ -565,7 +565,6 @@ function enter(b: Box, from: V3, along: V3, pad: V3): { t: number; axis: number 
   const v = [along[0] * c - along[2] * s, along[1], along[0] * s + along[2] * c];
   let near = -Infinity;
   let far = Infinity;
-  let axis = 0;
   for (let n = 0; n < 3; n++) {
     const half = b.size[n] / 2 + pad[n];
     if (Math.abs(v[n]) < 1e-9) {
@@ -574,39 +573,26 @@ function enter(b: Box, from: V3, along: V3, pad: V3): { t: number; axis: number 
     }
     const a = (-half - p[n]) / v[n];
     const z = (half - p[n]) / v[n];
-    if (Math.min(a, z) > near) {
-      near = Math.min(a, z);
-      axis = n;
-    }
+    near = Math.max(near, Math.min(a, z));
     far = Math.min(far, Math.max(a, z));
     if (near > far) return null;
   }
-  return { t: near, axis };
+  return near;
 }
 
-function owner(p: Plan, time: number, top: Box, x: number, z: number): string | null {
-  const j = p.stacks.findIndex((s) => s.x === top.at[0] && s.z === top.at[2]);
-  const col = Math.floor((x - top.at[0] + SHEET[0] / 2 - GRID.edge) / CELL.x);
-  const row = Math.floor((z - top.at[2] + SHEET[2] / 2 - GRID.edge) / CELL.z);
-  if (j < 0 || col < 0 || col >= GRID.cols || row < 0 || row >= GRID.rows) return null;
-  const n = col + row * GRID.cols;
-  return p.sheets.find((s) => s.stack === j && time >= s.due && n >= s.first && n < s.first + s.dots)?.item.id ?? null;
-}
-
-export function pick(p: Plan, f: Frame, time: number, from: V3, along: V3, zoom: number): Hit {
+export function pick(p: Plan, f: Frame, from: V3, along: V3, zoom: number): Hit {
   const least = REACH / zoom;
-  let best: { t: number; axis: number; box: Box } | null = null;
+  let best: { t: number; box: Box } | null = null;
   for (const box of f.boxes) {
     if (box.id === null && box.role !== 'plate') continue;
     const pad = (n: number) => (SMALL.includes(box.role) ? Math.max(0, (least - box.size[n]) / 2) : 0);
-    const hit = enter(box, from, along, [pad(0), pad(1), pad(2)]);
-    if (hit && (!best || hit.t < best.t)) best = { ...hit, box };
+    const t = enter(box, from, along, [pad(0), pad(1), pad(2)]);
+    if (t !== null && (!best || t < best.t)) best = { t, box };
   }
   if (!best) return { id: null, stack: null };
+  if (best.box.role !== 'plate') return { id: best.box.id, stack: null };
   const z = from[2] + along[2] * best.t;
-  if (best.box.role === 'plate') return { id: null, stack: p.stacks.reduce((a, s) => (Math.abs(s.z - z) < Math.abs(a.z - z) ? s : a)).key };
-  if (best.box.role === 'sheet' && best.axis === 1) return { id: owner(p, time, best.box, from[0] + along[0] * best.t, z) ?? best.box.id, stack: null };
-  return { id: best.box.id, stack: null };
+  return { id: null, stack: p.stacks.reduce((a, s) => (Math.abs(s.z - z) < Math.abs(a.z - z) ? s : a)).key };
 }
 
 export function cornersOf(b: Box): V3[] {
