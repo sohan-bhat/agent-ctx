@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,6 +10,184 @@ export const PLUGIN = join(ROOT, 'plugins', 'claude-code');
 export const BIN = process.env.E2E_CLAUDE_BIN ?? join(homedir(), '.local', 'bin', 'claude');
 export const NODE_DIR = dirname(process.execPath);
 export const OWN = ['recall', 'checkpoint', 'handoff', 'rule'].flatMap((tool) => [`mcp__plugin_agent-ctx_agent-ctx__${tool}`, `mcp__agent-ctx__${tool}`]);
+export const MAIN = join(PLUGIN, 'scripts', 'agent-ctx.mjs');
+export const HOOK = join(PLUGIN, 'scripts', 'hook.mjs');
+
+const NAME = 'agent-ctx';
+const KEPT = 'write_to_file|replace_file_content|multi_replace_file_content|run_command';
+const PLAIN = /^[\w\-./:=@%+,]+$/;
+const OPENROUTER = 'https://openrouter.ai/api/v1/models';
+const LIMIT = /usage limit|limit reached|hit your limit|rate limit|quota|credits|upgrade|payment|billing|top up|allowance|per[- ]day|free (?:plan|tier|usage)|\b402\b|\b429\b/i;
+const SIGN_IN = /not logged in|not signed in|log ?in required|please (?:log|sign) ?in|unauthenticated|unauthorized|\b401\b|authentication (?:failed|required)|open(?:ing)? (?:a |your |the )?browser/i;
+const CUTS = [
+  [/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}/g, '[key cut]'],
+  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,})/g, '[key cut]'],
+  [/\bAIza[\w-]{20,}/g, '[key cut]'],
+  [/\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}/g, '[token cut]'],
+  [/\b(Bearer|Basic)\s+[\w.~+/=-]{16,}/g, '$1 [token cut]'],
+  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|authorization|secret|password)\\?["']?\s*[:=]\s*\\?["']?)[\w.~+/=-]{12,}/gi, '$1[token cut]'],
+  [/[\w.%+-]+@(?!example\.)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g, '[address cut]'],
+];
+
+const page = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const entry = (label, ctx) => ({ command: process.execPath, args: [MAIN, 'mcp', '--agent', label], env: { AGENT_CTX_HOME: ctx } });
+const line = (label, ctx) => `AGENT_CTX_HOME=${plain(ctx)} ${plain(process.execPath)} ${plain(HOOK)} --agent ${label}`;
+
+function plain(path) {
+  if (!PLAIN.test(path)) throw new Error(`${path} needs quotes in a shell command`);
+  return path;
+}
+
+export function scrub(text) {
+  const name = userInfo().username.replace(/[^\w]/g, '');
+  let out = String(text).split(homedir()).join('~');
+  if (name.length > 2) out = out.replace(new RegExp(`\\b${name}\\b`, 'gi'), '[name cut]');
+  for (const [from, to] of CUTS) out = out.replace(from, to);
+  return out;
+}
+
+export const AGENTS = {
+  antigravity: {
+    name: 'Antigravity',
+    bin: join(homedir(), '.local', 'bin', 'agy'),
+    how: 'server and hooks in .agents of the project',
+    list: ['mcp', 'list'],
+    attach(ctx) {
+      const run = (event) => ({ type: 'command', command: `${line('antigravity', ctx)} --event ${event}` });
+      const hooks = { PreInvocation: [run('PreInvocation')], PostToolUse: [{ matcher: KEPT, hooks: [run('PostToolUse')] }], Stop: [run('Stop')] };
+      return { files: { '.agents/mcp_config.json': page({ mcpServers: { [NAME]: entry('antigravity', ctx) } }), '.agents/hooks.json': page({ [NAME]: hooks }) } };
+    },
+    args: (o) => ['--print', o.prompt, '--output-format', 'stream-json', '--dangerously-skip-permissions', '--settings', JSON.stringify({ useG1Credits: false })],
+  },
+  copilot: {
+    name: 'GitHub Copilot',
+    bin: join(NODE_DIR, 'copilot'),
+    how: 'server through the flag --additional-mcp-config',
+    list: ['mcp', 'list'],
+    attach(ctx) {
+      const { command, args, env } = entry('copilot', ctx);
+      return { args: ['--additional-mcp-config', JSON.stringify({ mcpServers: { [NAME]: { type: 'local', command, args, env, tools: ['*'] } } })] };
+    },
+    args: (o) => ['-p', o.prompt, '--allow-all-tools', '--trust-folder', '--output-format', 'json', '--no-auto-update', '--no-color', ...(o.usage ? ['--usage-output-file', o.usage] : [])],
+  },
+  kiro: {
+    name: 'Kiro',
+    bin: join(homedir(), '.local', 'bin', 'kiro-cli'),
+    how: 'server in .kiro/settings/mcp.json of the project',
+    list: ['mcp', 'list', 'global'],
+    attach: (ctx) => ({ files: { '.kiro/settings/mcp.json': page({ mcpServers: { [NAME]: { ...entry('kiro', ctx), disabled: false } } }) } }),
+    args: (o) => ['chat', '--no-interactive', '--trust-all-tools', '--trust-workspace', '--output-format', 'stream-json', o.prompt],
+  },
+  cursor: {
+    name: 'Cursor',
+    bin: join(homedir(), '.local', 'bin', 'agent'),
+    how: 'server and hooks in .cursor of the project',
+    list: ['mcp', 'list'],
+    attach(ctx) {
+      const events = ['sessionStart', 'beforeSubmitPrompt', 'postToolUse', 'afterAgentResponse', 'stop'];
+      const hooks = Object.fromEntries(events.map((event) => [event, [{ command: line('cursor', ctx) }]]));
+      return { files: { '.cursor/mcp.json': page({ mcpServers: { [NAME]: { type: 'stdio', ...entry('cursor', ctx) } } }), '.cursor/hooks.json': page({ version: 1, hooks }) } };
+    },
+    args: (o) => ['-p', o.prompt, '--output-format', 'stream-json', '--force', '--approve-mcps', '--trust'],
+  },
+  opencode: {
+    name: 'OpenCode',
+    bin: join(homedir(), '.opencode', 'bin', 'opencode'),
+    how: 'server in opencode.json of the project',
+    list: ['mcp', 'list'],
+    free: true,
+    env: { OPENCODE_DISABLE_AUTOUPDATE: '1' },
+    attach(ctx) {
+      const { command, args, env } = entry('opencode', ctx);
+      return { files: { 'opencode.json': page({ $schema: 'https://opencode.ai/config.json', mcp: { [NAME]: { type: 'local', command: [command, ...args], environment: env } } }) } };
+    },
+    args: (o) => ['run', o.prompt, '--model', o.model, '--format', 'json', '--auto'],
+  },
+  vibe: {
+    name: 'Mistral Vibe',
+    bin: join(homedir(), '.local', 'bin', 'vibe'),
+    how: 'server in .vibe/config.toml of the project',
+    list: null,
+    env: { VIBE_ENABLE_UPDATE_CHECKS: 'false', VIBE_ENABLE_AUTO_UPDATE: 'false' },
+    attach(ctx) {
+      const { command, args, env } = entry('vibe', ctx);
+      const rows = ['[[mcp_servers]]', `name = ${JSON.stringify(NAME)}`, 'transport = "stdio"', `command = ${JSON.stringify(command)}`, `args = [${args.map((a) => JSON.stringify(a)).join(', ')}]`, `env = { AGENT_CTX_HOME = ${JSON.stringify(env.AGENT_CTX_HOME)} }`];
+      return { files: { '.vibe/config.toml': `${rows.join('\n')}\n` } };
+    },
+    args: (o) => ['-p', o.prompt, '--output', 'streaming', '--auto-approve', '--trust', '--max-price', '0'],
+  },
+  goose: {
+    name: 'goose',
+    bin: join(homedir(), '.local', 'bin', 'goose'),
+    how: 'server through the flag --with-extension',
+    list: ['info', '-v'],
+    free: true,
+    env: (o) => ({ GOOSE_MODE: 'auto', GOOSE_AUTO_EFFORT_ENABLED: 'false', GOOSE_CONTEXT_RELEVANCE_SHADOW: 'false', GOOSE_SUBAGENT_PROVIDER: 'openrouter', GOOSE_SUBAGENT_MODEL: o.model }),
+    attach(ctx) {
+      const { command, args, env } = entry('goose', ctx);
+      return { args: ['--with-extension', `${NAME}:AGENT_CTX_HOME=${plain(env.AGENT_CTX_HOME)} ${[command, ...args].map(plain).join(' ')}`] };
+    },
+    args: (o) => ['run', '-t', o.prompt, '--no-session', '--no-profile', '--with-builtin', 'developer', '--provider', 'openrouter', '--model', o.model, '--output-format', 'stream-json'],
+  },
+};
+
+const WANTED = {
+  opencode: ['opencode/deepseek-v4.1-flash-free', 'opencode/nemotron-3.5-super-vl-free', 'opencode/hy4-flash-free'],
+  goose: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free'],
+};
+
+export function zero(id, text) {
+  if (id === 'goose') {
+    const all = JSON.parse(text).data ?? [];
+    return all.filter((m) => m.id.endsWith(':free') && Number(m.pricing?.prompt) === 0 && Number(m.pricing?.completion) === 0 && Object.values(m.pricing ?? {}).every((v) => Number(v) === 0) && (m.supported_parameters ?? []).includes('tools')).map((m) => m.id);
+  }
+  const free = [];
+  for (const part of text.split(/^(?=opencode\/\S+$)/m)) {
+    const at = part.indexOf('\n');
+    try {
+      const m = JSON.parse(part.slice(at));
+      const cost = [m.cost?.input, m.cost?.output, m.cost?.cache?.read, m.cost?.cache?.write];
+      if (part.slice(0, at).trim().endsWith('-free') && / Free$/.test(m.name ?? '') && cost.every((v) => v === 0) && m.capabilities?.toolcall !== false && m.tool_call !== false) free.push(part.slice(0, at).trim());
+    } catch {
+      continue;
+    }
+  }
+  return free;
+}
+
+export function wire(command, args, env, calls, cwd) {
+  const input = [{ id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'bench', version: '1' } } }, { method: 'notifications/initialized' }, ...calls.map(([name, a], k) => ({ id: k + 1, method: 'tools/call', params: { name, arguments: a } }))];
+  const r = spawnSync(command, args, { cwd, env, input: input.map((m) => `${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`).join(''), encoding: 'utf8', timeout: 30000 });
+  const got = (r.stdout ?? '').split('\n').filter(Boolean).flatMap((l) => {
+    try {
+      return [JSON.parse(l)];
+    } catch {
+      return [];
+    }
+  });
+  return calls.map((_call, k) => (got.find((m) => m.id === k + 1)?.result?.content ?? []).map((c) => c.text ?? '').join(''));
+}
+
+export function facts(out) {
+  const models = new Map();
+  const walk = (v, depth) => {
+    if (depth > 8 || v === null || typeof v !== 'object') return;
+    for (const [k, x] of Array.isArray(v) ? v.entries() : Object.entries(v)) {
+      if (typeof x === 'string' && x && x.length < 80 && /^(?:model|model_?(?:name|id)|modelName|modelI[dD]|active_model)$/.test(String(k))) models.set(x, (models.get(x) ?? 0) + 1);
+      else walk(x, depth + 1);
+    }
+  };
+  for (const row of out.split('\n')) {
+    if (!row.startsWith('{')) continue;
+    try {
+      walk(JSON.parse(row), 0);
+    } catch {
+      continue;
+    }
+  }
+  const said = (out.match(new RegExp(`${NAME}[^a-z\\n]{0,8}(?:(?:tool|name|tool_?name|toolName)[^a-z\\n]{0,8})?recall\\b`, 'gi')) ?? []).length;
+  return { models: [...models].sort((a, b) => b[1] - a[1]).map(([m]) => m), said };
+}
 
 export function sqlite(file) {
   const emit = process.emitWarning;
@@ -130,5 +308,100 @@ export function workspace(TMP) {
     };
   }
 
-  return { spent, guard, rows, copy, project, claude };
+  const calm = (home) => ({ ...Object.fromEntries(['USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG'].flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k]]]))), HOME: home ?? homedir(), PATH: `${NODE_DIR}:/usr/bin:/bin`, TERM: 'dumb', NO_COLOR: '1' });
+  const own = (file, args, ctx, input = '') => spawnSync(process.execPath, [file, ...args], { env: { PATH: '/usr/bin:/bin', HOME: join(TMP, 'home'), AGENT_CTX_HOME: guard(ctx) }, input, encoding: 'utf8', timeout: 30000 }).stdout ?? '';
+
+  function attach(id, cwd, ctx) {
+    const made = AGENTS[id].attach(guard(ctx));
+    for (const [file, body] of Object.entries(made.files ?? {})) {
+      mkdirSync(dirname(join(guard(cwd), file)), { recursive: true });
+      writeFileSync(join(cwd, file), body);
+    }
+    const tops = [...new Set(Object.keys(made.files ?? {}).map((f) => f.split('/')[0]))];
+    if (tops.length && existsSync(join(cwd, '.git', 'info'))) writeFileSync(join(cwd, '.git', 'info', 'exclude'), tops.map((t) => `/${t}\n`).join(''), { flag: 'a' });
+    return { tops, args: made.args ?? [] };
+  }
+
+  async function agent(id, o) {
+    const spec = AGENTS[id];
+    const added = o.ctx ? attach(id, o.cwd, o.ctx) : { tops: [], args: [] };
+    const argv = [...spec.args(o), ...added.args];
+    const env = { ...calm(o.home), ...(typeof spec.env === 'function' ? spec.env(o) : spec.env), ...(o.ctx ? { AGENT_CTX_HOME: guard(o.ctx) } : {}) };
+    const started = Date.now();
+    const child = spawn(o.bin ?? spec.bin, argv, { cwd: guard(o.cwd), env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    const group = (signal) => {
+      try {
+        process.kill(-child.pid, signal);
+      } catch {
+        return;
+      }
+    };
+    let out = '';
+    let err = '';
+    let timedOut = false;
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (err += d));
+    const timer = setTimeout(() => {
+      timedOut = true;
+      group('SIGTERM');
+      setTimeout(() => group('SIGKILL'), 5000).unref();
+    }, o.timeout ?? 420000);
+    const code = await new Promise((done) => {
+      child.on('error', (e) => {
+        err += String(e.message);
+        done(null);
+      });
+      child.on('close', done);
+      child.on('exit', (c) => setTimeout(() => done(c), 3000).unref());
+    });
+    clearTimeout(timer);
+    group('SIGTERM');
+    const ms = Date.now() - started;
+    mkdirSync(dirname(o.log), { recursive: true });
+    writeFileSync(o.log, scrub(out));
+    if (err.trim()) writeFileSync(o.log.replace(/\.jsonl$/, '.err'), scrub(err));
+    return { code, ms, timedOut, out: scrub(out), err: scrub(err), argv: argv.map(scrub), tops: added.tops, ...facts(out) };
+  }
+
+  function listed(id, o = {}) {
+    const spec = AGENTS[id];
+    if (!spec.list) return { known: false, set: false, out: false };
+    const r = spawnSync(o.bin ?? spec.bin, spec.list, { cwd: project('neutral'), env: { ...calm(o.home), ...(typeof spec.env === 'function' ? {} : spec.env) }, input: '', encoding: 'utf8', timeout: 90000 });
+    const text = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+    return { known: r.status === 0, set: /agent-ctx/i.test(text), out: SIGN_IN.test(text) };
+  }
+
+  async function free(id, o = {}) {
+    const text = id === 'goose' ? await (await fetch(OPENROUTER, { signal: AbortSignal.timeout(40000) })).text() : (spawnSync(o.bin ?? AGENTS[id].bin, ['models', '--verbose'], { cwd: project('neutral'), env: { ...calm(o.home), ...AGENTS[id].env }, input: '', encoding: 'utf8', timeout: 90000 }).stdout ?? '');
+    const list = zero(id, text);
+    return { free: list, picked: WANTED[id].find((m) => list.includes(m)) ?? null };
+  }
+
+  function stored(ctx, label) {
+    if (!existsSync(join(ctx, 'memory.db'))) return { said: '', items: [], reached: false, recalled: false, sessions: 0, primed: false, events: 0 };
+    const said = own(MAIN, ['status'], ctx).split('\n').find((l) => l.startsWith('The memory has')) ?? '';
+    const items = rows(ctx, "SELECT kind, json_extract(origin, '$.via') AS via FROM items WHERE json_extract(origin, '$.agent') = ? ORDER BY kind, via", label);
+    const sessions = rows(ctx, 'SELECT id, primed FROM sessions WHERE agent = ?', label);
+    const events = rows(ctx, 'SELECT COUNT(*) AS n FROM events WHERE session IN (SELECT id FROM sessions WHERE agent = ?)', label)[0].n;
+    const read = rows(ctx, 'SELECT items FROM delivered WHERE reader = ?', `g-${label}`)[0];
+    return { said, items, reached: rows(ctx, 'SELECT id FROM agents WHERE id = ?', label).length > 0, recalled: JSON.parse(read?.items ?? '[]').length > 0, sessions: sessions.length, primed: sessions.some((s) => s.primed), events };
+  }
+
+  function handed(ctx, cwd) {
+    for (let k = 0; k < 3; k++) {
+      const text = own(HOOK, ['--agent', 'claude-code'], ctx, JSON.stringify({ session_id: `next-${Date.now()}-${k}`, cwd, hook_event_name: 'UserPromptSubmit', prompt: 'continue' }));
+      if (text.trim()) return text;
+    }
+    return '';
+  }
+
+  return { spent, guard, rows, copy, project, claude, agent, listed, free, stored, handed, own };
+}
+
+export function verdict(run) {
+  if (!run.timedOut && run.code === 0 && run.out.trim()) return null;
+  const text = `${run.err}\n${run.out.slice(-3000)}`;
+  if (SIGN_IN.test(text)) return 'not signed in';
+  if (LIMIT.test(text)) return 'allowance';
+  return run.timedOut ? 'timeout' : `exit ${run.code}`;
 }
