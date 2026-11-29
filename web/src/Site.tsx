@@ -588,7 +588,7 @@ function Logo() {
       else id = requestAnimationFrame(look);
     };
     id = requestAnimationFrame(look);
-    late = window.setTimeout(start, 169);
+    late = window.setTimeout(start, 225);
     return () => {
       cancelAnimationFrame(id);
       clearTimeout(late);
