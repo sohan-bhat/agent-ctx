@@ -2651,6 +2651,22 @@ function built(dir) {
   check('the built page holds no setup prompt without VITE_RELEASED', !holds.length, holds.map((f) => path.basename(f)).join(' '));
   const sound = all.filter((f) => /\.(?:m4a|mp3|ogg|wav|webm|mp4)$/.test(f) || (/\.js$/.test(f) && /narration/i.test(fs.readFileSync(f, 'utf8'))));
   check('the built page holds no narration, no audio file and no sound button', !sound.length, sound.map((f) => path.basename(f)).join(' '));
+  const waits = new Map();
+  const follow = (ref) => {
+    const file = path.join(dir, decodeURIComponent(ref.slice(BASE.length)));
+    if (waits.has(file) || !fs.existsSync(file)) return;
+    const code = fs.readFileSync(file, 'utf8');
+    waits.set(file, code);
+    for (const m of code.matchAll(/(?:^|[;\n}])\s*import\s*(?:[\w$*{},\s]+from\s*)?["']([^"']+)["']/g)) follow(new URL(m[1], `http://local${ref}`).pathname);
+  };
+  for (const m of html.matchAll(/<script type="module"[^>]*src="([^"]+)"/g)) follow(m[1]);
+  const packed = [...waits].map(([file, code]) => [path.basename(file), zlib.gzipSync(code).length]);
+  const sent = packed.reduce((a, [, n]) => a + n, 0);
+  check('the scripts that the first paint waits for weigh at most 125 kB with gzip', waits.size > 0 && sent <= 125000, `${packed.map(([f, n]) => `${f} ${n}`).join(', ')} bytes`);
+  const MOTION = /bounceStiffness|staggerChildren|restDelta/;
+  const held = [...waits].filter(([, code]) => MOTION.test(code)).map(([file]) => path.basename(file));
+  const apart = all.filter((f) => f.endsWith('.js') && !waits.has(f) && MOTION.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f));
+  check('the scripts that the first paint waits for hold no code of the library motion, which stands in a chunk of its own', waits.size > 0 && !held.length && apart.length === 1, `motion in ${[...held, ...apart].join(' and ') || 'no file'}`);
   const bytes = all.reduce((a, f) => a + fs.statSync(f).size, 0);
   console.log(`NOTE the built page is ${(bytes / 1024).toFixed(0)} kB in ${all.length} files`);
 }
