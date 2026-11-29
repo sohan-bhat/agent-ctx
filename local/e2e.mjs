@@ -1,20 +1,14 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { OWN, PLUGIN, median, tree, workspace } from './harness.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PLUGIN = join(ROOT, 'plugins', 'claude-code');
 const MAIN = join(PLUGIN, 'scripts', 'agent-ctx.mjs');
 const HOOK = join(PLUGIN, 'scripts', 'hook.mjs');
 const PROGRAM = process.env.E2E_PROGRAM ? resolve(process.env.E2E_PROGRAM) : '';
-const BIN = process.env.E2E_CLAUDE_BIN ?? join(homedir(), '.local', 'bin', 'claude');
 const REAL = join(homedir(), '.agent-ctx');
 const TMP = mkdtempSync(join(process.env.E2E_TMP ?? tmpdir(), 'agent-ctx-e2e-'));
-const NODE_DIR = dirname(process.execPath);
-const OWN = ['recall', 'checkpoint', 'handoff', 'rule'].flatMap((tool) => [`mcp__plugin_agent-ctx_agent-ctx__${tool}`, `mcp__agent-ctx__${tool}`]);
 const LATER = ['.copilot', '.config/devin', '.kiro', '.junie', '.config/opencode', '.config/zed', '.cline', '.warp', '.config/goose', '.config/amp', '.factory', '.vibe'];
 const NOTED = { '.config/zed/settings.json': '// Zed settings\n{\n  "ui_font_size": 16, // points\n}\n', '.config/opencode/opencode.jsonc': '{\n  // servers for every project\n  "mcp": {\n    "servers": {},\n  },\n}\n' };
 const TARGET_MS = 130;
@@ -34,40 +28,7 @@ const PLANTED = [
   '',
 ].join('\n');
 
-const spent = [];
-const guard = (path) => {
-  if (!path.startsWith(TMP)) throw new Error(`${path} lies outside the temp folder`);
-  return path;
-};
-
-function sqlite(file) {
-  const emit = process.emitWarning;
-  process.emitWarning = () => undefined;
-  try {
-    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
-    return new DatabaseSync(file);
-  } finally {
-    process.emitWarning = emit;
-  }
-}
-
-function rows(ctx, query, ...args) {
-  const db = sqlite(join(guard(ctx), 'memory.db'));
-  try {
-    return db.prepare(query).all(...args).map((r) => ({ ...r }));
-  } finally {
-    db.close();
-  }
-}
-
-function tree(dir) {
-  const out = {};
-  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    const file = join(entry.parentPath, entry.name);
-    out[relative(dir, file) + (entry.isDirectory() ? '/' : '')] = entry.isDirectory() ? '' : readFileSync(file).toString('base64');
-  }
-  return out;
-}
+const { spent, guard, rows, copy, project, claude } = workspace(TMP);
 
 const main = (...args) => (PROGRAM ? [PROGRAM, args] : [process.execPath, [MAIN, ...args]]);
 const hooked = (agent) => (PROGRAM ? main('hook', '--agent', agent) : [process.execPath, [HOOK, '--agent', agent]]);
@@ -151,71 +112,6 @@ function home(name) {
   chmodSync(join(where.bin, 'claude'), 0o755);
   where.env = { PATH: `${where.bin}:/usr/bin:/bin`, HOME: guard(where.HOME), AGENT_CTX_HOME: guard(where.ctx), STUB_LOG: where.log };
   return where;
-}
-
-function copy(name, label, ctx) {
-  const dir = join(TMP, name);
-  cpSync(PLUGIN, dir, { recursive: true });
-  const manifest = join(dir, '.claude-plugin', 'plugin.json');
-  const m = JSON.parse(readFileSync(manifest, 'utf8'));
-  const server = m.mcpServers['agent-ctx'];
-  server.args = server.args.map((a) => (a === 'claude-code' ? label : a));
-  server.env = { AGENT_CTX_HOME: guard(ctx) };
-  writeFileSync(manifest, `${JSON.stringify(m, null, 2)}\n`);
-  const hooks = join(dir, 'hooks', 'hooks.json');
-  const text = readFileSync(hooks, 'utf8').replaceAll('"command": "node ', `"command": "AGENT_CTX_HOME='${ctx}' node `).replaceAll('--agent claude-code', `--agent ${label}`);
-  writeFileSync(hooks, text);
-  return dir;
-}
-
-function project(name, files = {}) {
-  const dir = join(TMP, 'work', name);
-  mkdirSync(dir, { recursive: true });
-  for (const [file, body] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(join(dir, file), body);
-  }
-  return dir;
-}
-
-async function claude(name, o) {
-  const settings = join(TMP, 'settings.json');
-  writeFileSync(settings, JSON.stringify({ autoMemoryEnabled: false }));
-  const args = ['-p', o.prompt, '--model', 'haiku', '--output-format', 'stream-json', '--verbose', '--include-hook-events', '--no-session-persistence', '--settings', settings, '--setting-sources', 'project', '--plugin-dir', o.plugin, '--allowedTools', o.tools.join(',')];
-  const keep = Object.fromEntries(['USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'].flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k]]])));
-  const env = { ...keep, HOME: homedir(), PATH: `${NODE_DIR}:/usr/bin:/bin`, AGENT_CTX_HOME: guard(o.ctx), DISABLE_TELEMETRY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
-  const child = spawn(BIN, args, { cwd: guard(o.cwd), env, stdio: ['ignore', 'pipe', 'pipe'] });
-  let out = '';
-  let err = '';
-  child.stdout.on('data', (d) => (out += d));
-  child.stderr.on('data', (d) => (err += d));
-  const timer = setTimeout(() => child.kill('SIGTERM'), 240000);
-  const code = await new Promise((done) => child.on('close', done));
-  clearTimeout(timer);
-  writeFileSync(join(TMP, `${name}.jsonl`), out);
-  const events = out.split('\n').filter(Boolean).flatMap((line) => {
-    try {
-      return [JSON.parse(line)];
-    } catch {
-      return [];
-    }
-  });
-  const results = events.filter((e) => e.type === 'result');
-  const cost = results.reduce((n, r) => n + (r.total_cost_usd ?? 0), 0);
-  spent.push({ name, cost });
-  const uses = events.flatMap((e) => (e.type === 'assistant' ? (e.message?.content ?? []).filter((c) => c.type === 'tool_use') : []));
-  const answers = new Map(events.flatMap((e) => (e.type === 'user' ? (e.message?.content ?? []).filter((c) => c.type === 'tool_result').map((c) => [c.tool_use_id, Array.isArray(c.content) ? c.content.map((x) => x.text ?? '').join('') : String(c.content ?? '')]) : [])));
-  const init = events.find((e) => e.type === 'system' && e.subtype === 'init');
-  return {
-    code,
-    err,
-    cost,
-    reply: results.map((r) => String(r.result ?? '')).join('\n'),
-    calls: uses.map((u) => ({ tool: u.name.replace(/^mcp__(plugin_agent-ctx_)?agent-ctx__/, 'agent-ctx '), input: u.input, answer: answers.get(u.id) ?? '' })),
-    servers: (init?.mcp_servers ?? []).map((s) => `${s.name} ${s.status}`),
-    hooks: events.filter((e) => e.type === 'system' && e.subtype === 'hook_response'),
-    raw: out,
-  };
 }
 
 function expectRun(args, ctx) {
@@ -388,11 +284,6 @@ async function sharing() {
   const bad = answers.flat().filter((a) => a.failed).length + hooks.flat().filter((h) => h.code !== 0 || h.noise).length + servers.filter((s) => s.err).length;
   const pass = total === 5 * each && stored.length === 5 && stored.every((r) => r.n === each) && bad === 0;
   return { pass, evidence: `${each} events were written through each of 3 lanes of hook processes and 2 open stdio servers at the same time, ${total} of ${5 * each} distinct events are stored as ${stored.map((r) => `${r.session} ${r.n}`).join(', ')}, and ${bad} calls failed or left any output` };
-}
-
-function median(values) {
-  const sorted = [...values].sort((x, y) => x - y);
-  return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.ceil((sorted.length - 1) / 2)]) / 2;
 }
 
 async function speed() {
