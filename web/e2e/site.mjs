@@ -2263,6 +2263,22 @@ async function begin(b, site) {
   const mid = [...took].sort((a, z) => a - z)[1];
   check('at 1440x900 the first frame of the scene comes at most 400 ms after the end of the fade in the median of three loads', mid <= 400, took.map((v) => (Number.isFinite(v) ? `${Math.round(v)} ms` : 'no scene')).join(', '));
   const later = loads.map((v) => v.marks.filter(([f]) => !/^(?:claude|cursor-on-dark)-/.test(f)));
+  const slow = await context(b, { w: 390, h: 664, scheme: 'dark' });
+  try {
+    await slow.ctx.addInitScript(() => {
+      const made = (window.__made = { at: 0 });
+      const Real = Intl.DateTimeFormat;
+      const mark = () => (made.at ||= performance.now());
+      Intl.DateTimeFormat = new Proxy(Real, { construct: (t, a) => (mark(), Reflect.construct(t, a)), apply: (t, self, a) => (mark(), Reflect.apply(t, self, a)) });
+    });
+    await (await slow.ctx.newCDPSession(slow.page)).send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 9e6 / 8, uploadThroughput: 1.5e6 / 8 });
+    await slow.page.goto(site.url, { waitUntil: 'commit' });
+    await waitFor(() => slow.page.evaluate(() => !!document.querySelector('[data-site=logo]')).catch(() => false), 15000);
+    const got = await slow.page.evaluate(() => ({ made: window.__made.at, site: performance.getEntriesByType('resource').find((e) => /\/site-[\w-]+\.js$/.test(e.name))?.responseEnd ?? 0 }));
+    check('with a slow network the first date format of the page is made while the site chunk is still on the way', got.made > 0 && got.site > 0 && got.made < got.site, `first date format at ${Math.round(got.made)} ms, site chunk in at ${Math.round(got.site)} ms`);
+  } finally {
+    await slow.ctx.close();
+  }
   check('the marks of the later names are asked for only after the first frame of the scene', later.every((list, i) => list.length >= 4 && list.every(([, at]) => at >= loads[i].ready - 1)), loads.map((v, i) => `${later[i].length} marks from ${Math.round(Math.min(...later[i].map(([, at]) => at)) - v.ready)} ms after the scene`).join(', '));
 }
 
