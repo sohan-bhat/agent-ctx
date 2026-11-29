@@ -752,6 +752,8 @@ async function real(model, file, only) {
     renameSync(`${file}.tmp`, file);
   };
   let stop = '';
+  const budget = Number(process.env.BENCH_BUDGET) || Infinity;
+  let used = 0;
   console.log(`${jobs.length} pairs of sessions with ${model} are planned, two at the same time.`);
   await pool(jobs, 2, async (job) => {
     for (let k = 0; k < 3 && !stop; k++) {
@@ -761,13 +763,16 @@ async function real(model, file, only) {
       const [a, b] = rows;
       const cost = rows.reduce((n, r) => n + r.cost, 0);
       console.log(`${model} ${job.p.name} ${job.condition} repeat ${job.repeat} try ${a.attempt} ${a.outside ? `stopped by ${a.outside}` : `step 2 done ${b.done}, failure repeated ${b.repeated}, work undone ${b.undid}, asked back ${b.asked}`}, ${cost.toFixed(4)} dollars, ${rows.reduce((n, r) => n + r.seconds, 0).toFixed(0)} s`);
+      used += cost;
+      if (used >= budget) stop = 'budget';
       if (!a.outside) return;
       if (a.outside.startsWith('usage limit')) stop = a.outside;
     }
   });
   const all = data.rows.filter((r) => r.model === model);
   console.log(`${all.length} sessions with ${model} are stored in ${file}, and the cost field adds up to ${all.reduce((n, r) => n + r.cost, 0).toFixed(4)} dollars.`);
-  if (stop) console.log('The usage limit of the plan stopped the run. Every finished row is kept, so the same command carries on later.');
+  if (stop === 'budget') console.log(`The run stopped after ${used.toFixed(4)} dollars, since BENCH_BUDGET is ${budget} dollars. Every finished row is kept.`);
+  else if (stop) console.log('The usage limit of the plan stopped the run. Every finished row is kept, so the same command carries on later.');
   for (const line of leftovers(before)) console.log(line);
   rmSync(TMP, { recursive: true, force: true });
 }
