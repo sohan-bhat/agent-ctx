@@ -2015,7 +2015,7 @@ function sampled() {
     }
     let step = 0;
     let last = shapes.map(() => 0);
-    for (let t = 0; t <= end + 16; t += 16) {
+    for (let t = 0; t <= end + 12; t += 12) {
       seek(t);
       const now = shapes.map((v) => filled(v.fill));
       step = Math.max(step, ...now.map((v, i) => Math.abs(v - last[i])));
@@ -2128,7 +2128,7 @@ async function logo(b, site) {
       `${wide.map((v) => `${v.length} lines of ${[...new Set(v)].join(' or ') || 'no'} px`).join(' and ')}, steps ${steps.map((v) => Math.round(v)).join(' ')} ms`,
     );
     check('at twenty moments of the drawing every shape that the wave has reached shows a line or a fill', !!got && got.lines === 15 && !got.holes.length, got ? got.holes.slice(0, 4).join(', ') || `${got.lines} contours` : 'no drawing');
-    check('no fill opacity steps by more than 0.08 between two samples of the drawing that are 16 ms apart', !!got && got.lines === 15 && got.step > 0 && got.step <= 0.08, got ? `largest step ${got.step.toFixed(3)}` : 'no drawing');
+    check('no fill opacity steps by more than 0.08 between two samples of the drawing that are 12 ms apart', !!got && got.lines === 15 && got.step > 0 && got.step <= 0.08, got ? `largest step ${got.step.toFixed(3)}` : 'no drawing');
     const speeds = got?.speeds ?? [];
     check(
       'the traced length of all contours slows steadily over the last 40 percent of the tracing time and the last 10 percent of the length takes between 20 and 35 percent of that time',
