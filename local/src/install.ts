@@ -1,14 +1,14 @@
 import fs from 'node:fs';
 import { dirname, isAbsolute, join, posix, relative, win32 } from 'node:path';
 import PLUGIN from '../../plugins/claude-code/hooks/hooks.json' with { type: 'json' };
-import { BOM, DEEP, LAYOUT, Odd, UNSAFE, delist, enlist, held, hollow, isObj, lined, listed, loose, peek, plant, pull, put, relaxed, squeezed, texts, tops, uproot } from './edit.ts';
+import { BOM, DEEP, LAYOUT, Odd, UNSAFE, delist, enlist, held, hollow, isObj, lined, listed, loose, peek, plant, pull, put, relaxed, squeezed, members, tabled, texts, tops, uproot } from './edit.ts';
 
 type Plain = 'copilot' | 'devin' | 'kiro' | 'junie' | 'cline' | 'warp' | 'droid';
 type Later = Plain | 'opencode' | 'zed' | 'goose' | 'amp' | 'vibe';
 export type Agent = 'claude-code' | 'cursor' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'muse' | Later | 'claude-desktop';
 export interface Paths { home: string; app: string; node: string; platform: 'darwin' | 'linux' | 'win32'; state?: string }
 export interface Change { file: string; what: string; before: string | null; after: string | null; run?: string[]; folder?: boolean; copy?: boolean; note?: Note }
-interface Note { record: string; made?: string[][]; whole?: boolean; fresh?: boolean }
+interface Note { record: string; made?: string[][]; whole?: boolean; fresh?: boolean; partial?: boolean }
 
 type Obj = Record<string, unknown>;
 type Mine = (value: unknown) => boolean;
@@ -23,6 +23,8 @@ interface Craft {
   cut(text: string, mind: Mind): { text: string; names: string[] } | null;
   like(text: string): string;
   has(text: string, keys: string[]): boolean;
+  only?(text: string): string[][];
+  mend?(text: string, kept: string): boolean;
 }
 
 const NAME = 'agent-ctx';
@@ -44,6 +46,11 @@ const LARGE = 'is larger than 4 MB';
 const LOCKED = 'is read only for this account';
 const TWIN = 'has a second name on this disk';
 const FOREIGN = `has a connection named ${NAME} to another place`;
+const INLINE = `has ${LIST} as one value at the top level`;
+const MENDED = `was not valid TOML after an earlier install of ${NAME} and is put back from`;
+const ABS = String.raw`(?:\/|[A-Za-z]:\\)`;
+const SAID = String.raw`"(?:[^"\\]|\\.)*"`;
+const RAN = new RegExp(String.raw`^(?:${SAID}|\S+)\s+(?:"${ABS}(?:[^"\\]|\\.)*[\\/]hook\.mjs"|${ABS}\S*[\\/]hook\.mjs)\s+--agent\s+[\w-]+(?:\s+--event\s+\w+)?$|^(?:"${ABS}(?:[^"\\]|\\.)*[\\/]agent-ctx(?:\.exe)?"|${ABS}\S*[\\/]agent-ctx(?:\.exe)?)\s+hook\s+--agent\s+[\w-]+(?:\s+--event\s+\w+)?$`);
 const LIMIT = 4 * 1024 * 1024;
 const OLD = { strict: true, legacy: true };
 const PLAIN: Record<Plain, { at: string[]; lead?: Obj; tail?: Obj }> = {
@@ -155,7 +162,7 @@ function owned(p: Paths, apps: string[]): Mine {
   });
   return (value) => {
     const text = dig(value, 'command');
-    return typeof text === 'string' && text.includes(' --agent ') && marks.some((mark) => text.includes(mark));
+    return typeof text === 'string' && (RAN.test(text) || (text.includes(' --agent ') && marks.some((mark) => text.includes(mark))));
   };
 }
 
@@ -175,12 +182,12 @@ function say(file: string, things: string, verb: Verb, app: string): string {
   return `${file} contained only ${NAME} entries and is removed.`;
 }
 
-function alone(file: string, before: string | null, why: string, on: boolean, hand: string): Change {
-  const next = on ? `To connect by hand, ${hand}.` : `To disconnect by hand, remove every ${NAME} entry from the file.`;
+function alone(file: string, before: string | null, why: string, on: boolean, hand: string | ((why: string) => string)): Change {
+  const next = on ? `To connect by hand, ${typeof hand === 'string' ? hand : hand(why)}.` : `To disconnect by hand, remove every ${NAME} entry from the file.`;
   return { file, what: `${file} ${why} and was left alone. ${next}`, before, after: before };
 }
 
-function guarded(target: string, p: Paths, on: boolean, hand: string, make: (file: string, before: string | null) => Change[]): Change[] {
+function guarded(target: string, p: Paths, on: boolean, hand: string | ((why: string) => string), make: (file: string, before: string | null) => Change[]): Change[] {
   const file = locate(target, p);
   if (file === null) return [alone(target, null, LINK, on, hand)];
   const raw = fs.existsSync(file) ? fs.readFileSync(file) : null;
@@ -214,12 +221,14 @@ function book(p: Paths): { file: string; all: Obj } | null {
 function mind(p: Paths, file: string, kept: string | null, craft: Craft, legacy: boolean): Mind & { whole: boolean | null } {
   const entry = book(p)?.all[file];
   const made = dig(entry, 'made');
-  if (Array.isArray(made)) return { made: (keys) => made.some((one) => same(one, keys)), sure: true, whole: dig(entry, 'whole') === true };
-  if (kept !== null) return { made: (keys) => !craft.has(kept, keys), sure: true, whole: false };
-  return { made: () => legacy, sure: false, whole: null };
+  const guess = kept !== null ? { made: (keys: string[]) => !craft.has(kept, keys), sure: true, whole: false } : { made: () => legacy, sure: false, whole: null };
+  const listed = (keys: string[]): boolean => Array.isArray(made) && made.some((one) => same(one, keys));
+  if (!Array.isArray(made)) return guess;
+  if (dig(entry, 'partial') === true) return guess.sure ? guess : { ...guess, made: (keys) => listed(keys) || guess.made(keys) };
+  return { made: listed, sure: true, whole: dig(entry, 'whole') === true };
 }
 
-function fit(target: string, p: Paths, on: boolean, hand: string, craft: Craft, legacy = false): Change[] {
+function fit(target: string, p: Paths, on: boolean, hand: string | ((why: string) => string), craft: Craft, legacy = false): Change[] {
   return guarded(target, p, on, hand, (file, before) => {
     const raw = fs.existsSync(file + BACKUP) ? fs.readFileSync(file + BACKUP) : null;
     const kept = raw === null ? null : raw.toString('utf8');
@@ -230,10 +239,13 @@ function fit(target: string, p: Paths, on: boolean, hand: string, craft: Craft, 
       const next = craft.add(before, known);
       if (!next) return [];
       const verb = before === null ? 'created' : next.had ? 'updated' : 'added';
-      const note = record ? { note: { record, made: next.made, whole: before === null, fresh: !next.had } } : {};
+      const blind = next.had && !isObj(book(p)?.all[file]);
+      const made = blind ? [...(craft.only?.(before ?? '') ?? []), ...next.made] : next.made;
+      const note = record ? { note: { record, made, whole: before === null, fresh: !next.had, partial: blind } } : {};
       return [{ file, what: say(file, list(next.names), verb, p.app), before, after: next.text, copy: !next.had, ...note }];
     }
     if (before === null) return [];
+    if (kept !== null && valid && craft.mend?.(before, kept)) return [{ file, what: `${file} ${MENDED} ${file}${BACKUP}.`, before, after: kept, ...(record ? { note: { record } } : {}) }];
     const rest = craft.cut(before, known);
     if (rest === null) return [];
     let after: string | null = rest.text;
@@ -287,6 +299,15 @@ function entry(path: string[], server: Obj, fresh: Obj, strict: boolean, stamp =
   return {
     like: squeezed,
     has,
+    only(text) {
+      const out: string[][] = [];
+      for (let k = path.length; k >= 1; k -= 1) {
+        const box = peek(text, path.slice(0, k));
+        if (!isObj(box) || !same(Object.keys(box), [k === path.length ? NAME : path[k]])) break;
+        out.push(path.slice(0, k));
+      }
+      return out;
+    },
     add(text) {
       if (text === null || hollow(text)) {
         const doc = whole.reduceRight<Obj>((inner, key) => ({ [key]: inner }), fresh);
@@ -341,6 +362,12 @@ function turns(hooks: Hooks, mine: Mine, strict: boolean): Craft {
   return {
     like: squeezed,
     has,
+    only(text) {
+      if (hollow(text)) return [];
+      const held = base(text);
+      const lists = Object.keys(held).filter((event) => Array.isArray(held[event]) && (held[event] as unknown[]).length > 0 && (held[event] as unknown[]).every((item) => units(item).length > 0 && units(item).every(mine)));
+      return [...lists.map((event) => [...above, event]), ...(!root && lists.length && lists.length === Object.keys(held).length ? [['hooks']] : [])];
+    },
     add(text, known) {
       const all = Object.fromEntries(events.map((event) => [event, fresh(event)]));
       if (text === null || hollow(text)) {
@@ -420,6 +447,7 @@ function both(one: Craft, two: Craft): Craft {
   return {
     like: one.like,
     has: one.has,
+    only: (text) => [...(one.only?.(text) ?? []), ...(two.only?.(text) ?? [])],
     add(text, known) {
       const first = one.add(text, known);
       const next = two.add(first?.text ?? text, known);
@@ -459,6 +487,8 @@ function survey(text: string) {
   const main = mine.filter((part) => part.path.length === 2 && !part.array);
   const inline = (pair: Pair | null): boolean => pair !== null && (ours(pair.full) || (pair.full.join() === LIST && pair.value.includes(NAME)));
   const clash = main.length > 1 || mine.some((part) => part.array) || all.some((part) => !ours(part.path) && pairs(part).some(inline));
+  const root = pairs(all[0]).some((pair) => pair !== null && pair.full.length === 1 && pair.full[0] === LIST);
+  const list = all.some((part) => part.array && part.path.length === 1 && part.path[0] === LIST);
   const cut = (): string => {
     const gone = new Set<number>();
     for (const part of mine) {
@@ -467,41 +497,79 @@ function survey(text: string) {
     }
     return lines.filter((_line, n) => !gone.has(n)).join('\n');
   };
-  return { lines, hush, end, pairs, mine, main: main.at(0), clash, cut };
+  return { lines, hush, end, pairs, mine, main: main.at(0), clash, root, list, cut };
 }
 
 function toml(target: string, p: Paths, on: boolean, command: string, args: string[]): Change[] {
   const rows = [`[${LIST}.${NAME}]`, `command = ${quote(command)}`, `args = [${args.map(quote).join(', ')}]`];
-  const hand = `add the table ${rows[0]} with ${rows[1]} and ${rows[2]}`;
-  const things = `the table ${LIST}.${NAME}`;
-  return guarded(target, p, on, hand, (file, before) => {
-    if (before === null) return on ? [{ file, what: say(file, things, 'created', p.app), before, after: `${rows.join('\n')}\n` }] : [];
-    const { lines, hush, end, pairs, mine, main, clash, cut } = survey(before);
-    if (clash) return [alone(file, before, UNSAFE, on, hand)];
-    const body = main ? pairs(main) : [];
+  const flat = `${NAME} = { command = ${quote(command)}, args = [${args.map(quote).join(', ')}] }`;
+  const hand = (why: string): string => (why === INLINE ? `put ${flat} inside the value of ${LIST} as an inline table` : `add the table ${rows[0]} with ${rows[1]} and ${rows[2]}`);
+  const names = [`the table ${LIST}.${NAME}`];
+  const valid = (text: string): boolean => {
+    try {
+      tabled(text);
+      return true;
+    } catch (error) {
+      if (error instanceof Odd) return false;
+      throw error;
+    }
+  };
+  const look = (text: string) => {
+    const s = survey(text);
+    if (s.clash) throw new Odd(UNSAFE);
+    if (s.root) throw new Odd(INLINE);
+    if (s.list) throw new Odd(`has ${LIST} in a form unsafe for a text edit`);
+    const body = s.main ? s.pairs(s.main) : [];
     const values = (name: string): (string[] | null)[] => body.flatMap((pair) => (pair?.name === name ? [pair.held] : []));
-    if (main && !local({ command: values('command')[0]?.[0], args: values('args')[0] })) return [alone(file, before, FOREIGN, on, hand)];
-    if (!on) {
-      const text = cut();
-      const gone = text.trim() === '' && !fs.existsSync(file + BACKUP);
-      return mine.length ? [{ file, what: say(file, things, gone ? 'gone' : 'removed', p.app), before, after: gone ? null : text }] : [];
-    }
-    if (same(values('command'), [[command]]) && same(values('args'), [args])) return [];
-    const cr = before.includes('\r\n') ? '\r' : '';
-    const fresh = rows.map((row) => row + cr);
-    const change = (after: string): Change[] => [{ file, what: say(file, things, mine.length ? 'updated' : 'added', p.app), before, after, copy: !mine.length }];
-    if (main) {
-      const from = main.from + 1;
-      const old = lines.slice(from, end(main));
-      if (!old.every((line, n) => body[n] || (idle(line) && !hush[from + n]))) return [alone(file, before, UNSAFE, on, hand)];
-      const set = rows.slice(1).map((row) => row.split(' = ')[0]);
-      const rest = old.filter((_line, n) => !set.includes(body[n]?.name ?? ''));
-      return change([...lines.slice(0, from), ...fresh.slice(1), ...rest, ...lines.slice(end(main))].join('\n'));
-    }
-    const text = cut();
-    const gap = text === '' || text.endsWith('\n') ? '' : `${cr}\n`;
-    return change(`${text}${gap}${text.trim() === '' ? '' : `${cr}\n`}${fresh.join('\n')}\n`);
-  });
+    if (s.main && !local({ command: values('command')[0]?.[0], args: values('args')[0] })) throw new Odd(FOREIGN);
+    return { ...s, body, values };
+  };
+  const outside = (text: string): string => {
+    let inside = false;
+    return JSON.stringify(tabled(text).flatMap((row) => {
+      if (row.head) inside = ours(row.path);
+      return inside ? [] : [[row.head ? (row.array ? 2 : 1) : 0, row.path, row.value ? text.slice(row.value.from, row.value.to) : '']];
+    }));
+  };
+  const back = (before: string, after: string, gone: boolean): string => {
+    if (!valid(after) || outside(before) !== outside(after)) throw new Odd(LAYOUT);
+    const now = look(after);
+    if (gone ? now.mine.length : !same(now.values('command'), [[command]]) || !same(now.values('args'), [args])) throw new Odd(LAYOUT);
+    return after;
+  };
+  return fit(target, p, on, hand, {
+    like: (text) => text.trimEnd(),
+    has: () => true,
+    mend(text, kept) {
+      if (valid(text) || !valid(kept)) return false;
+      const tail = /(?:^|\r?\n)\[mcp_servers\.agent-ctx\]\r?\ncommand = ("(?:[^"\\]|\\.)*")\r?\nargs = (\[[^\n]*\])\r?\n?$/.exec(text);
+      return !!tail && local({ command: loose(tail[1]), args: loose(tail[2]) }) && text.slice(0, tail.index).trimEnd() === kept.trimEnd();
+    },
+    add(text) {
+      if (text === null) return { text: `${rows.join('\n')}\n`, had: false, made: [], names };
+      const { lines, hush, end, mine, main, cut, body, values } = look(text);
+      if (same(values('command'), [[command]]) && same(values('args'), [args])) return null;
+      const cr = text.includes('\r\n') ? '\r' : '';
+      const fresh = rows.map((row) => row + cr);
+      let after = '';
+      if (main) {
+        const from = main.from + 1;
+        const old = lines.slice(from, end(main));
+        if (!old.every((line, n) => body[n] || (idle(line) && !hush[from + n]))) throw new Odd(UNSAFE);
+        const set = rows.slice(1).map((row) => row.split(' = ')[0]);
+        const rest = old.filter((_line, n) => !set.includes(body[n]?.name ?? ''));
+        after = [...lines.slice(0, from), ...fresh.slice(1), ...rest, ...lines.slice(end(main))].join('\n');
+      } else {
+        const rest = cut();
+        after = `${rest}${rest === '' || rest.endsWith('\n') ? '' : `${cr}\n`}${rest.trim() === '' ? '' : `${cr}\n`}${fresh.join('\n')}\n`;
+      }
+      return { text: back(text, after, false), had: mine.length > 0, made: [], names };
+    },
+    cut(text) {
+      const now = look(text);
+      return now.mine.length ? { text: back(text, now.cut(), true), names } : null;
+    },
+  }, true);
 }
 
 function noted(target: string, path: string[], server: Obj, fresh: Obj, p: Paths, on: boolean, how: { typed?: string; strict?: boolean; stamp?: string; legacy?: boolean } = {}): Change[] {
@@ -524,6 +592,7 @@ function yaml(target: string, p: Paths, on: boolean, command: string, args: stri
   return fit(target, p, on, hand, {
     like: (text) => text.trimEnd(),
     has: (text, keys) => keys[0] !== GROWN || tops(text, GROWN),
+    only: (text) => (same(members(text, GROWN), [NAME]) ? [[GROWN]] : []),
     add(text) {
       now(text ?? '');
       const grew = !tops(text, GROWN);
@@ -555,10 +624,11 @@ function vibe(target: string, p: Paths, on: boolean, command: string, args: stri
   });
 }
 
-function tidy(folder: string, edits: Change[]): Change[] {
+function tidy(folder: string, edits: Change[], p: Paths): Change[] {
   const gone = edits.filter((change) => change.before !== null && change.after === null).map((change) => change.file);
-  if (!gone.length || !fs.existsSync(folder) || fs.readdirSync(folder).some((name) => !gone.includes(join(folder, name)))) return [];
-  return [{ file: folder, what: `The folder ${folder} is removed, because no file is left in the folder.`, before: '', after: null, folder: true }];
+  const record = book(p);
+  if (!record || dig(record.all[folder], 'folder') !== true || !gone.length || !fs.existsSync(folder) || fs.readdirSync(folder).some((name) => !gone.includes(join(folder, name)))) return [];
+  return [{ file: folder, what: `The folder ${folder} is removed, because no file is left in the folder.`, before: '', after: null, folder: true, note: { record: record.file } }];
 }
 
 function plugin(p: Paths, on: boolean): Change[] {
@@ -626,7 +696,7 @@ function later(agent: Later, p: Paths, on: boolean): Change[] {
   const file = join(folder, ...at);
   const edits = noted(file, [SERVERS], server, { ...lead, ...server, ...tail }, p, on, { strict: true });
   for (let dir = dirname(file); !on && dir !== folder; dir = dirname(dir)) {
-    const empty = tidy(dir, edits);
+    const empty = tidy(dir, edits, p);
     if (!empty.length) break;
     edits.push(...empty);
   }
@@ -671,7 +741,7 @@ function changes(agent: Agent, p: Paths, on: boolean): Change[] {
     const value: Obj = { PreInvocation: [at('PreInvocation')], PostToolUse: [{ matcher: KEPT, hooks: [at('PostToolUse')] }], Stop: [at('Stop')] };
     const hand = `add "${NAME}": ${JSON.stringify(value)} at the top level`;
     const edits = [...noted(join(folder, 'mcp_config.json'), [SERVERS], server, server, p, on, OLD), ...fit(join(folder, 'hooks.json'), p, on, hand, block(value, agent), true)];
-    return on ? edits : [...edits, ...tidy(folder, edits)];
+    return on ? edits : [...edits, ...tidy(folder, edits, p)];
   }
   if (agent === 'cursor') {
     const file = join(folder, 'mcp.json');
@@ -729,13 +799,16 @@ export function connected(agent: Agent, p: Paths): boolean {
   return plan(agent, p).every((change) => !change.file && !change.run);
 }
 
-function remember(file: string, note: Note): void {
+function remember(file: string, note: Note, folders: string[] = []): void {
   const all = loose(read(note.record));
   const book: Obj = isObj(all) ? { ...all } : {};
   const was = dig(book, file, 'made');
+  const more = (note.made ?? []).filter((one) => !Array.isArray(was) || !was.some((two) => same(one, two)));
   if (!note.made) delete book[file];
-  else if (note.fresh || !Array.isArray(was)) book[file] = { whole: !!note.whole, made: note.made };
-  else book[file] = { whole: dig(book, file, 'whole') === true, made: [...was, ...note.made.filter((one) => !was.some((two) => same(one, two)))] };
+  else if (Array.isArray(was) && !note.fresh) book[file] = { ...(book[file] as Obj), made: [...was, ...more] };
+  else if (!note.partial) book[file] = { whole: !!note.whole, made: note.made };
+  else if (note.made.length) book[file] = { partial: true, made: note.made };
+  for (const folder of folders) book[folder] = { folder: true };
   if (!Object.keys(book).length) {
     fs.rmSync(note.record, { force: true });
     return;
@@ -756,9 +829,11 @@ export function apply(changes: Change[]): void {
     if (read(file) !== before) throw new Error(`${file} changed after the plan was made, so nothing was written.`);
   }
   for (const { file, before, after, copy, note } of edits) {
+    const made: string[] = [];
     if (after === null) fs.unlinkSync(file);
     else {
-      fs.mkdirSync(dirname(file), { recursive: true });
+      const first = fs.mkdirSync(dirname(file), { recursive: true });
+      for (let dir = dirname(file); first && dir.length >= first.length; dir = dirname(dir)) made.push(dir);
       const mode = before === null ? 0o600 : fs.statSync(file).mode & 0o7777;
       if (copy && before !== null && !fs.existsSync(file + BACKUP)) {
         fs.copyFileSync(file, file + BACKUP);
@@ -773,7 +848,11 @@ export function apply(changes: Change[]): void {
         fs.rmSync(temp, { force: true });
       }
     }
+    if (note) remember(file, note, made);
+  }
+  for (const { file, folder, note } of changes) {
+    if (!folder || !fs.existsSync(file) || fs.readdirSync(file).length) continue;
+    fs.rmdirSync(file);
     if (note) remember(file, note);
   }
-  for (const { file, folder } of changes) if (folder && fs.existsSync(file) && !fs.readdirSync(file).length) fs.rmdirSync(file);
 }
