@@ -8,7 +8,7 @@ type Later = Plain | 'opencode' | 'zed' | 'goose' | 'amp' | 'vibe';
 export type Agent = 'claude-code' | 'cursor' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'muse' | Later | 'claude-desktop';
 export interface Paths { home: string; app: string; node: string; platform: 'darwin' | 'linux' | 'win32'; state?: string }
 export interface Change { file: string; what: string; before: string | null; after: string | null; run?: string[]; folder?: boolean; copy?: boolean; note?: Note }
-interface Note { record: string; made?: string[][]; whole?: boolean; fresh?: boolean; partial?: boolean }
+interface Note { record: string; made?: string[][]; whole?: boolean; fresh?: boolean; partial?: boolean; app?: string }
 
 type Obj = Record<string, unknown>;
 type Mine = (value: unknown) => boolean;
@@ -48,9 +48,8 @@ const TWIN = 'has a second name on this disk';
 const FOREIGN = `has a connection named ${NAME} to another place`;
 const INLINE = `has ${LIST} as one value at the top level`;
 const MENDED = `was not valid TOML after an earlier install of ${NAME} and is put back from`;
-const ABS = String.raw`(?:\/|[A-Za-z]:\\)`;
-const SAID = String.raw`"(?:[^"\\]|\\.)*"`;
-const RAN = new RegExp(String.raw`^(?:${SAID}|\S+)\s+(?:"${ABS}(?:[^"\\]|\\.)*[\\/]hook\.mjs"|${ABS}\S*[\\/]hook\.mjs)\s+--agent\s+[\w-]+(?:\s+--event\s+\w+)?$|^(?:"${ABS}(?:[^"\\]|\\.)*[\\/]agent-ctx(?:\.exe)?"|${ABS}\S*[\\/]agent-ctx(?:\.exe)?)\s+hook\s+--agent\s+[\w-]+(?:\s+--event\s+\w+)?$`);
+const IDS = ['claude-code', 'cursor', 'codex', 'gemini', 'antigravity', 'grok', 'muse', 'copilot', 'devin', 'kiro', 'junie', 'opencode', 'zed', 'cline', 'warp', 'goose', 'amp', 'droid', 'vibe', 'claude-desktop'];
+const STEPS = ['PreInvocation', 'PostToolUse', 'Stop'];
 const LIMIT = 4 * 1024 * 1024;
 const OLD = { strict: true, legacy: true };
 const PLAIN: Record<Plain, { at: string[]; lead?: Obj; tail?: Obj }> = {
@@ -155,14 +154,50 @@ function local(value: unknown): boolean {
   return former(Array.isArray(run) ? { command: run[0], args: run.slice(1) } : value).length > 0;
 }
 
+function split(command: string, win: boolean): string[] | null {
+  const out: string[] = [];
+  let at = 0;
+  for (;;) {
+    let token = '';
+    if (command[at] === '"') {
+      for (at += 1; at < command.length && command[at] !== '"'; at += 1) {
+        if (!win && command[at] === '\\') at += 1;
+        token += command[at] ?? '';
+      }
+      if (command[at] !== '"') return null;
+      at += 1;
+    } else while (at < command.length && command[at] !== ' ') token += command[at++];
+    out.push(token);
+    if (at === command.length) return out;
+    if (command[at] !== ' ') return null;
+    at += 1;
+  }
+}
+
+function shaped(command: string, p: Paths): string | null {
+  const path = p.platform === 'win32' ? win32 : posix;
+  const [one = '', two = '', ...rest] = split(command, p.platform === 'win32') ?? [];
+  const tail = rest[0] === '--agent' && IDS.includes(rest[1]) && (rest.length === 2 || (rest.length === 4 && rest[1] === 'antigravity' && rest[2] === '--event' && STEPS.includes(rest[3])));
+  if (!tail) return null;
+  if (path.basename(two) === HOOK && `${word(one, p)} ${word(two, p)} ${rest.join(' ')}` === command) return two;
+  return two === 'hook' && path.basename(one) === NAME && `${word(one, p)} hook ${rest.join(' ')}` === command ? one : null;
+}
+
 function owned(p: Paths, apps: string[]): Mine {
-  const marks = apps.filter(Boolean).flatMap((app) => {
-    const [hook, one] = [beside(app, p), beside(app, p, NAME)];
-    return [hook, word(hook, p), `${one} hook `, `${word(one, p)} hook `];
-  });
+  const path = p.platform === 'win32' ? win32 : posix;
+  const noted = Object.entries(book(p)?.all ?? {}).flatMap(([key, value]) => (dig(value, 'program') === true ? [key] : []));
+  const files = new Set([...apps, ...noted].filter(Boolean).flatMap((app) => [app, beside(app, p), beside(app, p, NAME)]));
+  const folders = [p.state, join(p.home, '.agent-ctx')].flatMap((dir) => (dir ? [path.join(dir, 'app')] : []));
+  const plugins = join(p.home, '.claude', 'plugins');
+  const ours = (file: string): boolean => {
+    if (files.has(file) || folders.includes(path.dirname(file))) return true;
+    const rel = relative(plugins, file).split(/[\\/]/);
+    return rel.at(-1) === HOOK && rel.at(-2) === 'scripts' && ((rel[0] === 'cache' && rel[1] === NAME && rel[2] === NAME) || (rel[0] === 'marketplaces' && rel[1] === NAME));
+  };
   return (value) => {
     const text = dig(value, 'command');
-    return typeof text === 'string' && (RAN.test(text) || (text.includes(' --agent ') && marks.some((mark) => text.includes(mark))));
+    const file = typeof text === 'string' ? shaped(text, p) : null;
+    return file !== null && ours(file);
   };
 }
 
@@ -241,7 +276,7 @@ function fit(target: string, p: Paths, on: boolean, hand: string | ((why: string
       const verb = before === null ? 'created' : next.had ? 'updated' : 'added';
       const blind = next.had && !isObj(book(p)?.all[file]);
       const made = blind ? [...(craft.only?.(before ?? '') ?? []), ...next.made] : next.made;
-      const note = record ? { note: { record, made, whole: before === null, fresh: !next.had, partial: blind } } : {};
+      const note = record ? { note: { record, made, whole: before === null, fresh: !next.had, partial: blind, app: p.app } } : {};
       return [{ file, what: say(file, list(next.names), verb, p.app), before, after: next.text, copy: !next.had, ...note }];
     }
     if (before === null) return [];
@@ -421,14 +456,14 @@ function turns(hooks: Hooks, mine: Mine, strict: boolean): Craft {
   };
 }
 
-function block(value: Obj, agent: Agent): Craft {
+function block(value: Obj, mine: Mine): Craft {
   const names = [`the ${NAME} hooks for ${list(Object.keys(value))}`];
-  const commands = (node: unknown): string[] => (Array.isArray(node) ? node.flatMap(commands) : isObj(node) ? Object.entries(node).flatMap(([key, inner]) => (key === 'command' && typeof inner === 'string' ? [inner] : commands(inner))) : []);
+  const hooks = (node: unknown): unknown[] => (Array.isArray(node) ? node.flatMap(hooks) : !isObj(node) ? [] : typeof node.command === 'string' ? [node] : Object.values(node).flatMap(hooks));
   const now = (text: string): unknown => {
     exact(text);
     const had = peek(text, [NAME]);
-    const runs = commands(had);
-    if (had !== undefined && !(isObj(had) && runs.length && runs.every((one) => one.includes(` --agent ${agent}`)))) throw new Odd(UNSAFE);
+    const runs = hooks(had);
+    if (had !== undefined && !(isObj(had) && runs.length && runs.every(mine))) throw new Odd(UNSAFE);
     return had;
   };
   return {
@@ -740,7 +775,7 @@ function changes(agent: Agent, p: Paths, on: boolean): Change[] {
     const at = (event: string): Obj => ({ ...run, command: `${run.command} --event ${event}` });
     const value: Obj = { PreInvocation: [at('PreInvocation')], PostToolUse: [{ matcher: KEPT, hooks: [at('PostToolUse')] }], Stop: [at('Stop')] };
     const hand = `add "${NAME}": ${JSON.stringify(value)} at the top level`;
-    const edits = [...noted(join(folder, 'mcp_config.json'), [SERVERS], server, server, p, on, OLD), ...fit(join(folder, 'hooks.json'), p, on, hand, block(value, agent), true)];
+    const edits = [...noted(join(folder, 'mcp_config.json'), [SERVERS], server, server, p, on, OLD), ...fit(join(folder, 'hooks.json'), p, on, hand, block(value, owned(p, [p.app, ...former(dig(loose(load(join(folder, 'mcp_config.json'), p)), SERVERS, NAME))])), true)];
     return on ? edits : [...edits, ...tidy(folder, edits, p)];
   }
   if (agent === 'cursor') {
@@ -809,7 +844,8 @@ function remember(file: string, note: Note, folders: string[] = []): void {
   else if (!note.partial) book[file] = { whole: !!note.whole, made: note.made };
   else if (note.made.length) book[file] = { partial: true, made: note.made };
   for (const folder of folders) book[folder] = { folder: true };
-  if (!Object.keys(book).length) {
+  if (note.app) book[note.app] = { program: true };
+  if (Object.values(book).every((one) => dig(one, 'program') === true)) {
     fs.rmSync(note.record, { force: true });
     return;
   }
