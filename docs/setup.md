@@ -20,7 +20,7 @@ agent-ctx is one memory on a person's computer, shared by the coding agents of t
 
        node ~/.agent-ctx/app/agent-ctx.mjs status
 
-   The last line of the install output contains the same command with the full path for this computer. The first line of the status output is `agent-ctx 0.4.0`, and every fact in this document is true for that version. The setup is complete when one status line ends with `connected.` and contains the name of every agent that was found, and no line contains `not connected`. A line that begins with `No memory file exists yet at` is normal until the first session of a connected agent.
+   The last line of the install output contains the same command with the full path for this computer. The first line of the status output is `agent-ctx 0.4.1`, and every fact in this document is true for that version. The setup is complete when one status line ends with `connected.` and contains the name of every agent that was found, and no line contains `not connected`. A line that begins with `No memory file exists yet at` is normal until the first session of a connected agent.
 
 5. Tell the person to open a new session in each connected agent and to approve the agent-ctx server and the hooks when an agent asks. The memory is loaded only at the start of a session, so your current session has no agent-ctx tools.
 
