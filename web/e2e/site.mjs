@@ -147,6 +147,17 @@ const shots = process.env.SHOTS;
 const walks = process.env.WALKS?.split(',');
 const GROUND = { light: 'rgb(250, 250, 250)', dark: 'rgb(20, 20, 20)' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+
+const TESTED = path.join(web, 'src', 'tested.json');
+const TABLE = fs.existsSync(TESTED) ? JSON.parse(fs.readFileSync(TESTED, 'utf8')) : [];
+const TABLED = [[1440, 900], [390, 664], [360, 640]];
+const SQUARED = 384;
+const HEADING = 'Jobs carried on right in the next agent';
+const HEADS = ['with agent-ctx', 'without'];
+const CAPTION = 'Small jobs of two steps that were carried on right in the next agent, with agent-ctx and without';
+const ASKED = 'Which agents work with agent-ctx?';
+const ANSWER = 'Claude Code, Antigravity, Cursor, OpenCode, GitHub Copilot, goose and Mistral Vibe were tested with the real programs on 2026-11-29, and the table above has the counts. In Mistral Vibe the memory did not reach the agent in that test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Kiro, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.';
+
 const results = [];
 
 const check = (name, ok, detail = '') => {
@@ -412,7 +423,7 @@ const shape = (page) =>
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
-      if (!el || el.closest('[data-site=faq], [data-site=demo], .sr-only, script, style') || !el.checkVisibility({ visibilityProperty: true })) continue;
+      if (!el || el.closest('[data-site=faq], [data-site=demo], [data-site=tested], .sr-only, script, style') || !el.checkVisibility({ visibilityProperty: true })) continue;
       words += count(node.textContent);
     }
     const deco = (a) => {
@@ -1012,18 +1023,19 @@ async function walk(b, site, w, h, scheme) {
     check(`${tag} nothing is wider than the screen`, o.ok, o.text);
 
     const s = await shape(page);
-    check(`${tag} the page has exactly one h1 and exactly one h2 and the h2 says FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.length === 1 && s.h2[0] === 'FAQ', `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
+    check(`${tag} the page has exactly one h1 and two h2, the heading of the table and then FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.join(' | ') === `${HEADING} | FAQ`, `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
     const sentences = (a) => (a.match(/[.!?](?=\s|$)/g) ?? []).length;
-    const weak = s.items.filter((i) => !i.q.endsWith('?') || i.a.length < 20 || sentences(i.a) < 1 || sentences(i.a) > 2);
-    check(`${tag} nine questions exist and each has an answer of one or two sentences`, s.items.length === 9 && !weak.length, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
+    const weak = s.items.filter((i) => !i.q.endsWith('?') || i.a.length < 20 || sentences(i.a) < 1 || sentences(i.a) > (i.q === ASKED ? 4 : 2));
+    check(`${tag} nine questions exist and each has an answer of one or two sentences, apart from the answer about the agents with four`, s.items.length === 9 && !weak.length && sentences(s.items.find((i) => i.q === ASKED)?.a ?? '') === 4, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
     const rowed = s.rows.length === 9;
     const honest = s.items.find((v) => v.q === 'Is agent-ctx made by one of these companies?');
     check(`${tag} one FAQ row says that agent-ctx is independent of every company named on the page and that Junie and the Junie logo belong to JetBrains, with one link to www.jetbrains.com in the style of the other links`, honest?.a === 'agent-ctx is an independent open source project and is not affiliated with, endorsed by or sponsored by any company named on this page. Every product name and logo belongs to the company that owns that product, and Junie and the Junie logo belong to JetBrains.' && honest.links.length === 1 && honest.links[0][0] === 'JetBrains' && honest.links[0][1] === 'https://www.jetbrains.com/' && s.kin.length > 1 && s.kin.every((v) => v === honest.links[0][2]), `${honest?.a ?? 'missing'} with the links ${honest?.links.map((v) => `${v[0]} to ${v[1]} in ${v[2]}`).join(', ') || 'none'} against ${[...new Set(s.kin)].join(' or ')}`);
     const listed = [...new Set(fs.readFileSync(SETUP, 'utf8').split('\n').map((l) => /^\| ([^|`]+?) \| /.exec(l)?.[1]).filter((v) => v && !/^(?:For|The program|The memory)\b/.test(v)).map((v) => v.replace(/^The /, '').replace(/ (?:after the (?:curl|npx) line|on macOS and Linux|on macOS|on Linux|on Windows)$/, '')))];
-    const agents = s.items.find((v) => v.q === 'Which agents work with agent-ctx?')?.a ?? '';
-    const spots = listed.map((n) => agents.indexOf(n));
+    const agents = s.items.find((v) => v.q === ASKED)?.a ?? '';
+    const ranked = [...TABLE.map((r) => r.name), ...listed.filter((n) => !TABLE.some((r) => r.name === n))];
+    const spots = ranked.map((n) => agents.indexOf(n));
     const typedIn = NAMES.map((n) => (n === 'Claude desktop' ? 'Claude desktop app' : n)).filter((n) => !agents.includes(n));
-    check(`${tag} the FAQ row about the agents names every agent of docs/setup.md in that order and every typed name, and says that Claude Code is proven with the real program`, listed.length >= 8 && spots.every((v, i) => v >= 0 && (!i || v > spots[i - 1])) && !typedIn.length && agents.startsWith('Claude Code is proven with the real program'), `${listed.length} agents in docs/setup.md, ${listed.filter((n, i) => spots[i] < 0).join(', ') || 'none'} missing, ${typedIn.join(', ') || 'no'} typed name missing, ${spots.every((v, i) => !i || v > spots[i - 1]) ? 'in order' : 'out of order'}`);
+    check(`${tag} the FAQ row about the agents names every agent of docs/setup.md and every typed name, first the agents of web/src/tested.json in the order of that file and then the other agents in the order of docs/setup.md, and is the text of 2026-11-29 word for word`, listed.length >= 8 && TABLE.length > 0 && spots.every((v, i) => v >= 0 && (!i || v > spots[i - 1])) && !typedIn.length && agents === ANSWER, `${listed.length} agents in docs/setup.md and ${TABLE.length} in web/src/tested.json, ${ranked.filter((n, i) => spots[i] < 0).join(', ') || 'none'} missing, ${typedIn.join(', ') || 'no'} typed name missing, ${spots.every((v, i) => !i || v > spots[i - 1]) ? 'in order' : 'out of order'}, ${agents === ANSWER ? 'the text of 2026-11-29' : `another text, ${agents.slice(0, 60)}`}`);
     if (wide) check(`${tag} every question starts left of the answer of the same row and on the same top line`, rowed && s.rows.every((r) => r.share > 0.25 && r.share < 0.42 && Math.abs(r.top[0] - r.top[1]) <= 2), `${s.rows.length} rows, the answer starts after ${s.rows.map((r) => Math.round(r.share * 100)).join(' ')} percent of the row`);
     else check(`${tag} each answer starts below the question of the same row`, rowed && s.rows.every((r) => r.top[1] >= r.end - 0.5 && Math.abs(r.left[0] - r.left[1]) < 1), `${s.rows.length} rows, ${s.rows.map((r) => Math.round(r.top[1] - r.end)).join(' ')} px under the question`);
     check(`${tag} every FAQ row has a top line of 1 px in the border colour`, rowed && s.rows.every((r) => r.line === `1px solid ${s.rule}`), `${[...new Set(s.rows.map((r) => r.line))].join(' | ')} with the border colour ${s.rule}`);
@@ -1031,7 +1043,7 @@ async function walk(b, site, w, h, scheme) {
     else check(`${tag} the stacked question is a little heavier than the answer at the same size and colour`, rowed && s.rows.every((r) => r.same && r.weight[0] > r.weight[1] && r.weight[0] <= 500), `weights ${s.rows[0]?.weight.join(' and ')}`);
     check(`${tag} the name agent-ctx is never broken across two lines in the FAQ`, s.named === 10 && !s.split.length, `${s.named} times${s.split.length ? `, broken in ${s.split.join(' | ')}` : ''}`);
     check(`${tag} no small label sits above a heading or beside the demo`, !s.marks.length, s.marks.join(' | '));
-    check(`${tag} fewer than 60 words stand outside the FAQ and the demo frame`, s.words > 20 && s.words < 60, `${s.words} words`);
+    check(`${tag} fewer than 60 words stand outside the FAQ, the table and the demo frame`, s.words > 20 && s.words < 60, `${s.words} words`);
     check(`${tag} the top bar holds the GitHub link and the theme switch and nothing else`, !!s.nav && s.nav.parts === 3 && s.nav.toggles === 1 && s.nav.links.length === 1 && s.nav.links[0] === HOME && s.nav.text.join(' ') === 'GitHub Dark', s.nav ? s.nav.text.join(' ') : 'missing');
     check(
       `${tag} the main pill goes to GitHub, the plain pill to the FAQ, and the testing line shows`,
@@ -2719,6 +2731,275 @@ async function intro(b, site, away) {
   }
 }
 
+function counted() {
+  const names = TABLE.map((r) => r.name);
+  const pair = (v) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n)) && v[0] >= 0 && v[1] >= 1 && v[0] <= v[1];
+  check('every row of web/src/tested.json has a typed name once and two counts with no more right jobs than jobs', TABLE.length > 0 && names.every((n) => NAMES.includes(n)) && new Set(names).size === names.length && TABLE.every((r) => Object.keys(r).sort().join() === 'name,with,without' && pair(r.with) && pair(r.without)), `${TABLE.length} rows${names.length ? `, ${names.join(', ')}` : ''}`);
+}
+
+async function tabled(b, site, w, h, scheme) {
+  const tag = `${scheme} ${w}x${h} table`;
+  const bare = w < SQUARED;
+  const { ctx, page } = await context(b, { w, h, scheme });
+  try {
+    await ctx.addInitScript(() => {
+      const seen = (window.__table = { rows: 0, early: 0, tall: [] });
+      new MutationObserver(() => {
+        const table = document.querySelector('[data-site=tested] table');
+        if (!table) return;
+        const tall = Math.round(table.getBoundingClientRect().height * 100) / 100;
+        if (!seen.tall.includes(tall)) seen.tall.push(tall);
+        if (!document.documentElement.hasAttribute('data-intro')) return;
+        seen.rows = Math.max(seen.rows, table.querySelectorAll('tbody tr').length);
+        seen.early = Math.max(seen.early, table.querySelectorAll('img').length);
+      }).observe(document, { subtree: true, childList: true });
+    });
+    await page.goto(site.url);
+    await ready(page);
+    await page.evaluate(() => document.fonts.ready.then(() => document.querySelector('[data-site=tested]')?.scrollIntoView({ block: 'center' })));
+    await settle(page);
+    await waitFor(
+      () =>
+        page.evaluate(() => {
+          const marks = [...document.querySelectorAll('[data-site=tested] img')];
+          return marks.length > 0 && marks.every((i) => i.complete && i.naturalWidth > 0);
+        }),
+      8000,
+    );
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(250);
+    const t = await page.evaluate(() => {
+      const part = document.querySelector('[data-site=tested]');
+      const faq = document.querySelector('[data-site=faq]');
+      const demo = document.querySelector('[data-site=demo]');
+      const table = part?.querySelector('table');
+      const h2 = part?.querySelector(':scope > h2');
+      const ask = faq?.querySelector(':scope > h2');
+      const first = faq?.querySelector(':scope > div');
+      if (!part || !faq || !demo || !table || !h2 || !ask || !first) return null;
+      const at = (e) => {
+        const r = e.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      const run = (node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        return { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)), lines: new Set(rects.map((r) => Math.round(r.top))).size };
+      };
+      const tone = (value) => {
+        const probe = document.createElement('span');
+        probe.style.color = value;
+        document.body.append(probe);
+        const out = getComputedStyle(probe).color;
+        probe.remove();
+        return out;
+      };
+      const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+      const CLEAR = 'rgba(0, 0, 0, 0)';
+      const tokens = Object.fromEntries(['foreground', 'muted-foreground', 'border', 'background', 'input', 'agent-1', 'rule', 'muted', 'secondary', 'accent', 'ring', 'destructive'].map((name) => [name, tone(`var(--${name})`)]));
+      const line = (e, side) => `${getComputedStyle(e)[`border${side}Width`]} ${getComputedStyle(e)[`border${side}Style`]} ${getComputedStyle(e)[`border${side}Color`]}`;
+      const shown = (e) => !e.closest('.sr-only') && e.checkVisibility({ visibilityProperty: true });
+      const flat = (e) => getComputedStyle(e).backgroundColor === CLEAR && getComputedStyle(e).backgroundImage === 'none' && getComputedStyle(e).boxShadow === 'none';
+      const edged = (e) => SIDES.filter((s) => parseFloat(getComputedStyle(e)[`border${s}Width`]) > 0).length;
+      const cut = (e) => e.scrollWidth > e.clientWidth + 1;
+      const words = [];
+      const quiet = [];
+      const inks = [];
+      const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const said = node.textContent.trim();
+        if (!said) continue;
+        const seen = shown(node.parentElement);
+        const list = seen ? words : quiet;
+        const cell = node.parentElement.closest('h2, th, td, caption') ?? node.parentElement;
+        if (list.at(-1)?.cell === cell) list.at(-1).text += node.textContent;
+        else list.push({ cell, text: node.textContent });
+        if (seen) inks.push({ said, ink: getComputedStyle(node.parentElement).color, ...run(node) });
+      }
+      const told = (list) => list.map((v) => v.text.replace(/\s+/g, ' ').trim());
+      const used = new Set();
+      for (const e of [part, ...part.querySelectorAll('*')]) {
+        if (e.tagName === 'IMG' || !e.checkVisibility()) continue;
+        const cs = getComputedStyle(e);
+        if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) used.add(cs.color);
+        if (cs.backgroundColor !== CLEAR) used.add(cs.backgroundColor);
+        for (const s of SIDES) if (parseFloat(cs[`border${s}Width`]) > 0) used.add(cs[`border${s}Color`]);
+      }
+      const kind = (e) => {
+        const cs = getComputedStyle(e);
+        const r = e.getBoundingClientRect();
+        if (Math.abs(r.width - r.height) > 0.1 || r.width < 4 || r.width > 10 || parseFloat(cs.borderTopLeftRadius) > 0) return 'odd';
+        if (cs.backgroundColor === tokens.foreground) return 'filled';
+        return cs.backgroundColor === CLEAR && edged(e) === 4 && SIDES.every((s) => line(e, s) === line(e, 'Top')) && cs.borderTopWidth === '1px' ? 'outlined' : 'odd';
+      };
+      const rows = [...table.querySelectorAll('tbody tr')].map((tr) => {
+        const head = tr.querySelector('th[scope=row]');
+        const label = [...(head?.childNodes ?? [])].find((n) => n.nodeType === 3 && n.textContent.trim());
+        const mark = head?.querySelector('[data-site=mark]');
+        const img = mark?.querySelector('img');
+        const probe = document.createElement('span');
+        probe.style.cssText = 'display:inline-block;width:0;height:1cap;vertical-align:baseline';
+        head?.append(probe);
+        const cap = probe.getBoundingClientRect();
+        probe.remove();
+        const cells = [...tr.querySelectorAll('td')].map((td) => {
+          const count = td.querySelector('.num');
+          const jobs = [...td.querySelectorAll('[data-site=job]')];
+          const seen = jobs.filter((j) => j.checkVisibility()).map(kind);
+          return { text: count?.textContent ?? '', mono: !!count && /mono/i.test(getComputedStyle(count).fontFamily), edge: count ? run(count) : { left: 0, right: 0, lines: 0 }, start: jobs[0]?.getBoundingClientRect().left ?? 0, filled: seen.filter((v) => v === 'filled').length, outlined: seen.filter((v) => v === 'outlined').length, odd: seen.filter((v) => v === 'odd').length, hushed: jobs.length > 0 && jobs.every((j) => j.closest('[aria-hidden=true]')), cut: cut(td) };
+        });
+        return { name: label?.textContent.trim() ?? '', label: label ? run(label) : { left: 0, right: 0, lines: 0 }, src: img?.currentSrc ?? '', loaded: !!img && img.complete && img.naturalWidth > 0, mark: mark ? at(mark) : null, cap: cap.height, base: cap.bottom, cells, box: at(tr), top: line(tr, 'Top'), bottom: line(tr, 'Bottom'), flat: [tr, ...tr.children].every(flat), plain: [...tr.children].every((e) => edged(e) === 0), cut: !!head && cut(head), face: head ? getComputedStyle(head).fontFamily : '', size: head ? parseFloat(getComputedStyle(head).fontSize) : 0, lead: head ? parseFloat(getComputedStyle(head).lineHeight) : 0 };
+      });
+      const top = table.querySelector('thead tr');
+      const heads = [...(top?.children ?? [])].map((th) => ({ tag: th.tagName, text: th.textContent.trim(), scope: th.getAttribute('scope'), seen: shown(th) && !th.querySelector('.sr-only'), family: getComputedStyle(th).fontFamily, size: parseFloat(getComputedStyle(th).fontSize), ink: getComputedStyle(th).color, box: at(th), edge: th.textContent.trim() && !th.querySelector('.sr-only') ? run(th) : { left: 0, right: 0, lines: 0 }, cut: cut(th) }));
+      const tiny = document.querySelector('[data-site=demo] [data-label]');
+      const caption = table.querySelector('caption');
+      const all = [part, ...part.querySelectorAll('*')];
+      const second = faq.querySelectorAll('h3')[1];
+      return {
+        order: [...document.querySelector('main').children].map((e) => e.dataset.site ?? e.tagName),
+        part: at(part),
+        faq: at(faq),
+        demo: at(demo),
+        table: at(table),
+        air: [getComputedStyle(part).paddingTop, getComputedStyle(faq).paddingTop],
+        gap: [at(table).top - at(h2).bottom, at(first).top - at(ask).bottom],
+        heading: h2.textContent.trim(),
+        level: part.firstElementChild === h2 && h2.nextElementSibling === table && part.children.length === 2,
+        caption: caption?.textContent.trim() ?? '',
+        hidden: !!caption && !shown(caption),
+        heads,
+        topped: !!top && edged(top) === 0 && [top, ...top.children].every((e) => flat(e) && edged(e) === 0),
+        rows,
+        words: told(words),
+        quiet: told(quiet),
+        inks,
+        used: [...used],
+        tokens,
+        ground: getComputedStyle(document.body).backgroundColor,
+        face: getComputedStyle(document.body).fontFamily,
+        size: parseFloat(getComputedStyle(first.querySelector('h3')).fontSize),
+        rule: line(first, 'Top'),
+        boxed: edged(table) + edged(part),
+        filled: !flat(table) || !flat(part),
+        label: tiny ? { family: getComputedStyle(tiny).fontFamily, ink: getComputedStyle(tiny).color } : null,
+        moving: part.getAnimations({ subtree: true }).length + all.filter((e) => getComputedStyle(e).animationName !== 'none' || getComputedStyle(e).transitionDuration.split(',').some((v) => parseFloat(v) > 0) || !['auto', 'default'].includes(getComputedStyle(e).cursor)).length,
+        answer: second ? [second.textContent.trim(), second.nextElementSibling?.textContent.trim() ?? ''] : ['', ''],
+        seen: window.__table ?? { rows: 0, early: -1, tall: [] },
+        marks: part.querySelectorAll('img').length,
+      };
+    });
+    const say = (name, ok, detail) => check(`${tag} ${name}`, !!t && ok(), t ? detail() : 'no section with a table');
+    const even = (a, z) => Math.abs(a - z) <= 0.5;
+    const px = (v) => `${Math.round(v * 10) / 10}`;
+    const want = TABLE.map((r) => [r.name, `${r.with[0]} of ${r.with[1]}`, `${r.without[0]} of ${r.without[1]}`]);
+    say(
+      'the section of the table stands after the demo and before the FAQ, in the column of the FAQ with the same width and the same air above',
+      () => t.order.join() === 'column,demo,tested,faq' && t.part.top >= t.demo.bottom - 0.5 && t.faq.top >= t.part.bottom - 0.5 && even(t.part.left, t.faq.left) && even(t.part.width, t.faq.width) && t.air[0] === t.air[1] && t.level && t.heading === HEADING && even(t.gap[0], t.gap[1]),
+      () => `parts ${t.order.join(' ')}, the section from ${px(t.part.top - t.demo.bottom)} px under the demo to ${px(t.faq.top - t.part.bottom)} px over the FAQ, ${px(t.part.width)} px wide for ${px(t.faq.width)} px, ${t.air.join(' and ')} of air above, ${t.gap.map(px).join(' and ')} px under the two headings`,
+    );
+    say(
+      'the table has one row per row of web/src/tested.json in the order of that file, with the name and the two counts of that row',
+      () => want.length > 0 && t.rows.length === want.length && t.rows.every((r, i) => [r.name, ...r.cells.map((c) => c.text)].join('|') === want[i].join('|')),
+      () => t.rows.map((r) => [r.name, ...r.cells.map((c) => c.text)].join(' ')).join(', ') || 'no row',
+    );
+    const shot = t ? decode(await page.screenshot()) : null;
+    const ground = GROUND[scheme].match(/\d+/g).map(Number);
+    const inked = (r) => {
+      let n = 0;
+      for (let y = Math.max(0, Math.floor(r.top)); y < Math.min(shot.h, Math.ceil(r.bottom)); y++)
+        for (let x = Math.max(0, Math.floor(r.left)); x < Math.min(shot.w, Math.ceil(r.right)); x++) {
+          const i = (y * shot.w + x) * shot.n;
+          if ([0, 1, 2].some((c) => Math.abs(shot.px[i + c] - ground[c]) > 24)) n++;
+        }
+      return n;
+    };
+    const marks = (t?.rows ?? []).map((r) => {
+      const file = worn(r.src);
+      const ink = r.mark ? inked(r.mark) : 0;
+      const off = r.mark ? [r.mark.height - r.cap, r.mark.bottom - r.base] : [0, 0];
+      return { name: r.name, file, ink, off, ok: WEARS[r.name] ? r.loaded && !!r.mark && right(r.name, file, scheme) && off.every((v) => Math.abs(v) <= 0.6) && r.mark.right <= r.label.left && r.mark.width > 4 && ink >= 8 : !r.mark && !r.src };
+    });
+    say(
+      'the mark of the first sentence stands in front of each name in the file of the theme, loaded and drawn at the capital height on the baseline, and a name with no mark in the first sentence has letters alone',
+      () => marks.length > 0 && marks.length === TABLE.length && marks.every((m) => m.ok) && marks.some((m) => m.file),
+      () => marks.map((m) => `${m.name} ${m.file ? `${m.file} with ${m.ink} drawn pixels, ${m.off.map(px).join(' and ')} px off the capital height and the baseline` : 'with no mark'}`).join(', ') || 'no row',
+    );
+    const squares = (t?.rows ?? []).flatMap((r, i) => r.cells.map((c, k) => ({ ...c, due: (k ? TABLE[i]?.without : TABLE[i]?.with) ?? [-1, -1] })));
+    if (bare) say('no square is shown at this width and every count stays', () => squares.length === 2 * TABLE.length && squares.length > 0 && squares.every((c) => c.filled + c.outlined + c.odd === 0 && c.text === `${c.due[0]} of ${c.due[1]}`), () => `${squares.reduce((a, c) => a + c.filled + c.outlined + c.odd, 0)} squares in ${squares.length} cells, counts ${squares.map((c) => c.text).join(', ')}`);
+    else say('the filled squares and the outlined squares of each cell equal the numbers of the file and are hidden from screen readers', () => squares.length === 2 * TABLE.length && squares.length > 0 && squares.every((c) => c.filled === c.due[0] && c.outlined === c.due[1] - c.due[0] && c.odd === 0 && c.hushed), () => squares.map((c) => `${c.filled} filled and ${c.outlined} outlined${c.odd ? ` and ${c.odd} of another form` : ''} for ${c.text}`).join(', ') || 'no cell');
+    say(
+      'the visible words of the section are the heading, the two heads, the names and the counts, and nothing else',
+      () => want.length > 0 && t.words.join('|') === [HEADING, ...HEADS, ...want.flat()].join('|') && t.quiet.join('|') === [CAPTION, 'Agent'].join('|'),
+      () => `visible ${t.words.join(' | ')}, hidden ${t.quiet.join(' | ')}`,
+    );
+    const o = await across(page, w);
+    say(
+      'no part of the table is cut or wider than the column, every name and every head is on one line and the page has no side scroll',
+      () => o.ok && t.rows.length > 0 && t.table.width <= t.part.width + 0.5 && t.inks.every((v) => v.left >= t.part.left - 0.5 && v.right <= t.part.right + 0.5 && (v.said === HEADING || v.lines === 1)) && t.heads.every((v) => !v.cut && (!v.seen || v.edge.lines === 1)) && t.rows.every((r) => !r.cut && r.label.lines === 1 && r.cells.every((c) => !c.cut) && r.label.right + 6 <= (bare ? r.cells[0].edge.left : r.cells[0].start)),
+      () => `table ${px(t.table.width)} px in ${px(t.part.width)} px, ${t.inks.filter((v) => v.said !== HEADING && v.lines !== 1).length} texts on two lines, ${[...t.heads, ...t.rows, ...t.rows.flatMap((r) => r.cells)].filter((v) => v.cut).length} cut cells, at least ${px(Math.min(...t.rows.map((r) => (bare ? r.cells[0].edge.left : r.cells[0].start) - r.label.right)))} px from a name to the first count, ${o.text}`,
+    );
+    const lum = (text) => {
+      const [r, g, b] = text.match(/[\d.]+/g).slice(0, 3).map((v) => Number(v) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a, z) => (Math.max(lum(a), lum(z)) + 0.05) / (Math.min(lum(a), lum(z)) + 0.05);
+    const low = t ? Math.min(...t.inks.map((v) => ratio(v.ink, t.ground))) : 0;
+    const named = (c) => Object.keys(t.tokens).find((k) => t.tokens[k] === c);
+    say(
+      'each text of the table has a contrast of at least 4.5 to 1 and every colour of the section is a token of the page',
+      () => want.length > 0 && t.words.length === 3 + 3 * want.length && t.inks.length >= t.words.length && low >= 4.5 && t.used.length > 1 && t.used.every(named),
+      () => `${t.words.length} texts, the lowest at ${low.toFixed(1)} to 1, colours ${t.used.map((c) => named(c) ?? c).join(', ')}`,
+    );
+    say(
+      'the table has the caption for screen readers, a head row with a hidden head for the names and one row head per row',
+      () => want.length > 0 && t.caption === CAPTION && t.hidden && t.heads.length === 3 && t.heads.every((v) => v.tag === 'TH' && v.scope === 'col') && t.heads[0].text === 'Agent' && !t.heads[0].seen && t.heads.slice(1).every((v, i) => v.seen && v.text === HEADS[i]) && t.rows.length === want.length && t.rows.every((r) => r.name && r.cells.length === 2),
+      () => `caption ${t.caption || 'missing'}${t.hidden ? '' : ' in view'}, heads ${t.heads.map((v) => `${v.text}${v.seen ? '' : ' hidden'}`).join(', ')}, ${t.rows.filter((r) => r.name).length} row heads`,
+    );
+    say(
+      'each row is one line with a top line of 1 px in the border colour as in the FAQ, the last row has the same line below, and the table has no box and no fill',
+      () => t.rows.length > 0 && t.rule === `1px solid ${t.tokens.border}` && t.rows.every((r, i) => r.top === t.rule && (i === t.rows.length - 1 ? r.bottom === t.rule : r.bottom.startsWith('0px')) && r.flat && r.plain && even(r.box.height, t.rows[0].box.height) && r.box.height < 2 * r.lead) && t.topped && !t.boxed && !t.filled,
+      () => `top lines ${[...new Set(t.rows.map((r) => r.top))].join(' | ')}, ${t.rows.at(-1)?.bottom} under the last row, rows of ${[...new Set(t.rows.map((r) => px(r.box.height)))].join(' and ')} px with a line height of ${px(t.rows[0]?.lead ?? 0)} px, ${t.boxed} lines around the table`,
+    );
+    say(
+      'the two count columns have one width and end at the right edge of the column, the counts of each column share one right edge with the head and the names share one left edge',
+      () => t.heads.length === 3 && t.rows.length > 0 && even(t.heads[1].box.width, t.heads[2].box.width) && even(t.heads[1].box.right, t.heads[2].box.left) && even(t.heads[2].box.right, t.part.right) && [0, 1].every((k) => t.rows.every((r) => even(r.cells[k].edge.right, t.heads[k + 1].edge.right) && (bare || even(r.cells[k].start, t.rows[0].cells[k].start)))) && t.rows.every((r) => even(r.label.left, t.rows[0].label.left)),
+      () => `columns of ${t.heads.slice(1).map((v) => px(v.box.width)).join(' and ')} px, the second ends ${px(t.part.right - (t.heads[2]?.box.right ?? 0))} px before the edge, counts end at ${[0, 1].map((k) => [...new Set(t.rows.map((r) => px(r.cells[k].edge.right)))].join(' or ')).join(' and ')} px under heads that end at ${t.heads.slice(1).map((v) => px(v.edge.right)).join(' and ')} px, names start at ${[...new Set(t.rows.map((r) => px(r.label.left)))].join(' or ')} px`,
+    );
+    say(
+      'the heads are in the mono face and the colour of the labels of the picture in lower case at 11 px or more, each count is in the mono face with the class num and each name in the text face of the page at the size of the FAQ',
+      () => !!t.label && t.heads.length === 3 && t.rows.length > 0 && t.heads.slice(1).every((v) => v.family === t.label.family && v.ink === t.label.ink && v.text === v.text.toLowerCase() && v.size >= 11) && t.rows.every((r) => r.face === t.face && even(r.size, t.size) && r.cells.every((c) => c.mono)),
+      () => `heads in ${[...new Set(t.heads.slice(1).map((v) => `${v.family.split(',')[0]} at ${px(v.size)} px in ${v.ink}`))].join(' | ')} for labels in ${t.label ? `${t.label.family.split(',')[0]} in ${t.label.ink}` : 'no label'}, names in ${[...new Set(t.rows.map((r) => `${r.face.split(',')[0]} at ${px(r.size)} px`))].join(' | ')} for ${px(t.size)} px in the FAQ, ${t.rows.flatMap((r) => r.cells).filter((c) => c.mono).length} counts in a mono face`,
+    );
+    let changed = -1;
+    if (t && t.rows.length) {
+      const clip = { x: Math.floor(t.table.left), y: Math.floor(t.table.top), width: Math.ceil(t.table.width), height: Math.ceil(t.table.height) };
+      const calm = decode(await page.screenshot({ clip }));
+      const row = t.rows[Math.min(2, t.rows.length - 1)];
+      await page.mouse.move(row.label.left + 20, row.box.top + row.box.height / 2);
+      await page.waitForTimeout(300);
+      const over = decode(await page.screenshot({ clip }));
+      await page.mouse.move(2, 2);
+      changed = 0;
+      for (let i = 0; i < calm.px.length; i++) if (calm.px[i] !== over.px[i]) changed++;
+    }
+    say('nothing in the table has an animation or a transition and a pointer over a row changes no pixel', () => t.moving === 0 && changed === 0, () => `${t.moving} parts with an animation, a transition or a pointer cursor, ${changed} changed bytes of the picture under a pointer`);
+    const due = TABLE.filter((r) => WEARS[r.name]).length;
+    say(
+      'no mark of the table is in the page before the page is at rest and the table keeps one height when the marks arrive',
+      () => want.length > 0 && t.seen.rows === want.length && t.seen.early === 0 && t.seen.tall.length === 1 && t.marks === due,
+      () => `${t.seen.rows} rows and ${t.seen.early} marks while the intro lasts, ${t.marks} of ${due} marks at rest, table heights of ${t.seen.tall.join(' and ')} px`,
+    );
+    say('the second answer of the FAQ is the text of 2026-11-29 about the tested agents', () => t.answer[0] === ASKED && t.answer[1] === ANSWER, () => `${t.answer[0]} ${t.answer[1].slice(0, 80)}`);
+    const axe = await new AxeBuilder({ page }).analyze();
+    const hits = axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`));
+    say('the page with the table has no accessibility violation', () => want.length > 0 && t.rows.length === want.length && !hits.length, () => hits.slice(0, 4).join(' | '));
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function shoot(b, site, w, h, scheme, name = '') {
   const { ctx, page, touch } = await context(b, { w, h, scheme, dpr: 2, reduced: true });
   try {
@@ -2836,6 +3117,12 @@ try {
   await run('start walk', () => begin(b, plain));
   await run('lost event walk', () => lost(b, plain));
   await run('intro walk', () => intro(b, plain, later));
+
+  await run('table walk', async () => {
+    counted();
+    for (const scheme of schemes) for (const [w, h] of TABLED) await tabled(b, plain, w, h, scheme);
+  });
+
   if (engine === 'chromium') await run('slowed walk', () => slowed(b, plain));
   else console.log('NOTE the slowed walk needs the processor switch of Chrome and was left out');
   if (shots) {
