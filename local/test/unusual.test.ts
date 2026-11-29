@@ -44,6 +44,10 @@ const LEFT = new Set([
   'od08-existing-url', 'od09-comments', 'oc06-existing-other-command', 'oc07-root-array', 'oc08-trailing-comma', 'oh06-hooks-null', 'oh07-event-not-list',
   'ot04-existing-url', 'ot05-duplicate-key', 'ot07-leading-zero', 'ok05-hooks-list', 'og06-existing-url', 'og08-hook-not-list', 'oa04-existing-url',
   'ob04-existing-other', 'or03-existing-other-command', 'or04-day-outside-the-month', 'or06-inline-table-trailing-comma', 'om04-stamp-two', 'om07-existing-url', 'os06-comments', 'os07-hooks-null',
+  'n4a-root-inline-table', 'n4b-root-empty-inline-table', 'n4c-root-number', 'n4d-root-string', 'n4e-lone-surrogate', 'n4f-year-zero', 'n4g-bare-cr-after-quotes',
+  'n4h-long-key', 'n4i-control-byte', 'n4j-two-anchors', 'n4k-empty-verbatim-tag', 'n4l-colon-in-a-flow-word',
+  'ot10-root-inline-table', 'ot11-root-empty-inline-table', 'ot12-root-number', 'ot13-root-string', 'ot14-root-list', 'ot15-root-inline-ours', 'ot17-list-of-tables',
+  'or08-root-inline-table', 'or09-root-empty-inline-table', 'or10-root-number',
 ]);
 
 const INSIDE: Record<string, number> = { 'z20c-existing-with-comments-inside': 2, 'y11g-existing-with-comments': 1, 't08e-ours-with-comments': 4, 't08c-ours-name-with-quoted-comment': 1, d8: 1, 'u14-comment-between-key-and-value': 1, 'u21-yaml-ours-user-block-scalar': 1 };
@@ -863,5 +867,156 @@ describe('the eight older agents', () => {
     const outs = handled(t, ...['od06-numbers', 'oc02-integer-keys', 'og07-wide-numbers', 'ok07-unicode', 'os08-numbers', 'od05-crlf-tabs'].map((id) => olderRows().find((c) => c.id === id) as Case));
     for (const out of outs) assert.ok(grown(text(out.first), text(out.mid)));
     assert.ok(text(outs[0].mid).includes('"serial": 12345678901234567890, "ratio": 1.0, "exp": 1E+2, "name": "caf\\u00e9 \\/ x"'));
+  });
+});
+
+const ROOTS = /^(ot1[0-7]|or0[89]|or10|n4[a-d])-/;
+const MOVES: [Agent, Record<string, string>][] = [
+  ['claude-code', { '.claude/settings.json': '{\n  "model": "opus"\n}\n' }],
+  ['cursor', { '.cursor/mcp.json': '{\n  "theme": 1\n}\n', '.cursor/hooks.json': '{\n  "hooks": {}\n}\n' }],
+  ['codex', { '.codex/config.toml': 'model = "o3"\n', '.codex/hooks.json': '{\n  "a": 1\n}\n' }],
+  ['gemini', { '.gemini/settings.json': '{\n  "ui": {}\n}\n' }],
+  ['antigravity', { '.gemini/config/mcp_config.json': '{\n  "a": 1\n}\n', '.gemini/config/hooks.json': '{\n  "a": {}\n}\n' }],
+  ['grok', { '.grok/config.toml': '[model]\nx = 1\n' }],
+  ['muse', { '.config/muse/settings.json': '{\n  "schema_version": 1\n}\n' }],
+  ['claude-desktop', { 'Library/Application Support/Claude/claude_desktop_config.json': '{\n  "a": 1\n}\n' }],
+  ['zed', { '.config/zed/settings.json': '// Zed\n{\n  "ui_font_size": 16,\n}\n' }],
+  ['copilot', { '.copilot/mcp-config.json': '{\n  "trusted": true\n}\n' }],
+  ['amp', { '.config/amp/settings.json': '{\n  "amp.theme": "x"\n}\n' }],
+  ['goose', { '.config/goose/config.yaml': 'GOOSE_MODEL: x\n' }],
+  ['vibe', { '.vibe/config.toml': 'active_model = "x"\n' }],
+  ['devin', { '.config/devin/mcp_config.json': '{\n  "a": 1\n}\n', '.config/devin/config.json': '{\n  "model": "swe"\n}\n' }],
+  ['droid', { '.factory/mcp.json': '{\n  "a": 1\n}\n', '.factory/hooks.json': '{\n  // mine\n}\n' }],
+];
+
+function homeOf(t: TestContext, files: Record<string, string>, app: string): Paths & { state: string } {
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'agent-ctx-moved-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const home = join(root, 'home');
+  for (const [rel, data] of Object.entries(files)) {
+    fs.mkdirSync(rel.endsWith('/') ? join(home, rel) : dirname(join(home, rel)), { recursive: true });
+    if (!rel.endsWith('/')) fs.writeFileSync(join(home, rel), data);
+  }
+  return { home, app, node: '', platform: 'darwin', state: join(root, 'ctx') };
+}
+
+describe('findings of the fourth review', () => {
+  test('F1 a value mcp_servers at the top of a Codex, Grok Build or Vibe file never gets a table after the value', (t) => {
+    const rows = [...olderRows(), ...vibeRows()].filter((c) => ROOTS.test(c.id));
+    assert.ok(rows.length >= 15);
+    const stage = area(t);
+    for (const c of rows) {
+      const out = cycle(stage, c);
+      assert.deepEqual(out.problems, [], c.id);
+      const why = c.agent === 'vibe' || /^ot1[57]-/.test(c.id) ? /in a form unsafe for a text edit and was left alone/ : /has mcp_servers as one value at the top level and was left alone/;
+      if (LEFT.has(c.id)) assert.match(out.left[0] ?? '', why, c.id);
+      else assert.doesNotThrow(() => tomlValue(text(out.mid)), c.id);
+    }
+  });
+
+  test('F1 an uninstall gives back the backup of a Codex or Grok Build file that an earlier install broke', (t) => {
+    const stage = area(t);
+    for (const [agent, rel, first] of [['codex', '.codex/config.toml', 'model = "o3"\nmcp_servers = { fetch = { command = "uvx", args = ["mcp-server-fetch"] } }\n'], ['grok', '.grok/config.toml', 'mcp_servers = {}\n'], ['codex', '.codex/config.toml', 'mcp_servers = 5\r\n']] as [Agent, string, string][]) {
+      const s = stage({ id: agent, agent, rel, data: first, older: true });
+      const cr = first.includes('\r\n') ? '\r' : '';
+      const broken = `${first}${cr}\n[mcp_servers.agent-ctx]${cr}\ncommand = "/opt/node/bin/node"${cr}\nargs = ["/old/app/agent-ctx.mjs", "mcp", "--agent", "${agent}"]${cr}\n`;
+      assert.throws(() => tomlValue(broken));
+      fs.writeFileSync(s.file, broken);
+      fs.writeFileSync(s.file + BACKUP, first);
+      const lines = unplan(agent, s.p).filter((change) => change.file === s.file);
+      assert.deepEqual(lines.map((change) => [change.what, change.after]), [[`${s.file} was not valid TOML after an earlier install of agent-ctx and is put back from ${s.file}${BACKUP}.`, first]], agent);
+      off(agent, s.p);
+      assert.equal(text(bytes(s.file)), first, agent);
+      assert.equal(fs.existsSync(s.file + BACKUP), false, agent);
+      fs.writeFileSync(s.file, `# changed later\n${broken}`);
+      fs.writeFileSync(s.file + BACKUP, first);
+      assert.match(alone(unplan(agent, s.p)).join(), /is not TOML and was left alone/, agent);
+    }
+  });
+
+  test('F2 an install of 0.3.1, a new install with a moved program and an uninstall leave the home as before or as the person changed the files', (t) => {
+    for (const form of Object.keys(RELEASE) as Form[]) {
+      for (const touched of [false, true]) {
+        const r = released(t, form, true);
+        const moved = join(r.root, 'next', 'app');
+        for (const agent of OLDER) on(agent, r.pick(agent, moved));
+        const gemini = join(r.home, '.gemini/settings.json');
+        if (touched) fs.writeFileSync(gemini, text(bytes(gemini)).replace(/\n\}\n$/, ',\n  "touched": true\n}\n'));
+        for (const agent of OLDER) off(agent, r.pick(agent, moved));
+        const first = RELEASE[form].first as Record<string, string>;
+        for (const rel of Object.keys(RELEASE[form].files)) {
+          const label = `${form} ${touched} ${rel}`;
+          const now = bytes(join(r.home, rel));
+          assert.equal(fs.existsSync(join(r.home, rel + BACKUP)), touched && rel === '.gemini/settings.json', label);
+          if (!Object.hasOwn(first, rel)) assert.equal(now, null, label);
+          else if (touched && rel === '.gemini/settings.json') assert.deepEqual(valueOf(rel, text(now)), { ...(valueOf(rel, first[rel]) as Bag), touched: true }, label);
+          else assert.equal(text(now), first[rel], label);
+        }
+        assert.equal(fs.existsSync(join(r.root, 'next', 'made.json')), false, `${form} ${touched} note`);
+      }
+    }
+  });
+
+  test('F2 a later install with a moved program and no note leaves no empty container for any agent', (t) => {
+    const problems: string[] = [];
+    for (const [agent, files] of MOVES) {
+      for (const flow of ['moved', 'note deleted then moved']) {
+        const p = homeOf(t, files, '/opt/one/agent-ctx');
+        on(agent, p);
+        if (flow !== 'moved') fs.rmSync(join(p.state, 'made.json'), { force: true });
+        p.app = '/opt/two/agent-ctx';
+        on(agent, p);
+        off(agent, p);
+        for (const [rel, first] of Object.entries(files)) {
+          const now = bytes(join(p.home, rel));
+          if (now === null || text(now) !== first) problems.push(`${agent} ${flow} ${rel} ${JSON.stringify(text(now)).slice(0, 160)}`);
+          if (fs.existsSync(join(p.home, rel + BACKUP))) problems.push(`${agent} ${flow} ${rel} keeps a backup`);
+        }
+      }
+    }
+    assert.deepEqual(problems, []);
+  });
+
+  test('F3 a Codex or Grok Build file with no last line end comes back byte for byte', (t) => {
+    const outs = handled(t, ...olderRows().filter((c) => /^(ot09|or07)-/.test(c.id)));
+    for (const out of outs) assert.ok(out.last?.equals(out.first));
+    assert.equal(outs.length, 2);
+  });
+
+  test('F4 an empty folder of the person stays and a folder made by the install goes', (t) => {
+    for (const [agent, folder, extra] of [['kiro', '.kiro/settings/', '.kiro/'], ['junie', '.junie/mcp/', '.junie/'], ['cline', '.cline/data/settings/', '.cline/'], ['cline', '.cline/data/', '.cline/'], ['antigravity', '.gemini/config/', '.gemini/antigravity/']] as [Agent, string, string][]) {
+      const p = homeOf(t, { [folder]: '', [extra]: '' }, '/opt/one/agent-ctx');
+      on(agent, p);
+      off(agent, p);
+      assert.equal(fs.existsSync(join(p.home, folder)), true, `${agent} ${folder}`);
+      assert.deepEqual(fs.readdirSync(join(p.home, folder), { recursive: true }), [], `${agent} ${folder}`);
+      const q = homeOf(t, { [extra]: '' }, '/opt/one/agent-ctx');
+      on(agent, q);
+      assert.equal(fs.existsSync(join(q.home, folder)), true, `${agent} ${folder}`);
+      off(agent, q);
+      assert.equal(fs.existsSync(join(q.home, folder)), false, `${agent} ${folder}`);
+      assert.equal(fs.existsSync(join(q.state, 'made.json')), false, agent);
+    }
+  });
+
+  test('F5 the Claude Code hooks are found by the command after a move with no server entry', (t) => {
+    for (const listed of [false, true]) {
+      const first = '{\n  "model": "opus"\n}\n';
+      const p = homeOf(t, { '.claude/settings.json': first }, '/opt/one/agent-ctx');
+      const file = join(p.home, '.claude/settings.json');
+      on('claude-code', p);
+      if (listed) fs.writeFileSync(join(p.home, '.claude.json'), JSON.stringify({ mcpServers: { 'agent-ctx': { type: 'stdio', command: '/opt/one/agent-ctx', args: ['mcp', '--agent', 'claude-code'], env: {} } } }));
+      p.app = '/opt/two/agent-ctx';
+      on('claude-code', p);
+      const mid = text(bytes(file));
+      assert.deepEqual([mid.split('/opt/one/').length - 1, mid.split('/opt/two/').length - 1], [0, 9], `${listed}`);
+      off('claude-code', p);
+      assert.equal(text(bytes(file)), first, `${listed}`);
+    }
+  });
+
+  test('the smaller forms that a strict reader rejects are left alone', (t) => {
+    refused(t, /config\.toml is not TOML and was left alone/, ...vibeRows().filter((c) => /^n4[e-g]-/.test(c.id)));
+    refused(t, /config\.yaml has an unexpected layout and was left alone/, ...gooseRows().filter((c) => /^n4[h-l]-/.test(c.id)));
   });
 });

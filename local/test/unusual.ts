@@ -343,6 +343,11 @@ GOOSE_TELEMETRY_ENABLED: false
     g('h1e-list-on-the-next-row', `d:\n  [a, b]\n${KIDS}`),
     g('h1f-block-text-on-the-next-row', `d:\n  |\n  text\n${KIDS}`),
     g('y31-bom-one-key', `${BOM}GOOSE_MODEL: x\n`),
+    g('n4h-long-key', `${'k'.repeat(1100)}: 1\n${KIDS}`),
+    g('n4i-control-byte', `a: b\u0001c\n${KIDS}`),
+    g('n4j-two-anchors', `p: &a &b 1\n${KIDS}`),
+    g('n4k-empty-verbatim-tag', `p: !<> x\n${KIDS}`),
+    g('n4l-colon-in-a-flow-word', `p: {a:1}\n${KIDS}`),
   ];
 }
 
@@ -451,6 +456,13 @@ args = ["mcp-server-fetch"]
     v('h2b-root-list-over-rows', 'x = 1\nmcp_servers = [\n  { name = "fetch", command = "uvx" }, # fetch\n  { name = "b", command = "y" }\n]\n\n[tools.bash]\npermission = "ask"\n'),
     v('h2c-root-list-trailing-comma', 'mcp_servers = [\n  { name = "fetch", command = "uvx" },\n]\n'),
     v('h2d-root-list-with-a-string', 'mcp_servers = ["fetch"]\n'),
+    v('n4a-root-inline-table', 'model = "o3"\nmcp_servers = { fetch = { command = "uvx", args = ["mcp-server-fetch"] } }\n'),
+    v('n4b-root-empty-inline-table', 'mcp_servers = {}\n'),
+    v('n4c-root-number', 'mcp_servers = 5\n'),
+    v('n4d-root-string', 'mcp_servers = "x"\n'),
+    v('n4e-lone-surrogate', 'x = "\\uD800"\n'),
+    v('n4f-year-zero', 'd = 0000-01-01\n'),
+    v('n4g-bare-cr-after-quotes', 's = """\rx"""\n'),
   ];
 }
 
@@ -597,6 +609,15 @@ export function olderRows(): Case[] {
     codex('ot06-crlf', 'model = "o5"\r\n\r\n[profiles.fast]\r\nmodel = "o5-mini"\r\n'),
     codex('ot07-leading-zero', 'retries = 007\n'),
     codex('ot08-quoted-header', '[mcp_servers."agent-ctx"]\ncommand = "/old/agent-ctx"\nargs = ["mcp", "--agent", "codex"]\n'),
+    codex('ot09-no-final-newline', 'model = "o3"'),
+    codex('ot10-root-inline-table', 'model = "o3"\nmcp_servers = { fetch = { command = "uvx", args = ["mcp-server-fetch"] } }\n'),
+    codex('ot11-root-empty-inline-table', 'mcp_servers = {}\n'),
+    codex('ot12-root-number', 'mcp_servers = 5\n'),
+    codex('ot13-root-string', 'mcp_servers = "x"\n'),
+    codex('ot14-root-list', 'mcp_servers = []\n'),
+    codex('ot15-root-inline-ours', 'mcp_servers = { agent-ctx = { command = "/old/agent-ctx", args = ["mcp", "--agent", "codex"] } }\n'),
+    codex('ot16-root-dotted-keys', 'mcp_servers.fetch.command = "uvx"\n'),
+    codex('ot17-list-of-tables', '[[mcp_servers]]\nname = "x"\n'),
     turns('ok01-real', '{\n  "hooks": {\n    "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "./guard.sh" }] }],\n    "Stop": [{ "hooks": [{ "type": "command", "command": "./notify.sh" }] }]\n  }\n}\n'),
     turns('ok02-empty-object', '{}\n'),
     turns('ok03-empty-lists', '{\n  "hooks": {\n    "Stop": [],\n    "UserPromptSubmit": []\n  }\n}\n'),
@@ -630,6 +651,10 @@ export function olderRows(): Case[] {
     grok('or04-day-outside-the-month', 'since = 2024-02-30\n'),
     grok('or05-comments', '# grok\n[models] # main\ndefault = "grok-4" # fast\n'),
     grok('or06-inline-table-trailing-comma', 'x = { a = 1, }\n'),
+    grok('or07-no-final-newline', '[model]\ndefault = "grok-4"'),
+    grok('or08-root-inline-table', '[model]\ndefault = "grok-4"\n'.replace('[model]', 'mcp_servers = { fs = { command = "npx" } }\n\n[model]')),
+    grok('or09-root-empty-inline-table', 'mcp_servers = {}\n'),
+    grok('or10-root-number', 'mcp_servers = 5\n'),
     muse('om01-real', '{\n  "schema_version": 1,\n  "tools": { "web_fetch": { "enabled": false } },\n  "mcp_servers": {\n    "files": { "transport": "stdio", "command": "npx", "args": ["-y", "files-server"] }\n  }\n}\n'),
     muse('om02-no-stamp', '{\n  "tools": {}\n}\n'),
     muse('om03-empty-object', '{}\n'),
