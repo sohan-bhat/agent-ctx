@@ -575,7 +575,7 @@ const watch = (page) =>
         const f = ink(img);
         const seen = { left: r.left + f[0] * r.width, top: r.top + f[1] * r.height, right: r.left + f[2] * r.width, bottom: r.top + f[3] * r.height };
         pen.font = font(unit);
-        const cap = pen.measureText(name[0]).actualBoundingBoxAscent;
+        const cap = pen.measureText([...name].find((v) => v !== v.toLowerCase()) ?? 'H').actualBoundingBoxAscent;
         pen.font = font(p);
         const m = pen.measureText('H');
         range.selectNodeContents(word);
