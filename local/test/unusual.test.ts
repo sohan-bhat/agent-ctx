@@ -6,7 +6,7 @@ import { describe, test, type TestContext } from 'node:test';
 import { pull } from '../src/edit.ts';
 import { apply, plan, unplan, type Agent, type Change, type Paths } from '../src/install.ts';
 import { jsonCut, jsonPlain, jsonTree, tomlValue, yamlValue, type Tree } from './strict.ts';
-import { ampRows, gooseRows, hookRows, offRows, olderRows, plainRows, vibeRows, zedRows, type Case } from './unusual.ts';
+import { FOREIGN_HOOKS, OUR_HOOKS, ampRows, gooseRows, hookRows, offRows, olderRows, plainRows, vibeRows, zedRows, type Case } from './unusual.ts';
 import RELEASE from './v031.json' with { type: 'json' };
 
 type Kind = 'strict' | 'noted' | 'hooks' | 'yaml' | 'toml' | 'older';
@@ -1020,5 +1020,83 @@ describe('findings of the fourth review', () => {
   test('the smaller forms that a strict reader rejects are left alone', (t) => {
     refused(t, /config\.toml is not TOML and was left alone/, ...vibeRows().filter((c) => /^n4[e-g]-/.test(c.id)));
     refused(t, /config\.yaml has an unexpected layout and was left alone/, ...gooseRows().filter((c) => /^n4[h-l]-/.test(c.id)));
+  });
+});
+
+interface Shape { agent: Agent; rel: string; build: (command: string) => string; extra?: Record<string, string> }
+const esc = (command: string): string => JSON.stringify(command).slice(1, -1);
+const grouped = (event: string, wrap = true) => (command: string): string => {
+  const groups = `[\n      { "hooks": [ { "type": "command", "command": "${esc(command)}" } ] }\n    ]`;
+  return wrap ? `{\n  "hooks": {\n    "${event}": ${groups}\n  }\n}\n` : `{\n  "${event}": ${groups}\n}\n`;
+};
+const flat = (event: string) => (command: string): string => `{\n  "version": 1,\n  "hooks": {\n    "${event}": [ { "command": "${esc(command)}" } ]\n  }\n}\n`;
+const named = (name: string) => (command: string): string => `{\n  "${name}": {\n    "Stop": [ { "type": "command", "command": "${esc(command)}" } ]\n  }\n}\n`;
+const SHAPES: Shape[] = [
+  { agent: 'claude-code', rel: '.claude/settings.json', build: grouped('Stop') },
+  { agent: 'claude-code', rel: '.claude/settings.json', build: grouped('Notification') },
+  { agent: 'codex', rel: '.codex/hooks.json', build: grouped('Stop'), extra: { '.codex/config.toml': 'model = "o3"\n' } },
+  { agent: 'gemini', rel: '.gemini/settings.json', build: grouped('AfterAgent') },
+  { agent: 'devin', rel: '.config/devin/config.json', build: grouped('Stop'), extra: { '.config/devin/mcp_config.json': '{\n  "mcpServers": {}\n}\n' } },
+  { agent: 'droid', rel: '.factory/hooks.json', build: grouped('Stop', false), extra: { '.factory/mcp.json': '{\n  "mcpServers": {}\n}\n' } },
+  { agent: 'cursor', rel: '.cursor/hooks.json', build: flat('stop'), extra: { '.cursor/mcp.json': '{\n  "mcpServers": {}\n}\n' } },
+  { agent: 'cursor', rel: '.cursor/hooks.json', build: flat('afterFileEdit'), extra: { '.cursor/mcp.json': '{\n  "mcpServers": {}\n}\n' } },
+  { agent: 'antigravity', rel: '.gemini/config/hooks.json', build: named('my-hook'), extra: { '.gemini/config/mcp_config.json': '{\n  "mcpServers": {}\n}\n' } },
+  { agent: 'antigravity', rel: '.gemini/config/hooks.json', build: named('agent-ctx'), extra: { '.gemini/config/mcp_config.json': '{\n  "mcpServers": {}\n}\n' } },
+];
+
+function hookHome(t: TestContext, shape: Shape, command: string): { p: Paths & { state: string }; file: string; first: string; command: string } {
+  const p = homeOf(t, {}, '');
+  p.app = join(p.state, 'app', 'agent-ctx');
+  const fill = (text: string): string => text.replaceAll('{home}', p.home).replaceAll('{app}', join(p.home, '.agent-ctx', 'app')).replaceAll('{state}', p.state).replaceAll('{present}', p.app).replaceAll('{beside}', join(dirname(p.app), 'hook.mjs'));
+  const real = fill(command);
+  const first = shape.build(real);
+  for (const [rel, data] of Object.entries({ ...shape.extra, [shape.rel]: first })) {
+    fs.mkdirSync(dirname(join(p.home, rel)), { recursive: true });
+    fs.writeFileSync(join(p.home, rel), data);
+  }
+  return { p, file: join(p.home, shape.rel), first, command: real };
+}
+
+describe('findings of the fifth review', () => {
+  test('H1 a hook of the person survives an uninstall alone, an install and a full cycle byte for byte in every file form, and every form of agent-ctx is found', (t) => {
+    assert.ok(FOREIGN_HOOKS.length >= 40);
+    const problems: string[] = [];
+    for (const shape of SHAPES) {
+      for (const command of FOREIGN_HOOKS) {
+        const label = `${shape.agent} ${shape.rel} ${command}`;
+        const a = hookHome(t, shape, command);
+        off(shape.agent, a.p);
+        if (text(bytes(a.file)) !== a.first) problems.push(`${label} uninstall alone`);
+        const b = hookHome(t, shape, command);
+        on(shape.agent, b.p);
+        if (!text(bytes(b.file)).includes(esc(b.command))) problems.push(`${label} install`);
+        off(shape.agent, b.p);
+        if (text(bytes(b.file)) !== b.first) problems.push(`${label} full cycle`);
+      }
+    }
+    for (const shape of SHAPES.filter((one) => one.agent === 'claude-code' || one.agent === 'cursor')) {
+      for (const command of OUR_HOOKS) {
+        const a = hookHome(t, shape, command);
+        fs.mkdirSync(a.p.state, { recursive: true });
+        fs.writeFileSync(join(a.p.state, 'made.json'), `${JSON.stringify({ '/noted/app/agent-ctx.mjs': { program: true }, '/noted/one/agent-ctx': { program: true } })}\n`);
+        off(shape.agent, a.p);
+        const now = bytes(a.file);
+        if (now !== null && text(now).includes(esc(a.command))) problems.push(`${shape.agent} ${shape.rel} ${command} not found`);
+      }
+    }
+    assert.deepEqual(problems, []);
+  });
+
+  test('H3 an uninstall in a home that never had agent-ctx changes no hook file', (t) => {
+    const p = homeOf(t, {
+      '.claude/settings.json': '{\n  "hooks": {\n    "Stop": [\n      { "hooks": [ { "type": "command", "command": "node /Users/me/tools/notify/hook.mjs --agent claude-code" } ] }\n    ]\n  }\n}\n',
+      '.cursor/hooks.json': '{\n  "version": 1,\n  "hooks": {\n    "afterFileEdit": [ { "command": "python3 /Users/me/lint/hook.mjs --agent cursor" } ]\n  }\n}\n',
+    }, '/opt/one/agent-ctx');
+    const before = ['.claude/settings.json', '.cursor/hooks.json'].map((rel) => text(bytes(join(p.home, rel))));
+    for (const agent of ['claude-code', 'cursor'] as Agent[]) {
+      assert.deepEqual(unplan(agent, p).filter((change) => change.file && !change.run && change.after !== change.before), [], agent);
+      off(agent, p);
+    }
+    assert.deepEqual(['.claude/settings.json', '.cursor/hooks.json'].map((rel) => text(bytes(join(p.home, rel)))), before);
   });
 });
