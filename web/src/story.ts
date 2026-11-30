@@ -18,10 +18,10 @@ export const MOMENTS = ['save', 'carry on', 'find', 'rule'] as const;
 export type Moment = (typeof MOMENTS)[number] | 'back' | 'still';
 
 export const LINES: Record<Moment, string> = {
-  save: 'Claude Code saves a note in the memory.',
-  'carry on': 'In Grok Build, the notes from Claude Code are already there.',
-  find: 'Codex gets a question, and the fitting notes are found.',
-  rule: 'A rule you accept once is in force in every agent.',
+  save: 'Claude Code saves a note to the memory.',
+  'carry on': 'Grok Build gets the notes from Claude Code.',
+  find: 'Codex searches the memory for matching notes.',
+  rule: 'A rule you accept once applies to every agent.',
   back: '',
   still: '',
 };
@@ -30,14 +30,14 @@ export type Act = 'save' | 'read' | 'rule';
 
 export const ACTS: Record<Moment, [words: string, act: Act][]> = {
   save: [['saves a note', 'save']],
-  'carry on': [['already there', 'read']],
-  find: [['found', 'read']],
+  'carry on': [['gets the notes', 'read']],
+  find: [['searches the memory', 'read']],
   rule: [['rule', 'rule']],
   back: [],
   still: [],
 };
 
-export const STORY_LABEL = 'Demo of one shared memory in four moments, Claude Code saves a note in the memory, in Grok Build the notes from Claude Code are already there, Codex gets a question and the fitting notes are found, and a rule you accept once is in force in every agent';
+export const STORY_LABEL = 'Demo of one shared memory in four moments, Claude Code saves a note to the memory, Grok Build gets the notes from Claude Code, Codex searches the memory for matching notes, and a rule you accept once applies to every agent';
 
 export const momentAt = (at: number): Moment => MOMENTS[Math.floor(at / MOMENT)] ?? 'back';
 

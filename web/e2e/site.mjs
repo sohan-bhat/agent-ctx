@@ -1421,7 +1421,7 @@ async function coloured(b, site, w, h) {
       await page.waitForTimeout(after);
       seen[name] = { key: await keys(page), shot: await paint(page), ...(await space(page)) };
     }
-    const want = { save: 'saves a note as save', 'carry on': 'already there as read', find: 'found as read', rule: 'rule as rule' };
+    const want = { save: 'saves a note as save', 'carry on': 'gets the notes as read', find: 'searches the memory as read', rule: 'rule as rule' };
     const worded = Object.entries(want).filter(([name, words]) => {
       const key = seen[name].key;
       return key.words.map((v) => v.slice(0, 2).join(' as ')).join(', ') !== words || !key.words.every((v) => v[2] === key.tokens[v[1]] && key.line.includes(v[0]));
@@ -1433,7 +1433,7 @@ async function coloured(b, site, w, h) {
       `${Object.keys(seen).map(count).join(', ')}, ${seen.save.slabs} note on the way beside ${seen.save.sheets} sheets in save, at most ${Math.max(...Object.values(seen).map((v) => v.shot.odd))} pixels of another hue${errors.length ? `, ${errors[0]}` : ''}`,
     );
     check(
-      `${tag} in each line the words that name the act have the colour of that act, saves a note in pink, already there and found in blue and rule in lime, and the still picture has no line`,
+      `${tag} in each line the words that name the act have the colour of that act, saves a note in pink, gets the notes and searches the memory in blue and rule in lime, and the still picture has no line`,
       !worded.length && seen.still.key.line.trim() === '',
       worded.length ? worded.map(([name]) => `${name} has ${seen[name].key.words.map((v) => `${v[0]} as ${v[1]} in ${v[2]}`).join(' and ') || 'no coloured word'}`).join(', ') : Object.keys(want).map((name) => `${name} with ${seen[name].key.words.map((v) => v[0]).join(' and ')}`).join(', '),
     );
