@@ -56,7 +56,7 @@ function read(host, stdin, event) {
     return null;
   }
   const rule = own(own(RULES, host) ?? {}, called(host, from, event));
-  if (!rule) return null;
+  if (!rule || host === "vibe" && at(from, "tool_status") === "failure") return null;
   const pick2 = rule.by ? own(rule.cases ?? {}, at(from, rule.by)) : void 0;
   if (rule.by && !pick2 && !rule.open) return null;
   const out = { host, event: pick2?.as ?? rule.as };
@@ -83,6 +83,7 @@ function write(host, event, text3) {
   const bare2 = body2.trim();
   if (!bare2) return "";
   if (host === "cursor") return JSON.stringify({ additional_context: body2 });
+  if (host === "vibe") return JSON.stringify({ hook_specific_output: { additional_context: body2 } });
   if (host === "antigravity") return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: body2 } }] });
   const native = Object.keys(rules2).find((key) => rules2[key]?.as === name) ?? name;
   const framed = JSON.stringify({ hookSpecificOutput: { hookEventName: native, additionalContext: body2 } });
@@ -113,7 +114,8 @@ var init_hook = __esm({
       gemini: SESSION,
       antigravity: { session: "conversationId", cwd: "workspacePaths.0", model: "modelName" },
       devin: SESSION,
-      droid: SESSION
+      droid: SESSION,
+      vibe: SESSION
     };
     RULES = {
       "claude-code": {
@@ -158,6 +160,12 @@ var init_hook = __esm({
         UserPromptSubmit: PROMPT,
         PostToolUse: tools({ Create: FILE, Edit: FILE, Execute: RUN }),
         Stop: { as: "Stop" }
+      },
+      vibe: {
+        session_start: { as: "SessionStart", take: { model: "model" } },
+        pre_agent: PROMPT,
+        post_tool: tools({ "file_system.write_file": FILE, "file_system.edit": FILE, "file_system.search_replace": FILE, "file_system.bash": RUN, "file_system.process_start": RUN }),
+        post_agent: { as: "Stop", take: { message: "response_text" } }
       }
     };
     HEARD = {
@@ -167,7 +175,8 @@ var init_hook = __esm({
       gemini: ["UserPromptSubmit"],
       antigravity: ["UserPromptSubmit"],
       devin: ["UserPromptSubmit"],
-      droid: ["UserPromptSubmit"]
+      droid: ["UserPromptSubmit"],
+      vibe: ["UserPromptSubmit"]
     };
     SIGNS = {
       cursor: ["CURSOR_VERSION", "CURSOR_PROJECT_DIR", "CURSOR_USER_EMAIL"],
@@ -177,7 +186,7 @@ var init_hook = __esm({
       muse: ["MUSE_SESSION_ID", "MUSE_THREAD_ID"]
     };
     ROOTS = { devin: "DEVIN_PROJECT_DIR" };
-    LIMIT = { "claude-code": 1e4, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500 };
+    LIMIT = { "claude-code": 1e4, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500, vibe: 7500 };
   }
 });
 
@@ -42170,6 +42179,47 @@ function vibe(target, p, on, command2, args2) {
     cut: (text3) => now(text3) === void 0 ? null : { text: delist(text3, LIST, NAME) ?? text3, names }
   });
 }
+function vibeHooks(target, p, on) {
+  const command2 = quote3(line(p, "vibe"));
+  const tables = VIBE_HOOKS.map(([name, type]) => [name, [["name", quote3(name)], ["type", quote3(type)], ["command", command2]]]);
+  const hand = `add ${list2(tables.map(([, fields]) => `a table with ${fields.map(([key, value]) => `${key} = ${value}`).join(", ")}`))} to ${HOOKS}`;
+  const names = [`the ${tables.length} ${NAME} tables of ${HOOKS}`];
+  const now = (text3) => {
+    let any2 = false;
+    for (const [name] of tables) {
+      const had = listed(text3, HOOKS, name);
+      if (had === void 0) continue;
+      const run4 = dig(had, "command");
+      if (typeof run4 !== "string" || !run4.endsWith(" --agent vibe")) throw new Odd(TAKEN);
+      any2 = true;
+    }
+    return any2;
+  };
+  return fit2(target, p, on, hand, {
+    like: (text3) => text3.trimEnd(),
+    has: () => true,
+    add(text3) {
+      now(text3 ?? "");
+      let next = text3 ?? "";
+      let had = true;
+      let changed = false;
+      for (const [name, fields] of tables) {
+        const step = enlist(next, HOOKS, name, fields, ["type", "command"]);
+        if (!step) continue;
+        changed = true;
+        had &&= step.had;
+        next = step.text;
+      }
+      return changed ? { text: next, had, made: [], names } : null;
+    },
+    cut(text3) {
+      if (!now(text3)) return null;
+      let next = text3;
+      for (const [name] of tables) next = delist(next, HOOKS, name) ?? next;
+      return { text: next, names };
+    }
+  });
+}
 function tidy(folder2, edits, p) {
   const gone = edits.filter((change) => change.before !== null && change.after === null).map((change) => change.file);
   const record2 = book(p);
@@ -42217,7 +42267,7 @@ function later(agent, p, on) {
   const folder2 = folders(p)[agent];
   if (agent === "zed") return noted(join3(folder2, "settings.json"), ["context_servers"], server, { ...server, env: {} }, p, on);
   if (agent === "goose") return yaml(join3(folder2, "config.yaml"), p, on, command2, args2);
-  if (agent === "vibe") return vibe(join3(folder2, "config.toml"), p, on, command2, args2);
+  if (agent === "vibe") return [...vibe(join3(folder2, "config.toml"), p, on, command2, args2), ...vibeHooks(join3(folder2, "hooks.toml"), p, on)];
   if (agent === "amp" || agent === "opencode") {
     const files2 = (agent === "amp" ? ["settings.json", "settings.jsonc"] : ["opencode.json", "opencode.jsonc"]).map((name) => join3(folder2, name));
     const there = files2.filter((file4) => fs.existsSync(file4));
@@ -42389,7 +42439,7 @@ function apply(changes2) {
     if (note2) remember(file3, note2);
   }
 }
-var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, OLDER, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3;
+var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, OLDER, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3, HOOKS, TAKEN, VIBE_HOOKS;
 var init_install = __esm({
   "local/src/install.ts"() {
     "use strict";
@@ -42435,6 +42485,14 @@ var init_install = __esm({
     idle = (line3) => /^(#.*)?$/.test(line3.trim());
     ours = (path) => path[0] === LIST && path[1] === NAME;
     quote3 = (text3) => JSON.stringify(text3).replace(/\u007f/g, "\\u007f");
+    HOOKS = "hooks";
+    TAKEN = `has a hook named ${NAME} of another program`;
+    VIBE_HOOKS = [
+      [NAME, "pre_agent"],
+      [`${NAME}-start`, "session_start"],
+      [`${NAME}-tool`, "post_tool"],
+      [`${NAME}-reply`, "post_agent"]
+    ];
   }
 });
 

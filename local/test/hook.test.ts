@@ -6,7 +6,7 @@ import { LIMIT, blank, fits, hears, read, repeats, root, write, type EventArgs, 
 type Json = Record<string, unknown>;
 type Sample = [name: string, host: Host, stdin: Json, want: EventArgs];
 
-type Told = Exclude<Host, 'antigravity'>;
+type Told = Exclude<Host, 'antigravity' | 'vibe'>;
 const HOSTS: Told[] = ['claude-code', 'codex', 'cursor', 'gemini', 'devin', 'droid'];
 const ALL: Host[] = [...HOSTS, 'antigravity'];
 const DIR = '/work/app';
@@ -134,6 +134,42 @@ test('an antigravity tool response or error text never reaches the result', () =
     assert.deepEqual(got, want, name);
     assert.ok(!JSON.stringify(got).includes(SECRET), name);
   }
+});
+
+const vibe = (name: string, more: Json = {}): Json => ({ session_id: 's-8', parent_session_id: null, transcript_path: LOG, cwd: DIR, hook_event_name: name, ...more });
+const ran = (name: string, input: Json, more: Json = {}): Json => vibe('post_tool', { tool_name: name, tool_call_id: 'call-8', tool_input: input, tool_status: 'success', tool_output: { text: SECRET }, tool_output_text: SECRET, tool_error: null, duration_ms: 0, ...more });
+const M = { host: 'vibe', session: 's-8', cwd: DIR };
+
+test('Mistral Vibe hooks give the prompt, the edited file, the command, the last reply and the model, and never a tool result', () => {
+  const got = (stdin: Json) => read('vibe', JSON.stringify(stdin));
+  assert.deepEqual(got(vibe('pre_agent', { agent_name: 'default', turn_id: 't-8', prompt: ASK })), { ...M, event: 'UserPromptSubmit', prompt: ASK });
+  assert.deepEqual(got(vibe('session_start', { source: 'startup', agent_name: 'default', model: 'model-m' })), { ...M, event: 'SessionStart', model: 'model-m' });
+  assert.deepEqual(got(vibe('post_agent', { agent_name: 'default', turn_id: 't-8', response_text: REPLY })), { ...M, event: 'Stop', message: REPLY });
+  for (const tool of ['file_system.write_file', 'file_system.edit', 'file_system.search_replace']) {
+    assert.deepEqual(got(ran(tool, { file_path: SRC, content: 'let gust = 0;' })), { ...M, event: 'PostToolUse', tool, file: SRC }, tool);
+  }
+  for (const tool of ['file_system.bash', 'file_system.process_start']) {
+    assert.deepEqual(got(ran(tool, { command: CMD, timeout: 120 })), { ...M, event: 'PostToolUse', tool, command: CMD }, tool);
+  }
+  for (const stdin of [ran('file_system.read_file', { file_path: SRC }), ran('mcp_agent-ctx.recall', { folder: DIR }), ran('file_system.write_file', { file_path: SRC }, { tool_status: 'failure', tool_error: SECRET }), vibe('pre_tool', { tool_name: 'file_system.bash', tool_input: { command: CMD } }), vibe('session_end', { reason: 'exit' }), vibe('pre_llm'), vibe('notification')]) {
+    assert.equal(got(stdin), null, JSON.stringify(stdin).slice(0, 120));
+  }
+  for (const stdin of [ran('file_system.write_file', { file_path: SRC }), ran('file_system.bash', { command: CMD })]) assert.ok(!JSON.stringify(got(stdin)).includes(SECRET));
+});
+
+test('Mistral Vibe gets the memory as additional context on the prompt hook alone, in the form of the vendor page', () => {
+  assert.equal(hears('vibe', 'pre_agent'), true);
+  assert.equal(hears('vibe', 'UserPromptSubmit'), true);
+  for (const name of ['session_start', 'post_tool', 'post_agent', 'session_end', 'SessionStart', 'Stop', 'PostToolUse']) assert.equal(hears('vibe', name), false, name);
+  assert.equal(write('vibe', 'UserPromptSubmit', 'Memory of the kiln project'), JSON.stringify({ hook_specific_output: { additional_context: 'Memory of the kiln project' } }));
+  assert.equal(write('vibe', 'pre_agent', '{"a":1}'), JSON.stringify({ hook_specific_output: { additional_context: '{"a":1}' } }));
+  assert.equal(write('vibe', 'UserPromptSubmit', '  \n '), '');
+  assert.equal(write('vibe', 'Stop', 'Memory of the kiln project'), '');
+  assert.equal(write('vibe', 'PostToolUse', 'Memory of the kiln project'), '');
+  assert.equal(blank('vibe'), '');
+  assert.equal(LIMIT.vibe, 7500);
+  const long = write('vibe', 'UserPromptSubmit', `${'line of memory\n'.repeat(900)}`);
+  assert.ok((JSON.parse(long) as { hook_specific_output: { additional_context: string } }).hook_specific_output.additional_context.length <= 7500);
 });
 
 test('a Cursor session with no conversation id falls back to the session id', () => {
@@ -381,7 +417,7 @@ test('an empty text always gives an empty string', () => {
 });
 
 test('the limits are the figures taken from the research', () => {
-  assert.deepEqual(LIMIT, { 'claude-code': 10000, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500 });
+  assert.deepEqual(LIMIT, { 'claude-code': 10000, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500, vibe: 7500 });
 });
 
 test('antigravity gets an empty object where no text is added and every other host gets nothing', () => {
@@ -390,10 +426,11 @@ test('antigravity gets an empty object where no text is added and every other ho
   assert.deepEqual(ALL.map(repeats), [false, false, false, false, false, false, true]);
 });
 
-const HEARD: Record<Host, string> = { 'claude-code': 'UserPromptSubmit', codex: 'UserPromptSubmit', cursor: 'PostToolUse', gemini: 'UserPromptSubmit', antigravity: 'PreInvocation', devin: 'UserPromptSubmit', droid: 'UserPromptSubmit' };
+const HEARD: Record<Host, string> = { 'claude-code': 'UserPromptSubmit', codex: 'UserPromptSubmit', cursor: 'PostToolUse', gemini: 'UserPromptSubmit', antigravity: 'PreInvocation', devin: 'UserPromptSubmit', droid: 'UserPromptSubmit', vibe: 'pre_agent' };
 const inner = (host: Host, out: string): string => {
   if (host === 'cursor') return (JSON.parse(out) as { additional_context: string }).additional_context;
   if (host === 'antigravity') return (JSON.parse(out) as { injectSteps: { systemMessage: { systemMessage: string } }[] }).injectSteps[0].systemMessage.systemMessage;
+  if (host === 'vibe') return (JSON.parse(out) as { hook_specific_output: { additional_context: string } }).hook_specific_output.additional_context;
   if (host === 'gemini' || host === 'devin') return (JSON.parse(out) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
   return out;
 };

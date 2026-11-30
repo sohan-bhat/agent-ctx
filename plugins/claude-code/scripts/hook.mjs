@@ -3930,7 +3930,8 @@ var BASE = {
   gemini: SESSION,
   antigravity: { session: "conversationId", cwd: "workspacePaths.0", model: "modelName" },
   devin: SESSION,
-  droid: SESSION
+  droid: SESSION,
+  vibe: SESSION
 };
 var RULES = {
   "claude-code": {
@@ -3975,6 +3976,12 @@ var RULES = {
     UserPromptSubmit: PROMPT,
     PostToolUse: tools({ Create: FILE, Edit: FILE, Execute: RUN }),
     Stop: { as: "Stop" }
+  },
+  vibe: {
+    session_start: { as: "SessionStart", take: { model: "model" } },
+    pre_agent: PROMPT,
+    post_tool: tools({ "file_system.write_file": FILE, "file_system.edit": FILE, "file_system.search_replace": FILE, "file_system.bash": RUN, "file_system.process_start": RUN }),
+    post_agent: { as: "Stop", take: { message: "response_text" } }
   }
 };
 var HEARD = {
@@ -3984,7 +3991,8 @@ var HEARD = {
   gemini: ["UserPromptSubmit"],
   antigravity: ["UserPromptSubmit"],
   devin: ["UserPromptSubmit"],
-  droid: ["UserPromptSubmit"]
+  droid: ["UserPromptSubmit"],
+  vibe: ["UserPromptSubmit"]
 };
 var SIGNS = {
   cursor: ["CURSOR_VERSION", "CURSOR_PROJECT_DIR", "CURSOR_USER_EMAIL"],
@@ -3994,7 +4002,7 @@ var SIGNS = {
   muse: ["MUSE_SESSION_ID", "MUSE_THREAD_ID"]
 };
 var ROOTS = { devin: "DEVIN_PROJECT_DIR" };
-var LIMIT = { "claude-code": 1e4, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500 };
+var LIMIT = { "claude-code": 1e4, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500, vibe: 7500 };
 function own(table, key) {
   return key !== void 0 && Object.hasOwn(table, key) ? table[key] : void 0;
 }
@@ -4041,7 +4049,7 @@ function read(host, stdin, event) {
     return null;
   }
   const rule = own(own(RULES, host) ?? {}, called(host, from, event));
-  if (!rule) return null;
+  if (!rule || host === "vibe" && at(from, "tool_status") === "failure") return null;
   const pick = rule.by ? own(rule.cases ?? {}, at(from, rule.by)) : void 0;
   if (rule.by && !pick && !rule.open) return null;
   const out = { host, event: pick?.as ?? rule.as };
@@ -4068,6 +4076,7 @@ function write(host, event, text) {
   const bare2 = body.trim();
   if (!bare2) return "";
   if (host === "cursor") return JSON.stringify({ additional_context: body });
+  if (host === "vibe") return JSON.stringify({ hook_specific_output: { additional_context: body } });
   if (host === "antigravity") return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: body } }] });
   const native = Object.keys(rules).find((key) => rules[key]?.as === name) ?? name;
   const framed = JSON.stringify({ hookSpecificOutput: { hookEventName: native, additionalContext: body } });

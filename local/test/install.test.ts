@@ -1051,13 +1051,17 @@ const VIBE_TEXT = [
   'env = { "DEBUG" = "1", "LOG_LEVEL" = "info" }',
   '',
 ].join('\n');
+const VIBE_HOOKS = '.vibe/hooks.toml';
+const VIBE_HOOKS_TEXT = ['[[hooks]]', 'name = "deny-rm-rf"', 'type = "pre_tool"', 'match = "bash"', 'command = "uv run python /path/to/guard-bash"', 'timeout = 60.0', ''].join('\n');
+const VIBE_TYPES = [['agent-ctx', 'pre_agent'], ['agent-ctx-start', 'session_start'], ['agent-ctx-tool', 'post_tool'], ['agent-ctx-reply', 'post_agent']];
+const vibeHooks = (p: Paths, shown = beside(p.app)): string => VIBE_TYPES.map(([name, type]) => `[[hooks]]\nname = "${name}"\ntype = "${type}"\ncommand = ${JSON.stringify(`${p.node} ${shown} --agent vibe`)}\n`).join('\n');
 const vibeTable = (p: Paths): string => `[[mcp_servers]]\nname = "agent-ctx"\ntransport = "stdio"\ncommand = "${p.node}"\nargs = ["${p.app}", "mcp", "--agent", "vibe"]\n`;
 const vibeKit: Kit = {
   agent: 'vibe',
-  seed: { [VIBE]: VIBE_TEXT },
-  broken: { [VIBE]: 'active_model = "devstral-2\nmcp_servers = []\n' },
-  ours: (p) => ({ [VIBE]: vibeTable(p) }),
-  both: (p) => ({ [VIBE]: `${VIBE_TEXT}\n${vibeTable(p)}` }),
+  seed: { [VIBE]: VIBE_TEXT, [VIBE_HOOKS]: VIBE_HOOKS_TEXT },
+  broken: { [VIBE]: 'active_model = "devstral-2\nmcp_servers = []\n', [VIBE_HOOKS]: '[[hooks]]\nname = "deny-rm-rf\ntype = "pre_tool"\n' },
+  ours: (p, shown) => ({ [VIBE]: vibeTable(p), [VIBE_HOOKS]: vibeHooks(p, shown) }),
+  both: (p) => ({ [VIBE]: `${VIBE_TEXT}\n${vibeTable(p)}`, [VIBE_HOOKS]: `${VIBE_HOOKS_TEXT}\n${vibeHooks(p)}` }),
 };
 
 const LATER: Kit[] = [...PLAIN, zedKit, ampKit, gooseKit, vibeKit];
@@ -1331,7 +1335,7 @@ describe('twenty agents', () => {
     const written = changes.filter((change) => change.file).map((change) => relative(p.home, change.file));
     assert.equal(new Set(written).size, written.length);
     assert.deepEqual(written.sort(), Object.keys(before).filter((file) => !file.includes('antigravity-cli')).sort());
-    assert.equal(written.length, 24);
+    assert.equal(written.length, 25);
     for (const kit of KITS) check(p, kit.both(p));
     for (const change of changes.filter((one) => one.file)) assert.equal(change.what.endsWith(` added to ${change.file}.`), true, change.what);
     for (const agent of ALL.slice(1)) assert.deepEqual([plan(agent, p), connected(agent, p)], [[], true], agent);
@@ -1617,14 +1621,14 @@ describe('one program', () => {
       for (const agent of later) connect(agent, from);
       for (const agent of later) {
         const changes = connect(agent, to);
-        assert.equal(changes.length, agent === 'devin' || agent === 'droid' ? 2 : 1, agent);
+        assert.equal(changes.length, agent === 'devin' || agent === 'droid' || agent === 'vibe' ? 2 : 1, agent);
         for (const change of changes) assert.equal(change.what.endsWith(` updated in ${change.file} for the program path ${to.app}.`), true, change.what);
         assert.deepEqual(plan(agent, to), [], agent);
       }
       const all = Object.values(tree(home.home)).join('\n');
       assert.equal(first === 'script' ? /hook\.mjs|\/next\/|\bnode\b/.test(all) : all.includes(ONE), false, all);
-      assert.equal(all.split(first === 'script' ? `${ONE} hook --agent ` : `${beside(MOVED)} --agent `).length - 1, 6, all);
-      assert.equal(all.split(to.app).length - 1, first === 'script' ? 18 : 12, all);
+      assert.equal(all.split(first === 'script' ? `${ONE} hook --agent ` : `${beside(MOVED)} --agent `).length - 1, 10, all);
+      assert.equal(all.split(to.app).length - 1, first === 'script' ? 22 : 12, all);
       for (const agent of later) disconnect(agent, from);
       assert.deepEqual(tree(home.home), { [OPEN]: OPEN_TEXT });
     }

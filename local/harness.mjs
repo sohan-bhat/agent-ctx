@@ -119,13 +119,15 @@ export const AGENTS = {
   vibe: {
     name: 'Mistral Vibe',
     bin: join(homedir(), '.local', 'bin', 'vibe'),
-    how: 'server in .vibe/config.toml of the project',
+    how: 'server and hooks in .vibe of the project',
     list: null,
     env: { VIBE_ENABLE_UPDATE_CHECKS: 'false', VIBE_ENABLE_AUTO_UPDATE: 'false' },
     attach(ctx) {
       const { command, args, env } = entry('vibe', ctx);
       const rows = ['[[mcp_servers]]', `name = ${JSON.stringify(NAME)}`, 'transport = "stdio"', `command = ${JSON.stringify(command)}`, `args = [${args.map((a) => JSON.stringify(a)).join(', ')}]`, `env = { AGENT_CTX_HOME = ${JSON.stringify(env.AGENT_CTX_HOME)} }`];
-      return { files: { '.vibe/config.toml': `${rows.join('\n')}\n` } };
+      const line = `AGENT_CTX_HOME=${JSON.stringify(env.AGENT_CTX_HOME)} ${JSON.stringify(process.execPath)} ${JSON.stringify(HOOK)} --agent vibe`;
+      const hooks = [['agent-ctx', 'pre_agent'], ['agent-ctx-start', 'session_start'], ['agent-ctx-tool', 'post_tool'], ['agent-ctx-reply', 'post_agent']].map(([name, type]) => ['[[hooks]]', `name = ${JSON.stringify(name)}`, `type = ${JSON.stringify(type)}`, `command = ${JSON.stringify(line)}`].join('\n'));
+      return { files: { '.vibe/config.toml': `${rows.join('\n')}\n`, '.vibe/hooks.toml': `${hooks.join('\n\n')}\n` } };
     },
     args: (o) => ['-p', o.prompt, '--output', 'streaming', '--auto-approve', '--trust', '--max-price', '0', '--output-dir', o.side],
     keep: ['export.json'],

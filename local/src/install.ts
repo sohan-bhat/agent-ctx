@@ -659,6 +659,57 @@ function vibe(target: string, p: Paths, on: boolean, command: string, args: stri
   });
 }
 
+const HOOKS = 'hooks';
+const TAKEN = `has a hook named ${NAME} of another program`;
+const VIBE_HOOKS: [string, string][] = [
+  [NAME, 'pre_agent'],
+  [`${NAME}-start`, 'session_start'],
+  [`${NAME}-tool`, 'post_tool'],
+  [`${NAME}-reply`, 'post_agent'],
+];
+
+function vibeHooks(target: string, p: Paths, on: boolean): Change[] {
+  const command = quote(line(p, 'vibe'));
+  const tables = VIBE_HOOKS.map(([name, type]): [string, [string, string][]] => [name, [['name', quote(name)], ['type', quote(type)], ['command', command]]]);
+  const hand = `add ${list(tables.map(([, fields]) => `a table with ${fields.map(([key, value]) => `${key} = ${value}`).join(', ')}`))} to ${HOOKS}`;
+  const names = [`the ${tables.length} ${NAME} tables of ${HOOKS}`];
+  const now = (text: string): boolean => {
+    let any = false;
+    for (const [name] of tables) {
+      const had = listed(text, HOOKS, name);
+      if (had === undefined) continue;
+      const run = dig(had, 'command');
+      if (typeof run !== 'string' || !run.endsWith(' --agent vibe')) throw new Odd(TAKEN);
+      any = true;
+    }
+    return any;
+  };
+  return fit(target, p, on, hand, {
+    like: (text) => text.trimEnd(),
+    has: () => true,
+    add(text) {
+      now(text ?? '');
+      let next = text ?? '';
+      let had = true;
+      let changed = false;
+      for (const [name, fields] of tables) {
+        const step = enlist(next, HOOKS, name, fields, ['type', 'command']);
+        if (!step) continue;
+        changed = true;
+        had &&= step.had;
+        next = step.text;
+      }
+      return changed ? { text: next, had, made: [], names } : null;
+    },
+    cut(text) {
+      if (!now(text)) return null;
+      let next = text;
+      for (const [name] of tables) next = delist(next, HOOKS, name) ?? next;
+      return { text: next, names };
+    },
+  });
+}
+
 function tidy(folder: string, edits: Change[], p: Paths): Change[] {
   const gone = edits.filter((change) => change.before !== null && change.after === null).map((change) => change.file);
   const record = book(p);
@@ -710,7 +761,7 @@ function later(agent: Later, p: Paths, on: boolean): Change[] {
   const folder = folders(p)[agent];
   if (agent === 'zed') return noted(join(folder, 'settings.json'), ['context_servers'], server, { ...server, env: {} }, p, on);
   if (agent === 'goose') return yaml(join(folder, 'config.yaml'), p, on, command, args);
-  if (agent === 'vibe') return vibe(join(folder, 'config.toml'), p, on, command, args);
+  if (agent === 'vibe') return [...vibe(join(folder, 'config.toml'), p, on, command, args), ...vibeHooks(join(folder, 'hooks.toml'), p, on)];
   if (agent === 'amp' || agent === 'opencode') {
     const files = (agent === 'amp' ? ['settings.json', 'settings.jsonc'] : ['opencode.json', 'opencode.jsonc']).map((name) => join(folder, name));
     const there = files.filter((file) => fs.existsSync(file));

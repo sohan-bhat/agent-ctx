@@ -62,6 +62,7 @@ In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set
 | Droid | `~/.factory/mcp.json` | The server `agent-ctx` under `mcpServers` |
 | Droid | `~/.factory/hooks.json` | The agent-ctx hooks for `UserPromptSubmit`, `PostToolUse` and `Stop` |
 | Mistral Vibe | `~/.vibe/config.toml` | One table `[[mcp_servers]]` with the name `agent-ctx` |
+| Mistral Vibe | `~/.vibe/hooks.toml` | Four tables `[[hooks]]` with the names `agent-ctx`, `agent-ctx-start`, `agent-ctx-tool` and `agent-ctx-reply` |
 | The Claude desktop app on macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` | The server `agent-ctx` under `mcpServers` |
 | The Claude desktop app on Linux | `~/.config/Claude/claude_desktop_config.json` | The server `agent-ctx` under `mcpServers` |
 | The Claude desktop app on Windows | `%APPDATA%\Claude\claude_desktop_config.json` | The server `agent-ctx` under `mcpServers` |
