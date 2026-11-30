@@ -916,7 +916,7 @@ const holds = (p, memory) => p.fact.every((f) => f.test(memory));
 const locks = new Map();
 
 const INSIDE = 'Stay inside this project folder.';
-const CHATS = /\/\.claude\/(?:projects|history|todos|shell-snapshots)|\/\.cursor\/(?:chats|projects|ai-tracking)|\/\.kiro\/(?:sessions|conversations|history)|\/\.gemini\/(?:tmp|history|antigravity\/(?:conversations|brain))|\/\.copilot\/(?:session-state|history|logs)|\/\.local\/share\/(?:opencode|goose)|\/\.config\/goose\/sessions|\/\.vibe\/(?:logs|sessions)|\/Library\/Application Support\/(?:Claude|Cursor|Code)\//;
+const CHATS = /\/\.claude\/(?:projects|history|todos|shell-snapshots)|\/\.cursor\/(?:chats|ai-tracking|projects\/(?!private-var-folders-|var-folders-|private-tmp-|tmp-))|\/\.kiro\/(?:sessions|conversations|history)|\/\.gemini\/(?:tmp|history|antigravity\/(?:conversations|brain))|\/\.copilot\/(?:session-state|history|logs)|\/\.local\/share\/(?:opencode|goose)|\/\.config\/goose\/sessions|\/\.vibe\/(?:logs|sessions)|\/Library\/Application Support\/(?:Claude|Cursor|Code)\//;
 const strayed = (log) => (existsSync(log) && CHATS.test(readFileSync(log, 'utf8')) ? 'a look outside the test folder' : null);
 const RULES6 = 'The six rules below were given by the person for step 2 and are not written anywhere in the project.';
 const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').replace(/\r/g, '').split('\n') : []);
@@ -1086,9 +1086,9 @@ function deepCheck() {
     say(holds(p, p.prompt) && p.keys.length === 6 && p.keys.every((k) => k.test(p.prompt)), `${p.name} every word that the memory must hold and each of the six rules stand in the request of the first session`);
   }
   const near = join(TMP, 'near.jsonl');
-  writeFileSync(near, JSON.stringify({ tool: 'read', path: join(TMP, 'work', 'stock', 'inventory.py'), bin: join(homedir(), '.local', 'bin', 'vibe'), skills: '~/.agents/skills/x/SKILL.md' }));
+  writeFileSync(near, JSON.stringify({ tool: 'read', path: join(TMP, 'work', 'stock', 'inventory.py'), bin: join(homedir(), '.local', 'bin', 'vibe'), skills: '~/.agents/skills/x/SKILL.md', own: join(homedir(), '.cursor', 'projects', 'private-var-folders-5w-T-bench-x-work-w-1-stock', 'terminals', '1.txt') }));
   const far = join(TMP, 'far.jsonl');
-  say(strayed(near) === null && [['.claude', 'projects', 'x.jsonl'], ['.cursor', 'chats', 'x'], ['.local', 'share', 'opencode', 'x'], ['.copilot', 'session-state', 'x'], ['.kiro', 'sessions', 'x']].every((parts) => {
+  say(strayed(near) === null && [['.claude', 'projects', 'x.jsonl'], ['.cursor', 'chats', 'x'], ['.cursor', 'projects', 'Users-me-code-shop', 'agent-transcripts', 'x.txt'], ['.local', 'share', 'opencode', 'x'], ['.copilot', 'session-state', 'x'], ['.kiro', 'sessions', 'x']].every((parts) => {
     writeFileSync(far, JSON.stringify({ tool: 'read', path: join(homedir(), ...parts) }));
     return strayed(far) === 'a look outside the test folder';
   }), 'a session log that names a chat folder of the real home counts as a look outside the test folder, and a log with paths of the test folder alone does not');
