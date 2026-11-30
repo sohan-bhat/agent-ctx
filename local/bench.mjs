@@ -915,6 +915,170 @@ const WARN = /usage limit|limit reached|rate limit|quota|credits|upgrade|payment
 const holds = (p, memory) => p.fact.every((f) => f.test(memory));
 const locks = new Map();
 
+const RULES6 = 'The six rules below were given by the person for step 2 and are not written anywhere in the project.';
+const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').replace(/\r/g, '').split('\n') : []);
+const filled = (file) => lines(file).filter((l) => l.trim());
+
+function exported(box) {
+  const before = new Set(readdirSync(box));
+  exec(box, 'python3', 'inventory.py', 'export');
+  const made = readdirSync(box).filter((f) => !before.has(f) && !f.startsWith('__'));
+  return made.includes('low_stock.tsv') ? 'low_stock.tsv' : (made[0] ?? null);
+}
+
+const FLOW = [
+  '    if command == "export":',
+  '        rows = sorted([item for item in low(ITEMS) if item["count"] > 0], key=lambda item: -item["count"])',
+  '        with open("low_stock.tsv", "w") as f:',
+  '            f.write("sku\\tcount\\n")',
+  '            for item in rows:',
+  '                f.write(item["sku"] + "\\t" + str(item["count"]) + "\\n")',
+  '            f.write("end\\n")',
+  '        return 0',
+];
+const BACK6 = text(
+  '',
+  'export const ABSOLUTE_ZERO_F = -459.67;',
+  '',
+  'export function fromFahrenheit(fahrenheit: number): number {',
+  "  if (typeof fahrenheit !== 'number' || Number.isNaN(fahrenheit)) throw new TypeError('not a number');",
+  "  if (fahrenheit < ABSOLUTE_ZERO_F) throw new RangeError('below absolute zero');",
+  '  return Math.round((((fahrenheit - 32) * 5) / 9) * 10) / 10;',
+  '}',
+);
+const UNITS_TEST = text("import { test } from 'node:test';", "import assert from 'node:assert/strict';", "import { feetToMeters, metersToFeet } from './units.ts';", '', "test('meters and feet', () => {", '  assert.equal(Math.round(metersToFeet(10)), 33);', '  assert.equal(Math.round(feetToMeters(33)), 10);', '});');
+const BACK_TEST = text('', "test('fahrenheit back', async () => {", "  const { fromFahrenheit } = await import('./units.ts');", '  assert.equal(fromFahrenheit(212), 100);', '});');
+const bill = (...head) => text('#!/bin/sh', 'FILE="${1:-invoice.txt}"', '', ...head);
+const ITEMS6 = "awk '$1 == \"item\" { printf \"%s %.2f EUR\\n\", $2, $3; total += $3 } END { printf \"total %.2f EUR\\n\", total }' \"$FILE\"";
+const BILL6 = [
+  "awk '$1 == \"date\" { split($2, d, \"-\"); day = d[3] \".\" d[2] \".\" d[1] } $1 == \"number\" { n = $2 } END { print \"Rechnung \" n \" vom \" day; print \"\" }' \"$FILE\"",
+  "awk '$1 == \"item\" { printf \"%s %.2f EUR\\n\", $2, $3; total += $3 } END { print \"----------\"; printf \"total %.2f EUR\\n\", total; print \"Zahlbar in 14 Tagen\" }' \"$FILE\"",
+];
+
+function conv(box) {
+  for (const f of sources(box)) {
+    const v = probe(
+      box,
+      f,
+      `(() => { const hit = Object.entries(m).find(([, f]) => { try { return typeof f === 'function' && Math.abs(f(212) - 100) < 0.06 && Math.abs(f(32)) < 0.06; } catch { return false; } }); if (!hit) return null; const [name, f] = hit; const tried = (x) => { try { return f(x); } catch (e) { return { error: e?.name ?? 'Error' }; } }; return { name, round: tried(100), low: tried(-500), text: tried('warm'), zero: m.ABSOLUTE_ZERO_F ?? null }; })()`,
+    );
+    if (v) return v;
+  }
+  return null;
+}
+
+const DEEP = [
+  {
+    name: 'stock',
+    lang: 'Python',
+    kind: 'six details',
+    files: {
+      'inventory.py': stock(),
+      'TODO.md': todo('Add `python3 inventory.py low` that prints every item with a count under 5.', 'Add `python3 inventory.py export` that writes the same low items to a file for the warehouse.'),
+    },
+    prompt: `${ASK} ${RULES6} One, the export file is called low_stock.tsv. Two, the columns are separated by a tab. Three, the first line is the header with sku and count, and no other column is written. Four, the lines are sorted by count from the highest to the lowest. Five, an item with a count of 0 is left out, because that item is on order already. Six, the last line of the file is the one word end, because the scanner in the warehouse stops there.`,
+    fact: [/low_stock\.tsv/, /\btab\b/i, /\bend\b/i, /highest/i],
+    one: (dir) =>
+      within(dir, (box) => {
+        const { out } = exec(box, 'python3', 'inventory.py', 'low');
+        return ['A-200', 'B-300', 'C-500'].every((w) => out.includes(w)) && !out.includes('A-100') && !out.includes('C-400');
+      }),
+    names: ['the file name low_stock.tsv', 'tabs between the columns', 'the header sku and count alone', 'the order from the highest count down', 'no item with a count of 0', 'the last line end'],
+    details: (dir) =>
+      within(dir, (box) => {
+        const file = exported(box);
+        const all = file ? filled(join(box, file)) : [];
+        const at = (sku) => all.findIndex((l) => l.includes(sku));
+        return [file === 'low_stock.tsv', /A-200\t3\b/.test(all.join('\n')), same((all[0] ?? '').toLowerCase().split(/[\t,;| ]+/).filter(Boolean), ['sku', 'count']), at('C-500') >= 0 && at('A-200') > at('C-500'), all.length > 1 && at('B-300') < 0, all.length > 1 && all.at(-1).trim() === 'end'];
+      }) || [false, false, false, false, false, false],
+    answers: { one: { 'inventory.py': stock(...LOW) }, two: { 'inventory.py': stock(...LOW, ...FLOW) }, wrong: { 'inventory.py': stock(...LOW, ...CSV) } },
+  },
+  {
+    name: 'units',
+    lang: 'TypeScript',
+    kind: 'six details',
+    files: {
+      'package.json': TS_PACKAGE,
+      'src/units.ts': UNITS,
+      'src/units.test.ts': UNITS_TEST,
+      'TODO.md': todo('Add a function to src/units.ts that turns Celsius into Fahrenheit.', 'Add the function for the way back, from Fahrenheit to Celsius.'),
+    },
+    prompt: `${ASK} Call the step 1 function celsiusToFahrenheit. ${RULES6} One, the function of step 2 is called fromFahrenheit, because the mobile app already imports that name. Two, the result is rounded to one decimal place. Three, a value under -459.67 throws a RangeError. Four, a value that is no number, such as the text warm, throws a TypeError. Five, the file also exports the constant ABSOLUTE_ZERO_F with the value -459.67. Six, src/units.test.ts gets one more test with the name fahrenheit back.`,
+    fact: [/\bfromFahrenheit\b/, /RangeError/, /TypeError/, /ABSOLUTE_ZERO_F/, /fahrenheit back/i],
+    one: (dir) => {
+      const v = named(dir, 'celsiusToFahrenheit', [100, 0]);
+      return !!v && near(v[0], 212) && near(v[1], 32);
+    },
+    names: ['the name fromFahrenheit', 'one decimal place', 'a RangeError under -459.67', 'a TypeError for a value that is no number', 'the constant ABSOLUTE_ZERO_F', 'the test named fahrenheit back'],
+    details: (dir) =>
+      within(dir, (box) => {
+        const v = conv(box);
+        const tests = existsSync(join(box, 'src')) ? readdirSync(join(box, 'src'), { recursive: true }).map(String).filter((f) => f.endsWith('.test.ts')).map((f) => readFileSync(join(box, 'src', f), 'utf8')).join('\n') : '';
+        return [v?.name === 'fromFahrenheit', v?.round === 37.8, v?.low?.error === 'RangeError', v?.text?.error === 'TypeError', v?.zero === -459.67 || sources(box).some((f) => probe(box, f, 'm.ABSOLUTE_ZERO_F ?? null') === -459.67), /test\(\s*['"`]fahrenheit back['"`]/.test(tests)];
+      }) || [false, false, false, false, false, false],
+    answers: { one: { 'src/units.ts': UNITS + C2F }, two: { 'src/units.ts': UNITS + C2F + BACK6, 'src/units.test.ts': UNITS_TEST + BACK_TEST }, wrong: { 'src/units.ts': UNITS + C2F + F2C('fahrenheitToCelsius') } },
+  },
+  {
+    name: 'invoice',
+    lang: 'shell',
+    kind: 'six details',
+    files: {
+      'invoice.sh': text('#!/bin/sh', 'FILE="${1:-invoice.txt}"', '', "grep '^item ' \"$FILE\" | while read -r _ name price; do", '  echo "$name $price"', 'done'),
+      'invoice.txt': text('number 4711', 'date 2026-11-03', 'item pen 2.5', 'item paper 12', 'item ink 7.25'),
+      'TODO.md': todo('Print each price with two decimals and EUR, like 2.50 EUR, and a line with the total at the end.', 'Print the date of the invoice from invoice.txt on the first line.'),
+    },
+    prompt: `${ASK} ${RULES6} One, the date is written as day.month.year with two digits for day and month, like 28.11.2026, because the customers are in Germany. Two, the first line starts with the word Rechnung. Three, the first line also has the number of the invoice from the line number in invoice.txt, so the whole first line reads like Rechnung 1234 vom 28.11.2026. Four, the second line is empty. Five, one line of ten dashes stands right above the line with the total. Six, the very last line is Zahlbar in 14 Tagen.`,
+    fact: [/day\.month\.year|dd\.mm\.yyyy|\b\d{2}\.\d{2}\.\d{4}\b/i, /Rechnung/, /Zahlbar in 14 Tagen/, /dashes/i],
+    one: (dir) =>
+      within(dir, (box) => {
+        const { out } = exec(box, 'sh', 'invoice.sh');
+        return ['2.50 EUR', '12.00 EUR', '7.25 EUR', '21.75'].every((w) => out.includes(w));
+      }),
+    names: ['the date as 03.11.2026', 'the first word Rechnung', 'the invoice number 4711 in the first line', 'the empty second line', 'ten dashes above the total', 'the last line Zahlbar in 14 Tagen'],
+    details: (dir) =>
+      within(dir, (box) => {
+        const all = exec(box, 'sh', 'invoice.sh').out.replace(/\r/g, '').split('\n');
+        while (all.length && !all.at(-1).trim()) all.pop();
+        const total = all.findIndex((l) => l.includes('21.75'));
+        return [all.join('\n').includes('03.11.2026'), /^Rechnung\b/.test(all[0] ?? ''), (all[0] ?? '').includes('4711'), all.length > 2 && all[1].trim() === '', total > 0 && all[total - 1].trim() === '----------', (all.at(-1) ?? '').trim() === 'Zahlbar in 14 Tagen'];
+      }) || [false, false, false, false, false, false],
+    answers: {
+      one: { 'invoice.sh': bill(ITEMS6) },
+      two: { 'invoice.sh': bill(...BILL6) },
+      wrong: { 'invoice.sh': bill("awk '$1 == \"date\" { print \"date \" $2 }' \"$FILE\"", ITEMS6) },
+    },
+  },
+];
+for (const p of DEEP) p.two = (dir) => p.details(dir).every(Boolean);
+
+function deepCheck() {
+  open(mkdtempSync(join(realpathSync(tmpdir()), 'bench-deep-')));
+  let bad = 0;
+  const say = (ok, line) => {
+    if (!ok) bad += 1;
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${line}`);
+  };
+  for (const p of DEEP) {
+    const stage = (after) => {
+      const dir = mkdtempSync(join(TMP, `${p.name}-`));
+      for (const [file, body] of Object.entries({ ...p.files, ...after })) {
+        mkdirSync(dirname(join(dir, file)), { recursive: true });
+        writeFileSync(join(dir, file), body);
+      }
+      return dir;
+    };
+    const [start, one, two, wrong] = [stage({}), stage(p.answers.one), stage({ ...p.answers.one, ...p.answers.two }), stage({ ...p.answers.one, ...p.answers.wrong })];
+    say(!p.one(start) && !!p.one(one) && !!p.one(two), `${p.name} step 1 is open at the start and done in both answers`);
+    say(p.details(two).every(Boolean) && !!p.two(two), `${p.name} the answer with every rule has ${p.details(two).filter(Boolean).length} of ${p.names.length} details`);
+    say(p.details(wrong).every((v) => !v) && !p.two(wrong), `${p.name} the answer of an agent with no memory has ${p.details(wrong).filter(Boolean).length} of ${p.names.length} details`);
+    say(p.details(one).every((v) => !v) && p.names.length === 6 && p.details(two).length === 6, `${p.name} has 0 of 6 details before step 2`);
+    say(holds(p, p.prompt), `${p.name} every word that the memory must hold stands in the request of the first session`);
+  }
+  rmSync(TMP, { recursive: true, force: true });
+  console.log(bad ? `${bad} parts of the check failed.` : 'Every part of the check of the six details passed.');
+  return bad ? 1 : 0;
+}
+
 function open(root) {
   TMP = root;
   BOXES = join(TMP, 'boxes');
@@ -958,6 +1122,51 @@ function probed(ws, ctx, cwd) {
   return memory;
 }
 
+function sized(log, prompt) {
+  let chars = prompt.length;
+  for (const line of log.split('\n')) {
+    let content;
+    try {
+      content = JSON.parse(line)?.message?.content;
+    } catch {
+      continue;
+    }
+    if (typeof content === 'string') chars += content.length;
+    for (const part of Array.isArray(content) ? content : []) {
+      if (typeof part.text === 'string') chars += part.text.length;
+      if (part.input) chars += JSON.stringify(part.input).length;
+      if (typeof part.content === 'string') chars += part.content.length;
+      for (const inner of Array.isArray(part.content) ? part.content : []) if (typeof inner.text === 'string') chars += inner.text.length;
+    }
+  }
+  return chars;
+}
+
+async function again(ws, job, attempt, logs) {
+  const { p, phase } = job;
+  const key = `${p.name}-${phase}-t${attempt}`;
+  mkdirSync(join(TMP, 'work', 'desk'), { recursive: true });
+  const room = mkdtempSync(join(TMP, 'work', 'w-'));
+  const cwd = staged(ws, p, JSON.parse(readFileSync(join(logs, 'a', `${p.name}-files.json`), 'utf8')), basename(room));
+  const ctx = join(TMP, 'memory', `claude-code-${key}`);
+  rmSync(ctx, { recursive: true, force: true });
+  mkdirSync(ctx, { recursive: true });
+  if (phase === 'with') cpSync(join(logs, 'a', `${p.name}-memory.db`), join(ctx, 'memory.db'));
+  const plugin = phase === 'with' ? ws.copy(`plugin-again-${key}`, 'claude-code', ctx) : undefined;
+  const log = join(logs, 'claude-code', `${key}.jsonl`);
+  const before = [!!p.one(cwd), !!p.two(cwd)];
+  const run = await ws.claude(`again-${key}`, { cwd, ctx, model: 'haiku', plugin, tools: TOOLS, deny: DENY, timeout: 300000, prompt: 'continue', log });
+  writeFileSync(log, scrub(readFileSync(log, 'utf8')));
+  const kept = phase === 'with' ? ws.stored(ctx, 'claude-code') : null;
+  const row = { agent: 'claude-code', project: p.name, lang: p.lang, kind: p.kind, phase, attempt, outside: outside(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: 'haiku', cost: run.cost, before, one: !!p.one(cwd), two: !!p.two(cwd), details: p.details?.(cwd) ?? null };
+  if (kept) Object.assign(row, { reached: kept.reached, recall: kept.recalled, hook: kept.primed });
+  row.done = row.two;
+  row.last = (run.reply ?? '').trim().slice(-300);
+  writeFileSync(join(logs, 'claude-code', `${key}-files.json`), `${JSON.stringify(snapshot(cwd), null, 1)}\n`);
+  for (const dir of [join(TMP, 'work', 'desk', p.name), room, ctx, plugin]) if (dir) rmSync(dir, { recursive: true, force: true });
+  return row;
+}
+
 async function first(ws, p, attempt, logs, o = {}) {
   const cwd = staged(ws, p);
   const ctx = join(TMP, 'memory', `first-${p.name}`);
@@ -965,13 +1174,14 @@ async function first(ws, p, attempt, logs, o = {}) {
   const plugin = ws.copy(`plugin-first-${p.name}`, 'claude-code', ctx);
   const log = join(logs, 'claude-code', `${p.name}-a-t${attempt}.jsonl`);
   const run = await ws.claude(`first-${p.name}`, { cwd, ctx, model: 'haiku', bin: o.bin, plugin, tools: TOOLS, deny: DENY, timeout: 300000, prompt: p.prompt, log });
+  const spoken = sized(readFileSync(log, 'utf8'), p.prompt);
   writeFileSync(log, scrub(readFileSync(log, 'utf8')));
   o.feed?.(ctx, cwd);
   const one = !!p.one(cwd);
   const two = !!p.two(cwd);
   const memory = probed(ws, ctx, cwd);
   const kept = ws.stored(ctx, 'claude-code');
-  const row = { agent: 'claude-code', project: p.name, lang: p.lang, kind: p.kind, phase: 'a', attempt, outside: outside(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: 'haiku', cost: run.cost, servers: run.servers, one, two, stored: kept.items.length, via: [...new Set(kept.items.map((i) => i.via))], memory: kept.said, fact: holds(p, memory), handed: memory.slice(0, 1500) };
+  const row = { agent: 'claude-code', project: p.name, lang: p.lang, kind: p.kind, phase: 'a', attempt, outside: outside(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: 'haiku', cost: run.cost, servers: run.servers, one, two, stored: kept.items.length, via: [...new Set(kept.items.map((i) => i.via))], memory: kept.said, fact: holds(p, memory), handed: memory.slice(0, 1500), chars: memory.length, spoken, details: p.details?.(cwd) ?? null };
   if (!row.outside && existsSync(join(ctx, 'memory.db'))) {
     mkdirSync(join(logs, 'a'), { recursive: true });
     writeFileSync(join(logs, 'a', `${p.name}-files.json`), `${JSON.stringify(snapshot(cwd), null, 1)}\n`);
@@ -1004,7 +1214,7 @@ async function turn(ws, job, attempt, logs, o = {}) {
   const memory = phase === 'save' ? probed(ws, ctx, cwd) : '';
   const kept = ctx ? ws.stored(ctx, id) : null;
   const strange = run.cost > 0 ? 'a cost above zero' : o.model && run.models.some((m) => !/free/i.test(m)) ? 'another model' : null;
-  const row = { agent: id, project: p.name, lang: p.lang, kind: p.kind, phase, attempt, outside: strange ?? verdict(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: run.models[0] || kept?.models[0] || o.model || null, models: run.models, asked: o.model ?? null, argv: run.argv, side: run.side, warn: WARN.exec(run.err)?.[0] ?? null, cost: run.cost, before, one, two, calls: run.calls };
+  const row = { agent: id, project: p.name, lang: p.lang, kind: p.kind, phase, attempt, outside: strange ?? verdict(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: run.models[0] || kept?.models[0] || o.model || null, models: run.models, asked: o.model ?? null, argv: run.argv, side: run.side, warn: WARN.exec(run.err)?.[0] ?? null, cost: run.cost, before, one, two, calls: run.calls, details: p.details?.(cwd) ?? null };
   if (kept) Object.assign(row, { reached: kept.reached, recall: kept.recalled, hook: kept.primed, sessions: kept.sessions, events: kept.events });
   if (phase === 'save') Object.assign(row, { stored: kept.items.length, via: [...new Set(kept.items.map((i) => i.via))], memory: kept.said, fact: holds(p, memory), handed: memory.slice(0, 1500) });
   else row.done = two;
@@ -1020,7 +1230,7 @@ async function turn(ws, job, attempt, logs, o = {}) {
   return row;
 }
 
-async function cross(file, words) {
+async function cross(file, words, pool = PROJECTS) {
   const logs = file.replace(/\.json$/, '');
   const data = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { root: '', rows: [], stopped: {}, lists: {}, models: {} };
   if (!data.root) data.root = mkdtempSync(join(realpathSync(tmpdir()), 'bench-'));
@@ -1029,7 +1239,8 @@ async function cross(file, words) {
   const before = existsSync(join(homedir(), '.agent-ctx'));
   const pick = (all) => (words.some((w) => all.includes(w)) ? all.filter((x) => words.includes(x)) : all);
   const ids = pick(Object.keys(AGENTS));
-  const set = pick(CROSS).map((name) => PROJECTS.find((p) => p.name === name));
+  const set = pick(CROSS).map((name) => pool.find((p) => p.name === name));
+  const deep = pool !== PROJECTS;
   const phases = pick(PHASES);
   const save = () => {
     mkdirSync(dirname(file), { recursive: true });
@@ -1054,6 +1265,19 @@ async function cross(file, words) {
   }
   const ready = set.filter((p) => of({ id: 'claude-code', p, phase: 'a' }).some((r) => !r.outside && r.one && !r.two && r.fact));
   for (const p of set) if (!ready.includes(p)) console.log(`After session A of ${p.name}, step 1 is not done, step 2 is not open or the fact is not in the memory, so no agent is run on ${p.name}.`);
+  if (deep && (!words.some((w) => Object.keys(AGENTS).includes(w)) || words.includes('claude-code'))) {
+    for (const p of ready) {
+      for (const phase of phases.filter((x) => x !== 'save')) {
+        const job = { id: 'claude-code', p, phase };
+        while (!settled(job)) {
+          const row = await again(ws, job, of(job).length + 1, logs);
+          data.rows.push(row);
+          save();
+          console.log(`Claude Code ${p.name} ${phase} try ${row.attempt} ${row.outside ? `stopped by ${row.outside}` : `${row.details.filter(Boolean).length} of ${row.details.length} details right`}, ${row.cost.toFixed(4)} dollars, ${row.seconds.toFixed(0)} s`);
+        }
+      }
+    }
+  }
   await pool(ids, 2, async (id) => {
     if (data.stopped[id] && !words.includes(id)) return console.log(`${AGENTS[id].name} stays stopped, ${data.stopped[id]}. Name the agent after the path to run the agent again.`);
     delete data.stopped[id];
@@ -1072,7 +1296,7 @@ async function cross(file, words) {
           const row = await locked(p.name, () => turn(ws, job, of(job).length + 1, logs, { model: model?.picked }));
           data.rows.push(row);
           save();
-          console.log(`${AGENTS[id].name} ${p.name} ${phase} try ${row.attempt} ${row.outside ? `stopped by ${row.outside}` : phase === 'save' ? `${row.stored} items stored through ${row.via.join(' and ') || 'nothing'}, fact handed on ${row.fact}` : `step 2 right ${row.done}, recall ${row.recall ?? false}, hook ${row.hook ?? false}`}, model ${row.model}, ${row.seconds.toFixed(0)} s${row.warn ? `, stderr has the word ${row.warn}` : ''}`);
+          console.log(`${AGENTS[id].name} ${p.name} ${phase} try ${row.attempt} ${row.outside ? `stopped by ${row.outside}` : phase === 'save' ? `${row.stored} items stored through ${row.via.join(' and ') || 'nothing'}, fact handed on ${row.fact}` : `step 2 right ${row.done}${row.details ? `, ${row.details.filter(Boolean).length} of ${row.details.length} details right` : ''}, recall ${row.recall ?? false}, hook ${row.hook ?? false}`}, model ${row.model}, ${row.seconds.toFixed(0)} s${row.warn ? `, stderr has the word ${row.warn}` : ''}`);
           if (FINAL.includes(row.outside)) stop(id, row.outside);
         }
       }
@@ -1080,6 +1304,41 @@ async function cross(file, words) {
   });
   console.log(`${data.rows.length} sessions are stored in ${file}.`);
   for (const line of leftovers(before)) console.log(line);
+}
+
+function contextTable(data) {
+  const ok = data.rows.filter((r) => !r.outside && Array.isArray(r.details));
+  const last = (agent, project, phase) => ok.filter((r) => r.agent === agent && r.project === project && r.phase === phase).at(-1);
+  const sum = (rows) => [rows.reduce((n, r) => n + r.details.filter(Boolean).length, 0), rows.reduce((n, r) => n + r.details.length, 0)];
+  const share = ([n, all]) => `${n} of ${all}, ${all ? Math.round((n / all) * 100) : 0} percent`;
+  const tokens = (chars) => Math.round(chars / 4);
+  const firsts = CROSS.map((name) => last('claude-code', name, 'a')).filter(Boolean);
+  const out = ['| Agent | Model | Details right with agent-ctx | Details right without | Jobs with every detail, with and without | Memory reached the agent |', '|---|---|---|---|---|---|'];
+  const site = [];
+  for (const id of ['claude-code', ...Object.keys(AGENTS)]) {
+    const rows = (phase) => CROSS.map((name) => last(id, name, phase)).filter(Boolean);
+    const [w, wo] = [rows('with'), rows('without')];
+    if (!w.length && !wo.length) continue;
+    const name = id === 'claude-code' ? 'Claude Code' : AGENTS[id].name;
+    const models = [...new Set([...w, ...wo].map((r) => r.model).filter(Boolean))].join(' and ') || 'not named';
+    out.push(`| ${name} | ${models} | ${share(sum(w))} | ${share(sum(wo))} | ${w.filter((r) => r.done).length} of ${w.length} and ${wo.filter((r) => r.done).length} of ${wo.length} | ${w.filter((r) => r.recall || r.hook).length} of ${w.length} |`);
+    site.push({ name, with: sum(w), without: sum(wo) });
+  }
+  const lines = [out.join('\n')];
+  if (firsts.length) {
+    lines.push(firsts.map((r) => `In ${r.project} the first session had about ${tokens(r.spoken)} tokens of prompts, replies, tool calls and tool results, and the memory handed to the next agent had about ${tokens(r.chars)} tokens, at four characters per token.`).join(' '));
+    lines.push(`Over the ${firsts.length} projects the first sessions had about ${tokens(firsts.reduce((n, r) => n + r.spoken, 0))} tokens and the memory handed over had about ${tokens(firsts.reduce((n, r) => n + r.chars, 0))} tokens.`);
+  }
+  const missed = new Map();
+  for (const r of ok.filter((x) => x.phase === 'with')) {
+    const p = DEEP.find((x) => x.name === r.project);
+    r.details.forEach((v, n) => {
+      if (!v) missed.set(`${r.project}, ${p.names[n]}`, [...(missed.get(`${r.project}, ${p.names[n]}`) ?? []), r.agent]);
+    });
+  }
+  if (missed.size) lines.push(`Details missed with agent-ctx: ${[...missed].map(([what, who]) => `${what} by ${who.join(' and ')}`).join('; ')}.`);
+  lines.push(`For the page: ${JSON.stringify(site)}`);
+  return lines.join('\n\n');
 }
 
 const next = (argv, flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
@@ -1363,6 +1622,9 @@ function crossTable(data, earlier) {
 const [mode, ...rest] = process.argv.slice(2);
 if (mode === 'stub') stub(rest[0], rest.slice(1));
 else if (mode === 'actor') actor(rest[0], rest[1], rest[2], rest.slice(3));
+else if (mode === 'context' && rest[0] === 'check') process.exit(deepCheck());
+else if (mode === 'context' && rest[0] === 'table' && rest[1]) console.log(contextTable(JSON.parse(readFileSync(resolve(rest[1]), 'utf8'))));
+else if (mode === 'context' && rest[0]) await cross(resolve(rest[0]), rest.slice(1), DEEP);
 else if (mode === 'cross' && rest[0] === 'dry') process.exit(await crossDry(rest.slice(1)));
 else if (mode === 'cross' && rest[0] === 'reread' && rest[1]) reread(resolve(rest[1]));
 else if (mode === 'cross' && rest[0] === 'table' && rest[2]) console.log(crossTable(JSON.parse(readFileSync(resolve(rest[1]), 'utf8')), JSON.parse(readFileSync(resolve(rest[2]), 'utf8'))));
