@@ -257,7 +257,7 @@ let world: World | null = null;
 const listeners = new Set<(m: Live) => void>();
 
 function state(): World {
-  if (!world) world = flag('empty') === '1' ? { agents: [], items: [], queue: [], reads: [] } : Number(flag('many')) > 0 ? crowd(Date.now(), Number(flag('many'))) : seed(Date.now());
+  if (!world) world = flag('empty') === '1' ? { agents: [], items: [], queue: [], reads: [] } : Number(flag('many')) > 0 ? crowd(Date.now(), Number(flag('many'))) : seed(Number(flag('now')) || Date.now());
   return world;
 }
 

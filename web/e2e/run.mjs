@@ -1126,7 +1126,9 @@ function room(shape, r) {
 
 async function layers(b, url, w, h) {
   const tag = `${w}x${h}`;
-  const { ctx, page, errors, touch } = await context(b, { w, h, signedIn: true, flags: { quiet: '1' } });
+  const noon = new Date().setHours(11, 45, 0, 0);
+  const flags = { quiet: '1', ...(Date.now() > noon ? { now: String(noon) } : {}) };
+  const { ctx, page, errors, touch } = await context(b, { w, h, signedIn: true, flags });
   try {
     await page.goto(url);
     await ready(page);
@@ -1265,7 +1267,7 @@ async function layers(b, url, w, h) {
   } finally {
     await ctx.close();
   }
-  const still = await context(b, { w, h, signedIn: true, reduced: true, flags: { quiet: '1' } });
+  const still = await context(b, { w, h, signedIn: true, reduced: true, flags });
   try {
     const { page, touch } = still;
     await page.goto(url);
