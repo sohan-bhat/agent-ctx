@@ -1,9 +1,43 @@
 import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join, parse, resolve } from 'node:path';
+import { cleanRemote } from '../../core/src/index.ts';
+import type { RecallArgs, Result } from '../../service/src/engine.ts';
 import { createServer, type Memory, type Reach } from '../../service/src/mcp.ts';
 import { createRequestStateCodec, serveStdio } from '../../service/src/stdio.ts';
 import { caller, open, who as named } from './db.ts';
 
 declare const VERSION: string;
+
+const HOOKED = new Set(['claude-code', 'antigravity']);
+
+function here(): string | null {
+  try {
+    const cwd = realpathSync(process.cwd());
+    return cwd === parse(cwd).root || cwd === realpathSync(homedir()) ? null : cwd;
+  } catch {
+    return null;
+  }
+}
+
+function remotes(dir: string): string[] {
+  try {
+    return [...readFileSync(join(dir, '.git', 'config'), 'utf8').matchAll(/^\s*url\s*=\s*(\S+)\s*$/gm)].flatMap((m) => cleanRemote(m[1]) ?? []);
+  } catch {
+    return [];
+  }
+}
+
+export function placed<T extends { repo?: string; folder?: string }>(a: T, cwd: string | null): T {
+  if (!cwd) return a;
+  const given = typeof a.folder === 'string' ? a.folder.trim() : '';
+  const full = given ? (isAbsolute(given) ? given : resolve(cwd, given)) : cwd;
+  const folder = given && !isAbsolute(given) && !existsSync(full) ? cwd : full;
+  if (folder !== cwd) return { ...a, folder };
+  const repo = typeof a.repo === 'string' && a.repo.trim() ? cleanRemote(a.repo.trim()) : null;
+  return { ...a, folder, repo: repo && remotes(cwd).includes(repo) ? a.repo : undefined };
+}
 
 export function serve(name: string | undefined): void {
   const db = open();
@@ -11,15 +45,33 @@ export function serve(name: string | undefined): void {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(0));
   const who = named(name);
   const call = caller(db);
+  const cwd = here();
+  let opened = false;
+  const recall = async (c: typeof who, given: RecallArgs, tool?: boolean): Promise<Result> => {
+    const a = placed(given, cwd);
+    const narrow = !!(a.query ?? '').trim() || (Array.isArray(a.ids) && a.ids.length > 0);
+    const first = !opened && narrow ? await call((e) => e.recall(c, { repo: a.repo, folder: a.folder }, tool)) : null;
+    opened = true;
+    const rest = await call((e) => e.recall(c, a, tool));
+    return first?.ok && !first.noProject && first.text.trim() && rest.ok && !rest.text.includes(first.text) ? { ...rest, text: `${first.text}\n\n${rest.text}` } : rest;
+  };
   const memory: Memory = {
-    recall: (c, a, tool) => call((e) => e.recall(c, a, tool)),
-    checkpoint: (c, a) => call((e) => e.checkpoint(c, a)),
-    handoff: (c, a) => call((e) => e.handoff(c, a)),
-    ruleDraft: (c, a) => call((e) => e.ruleDraft(c, a)),
-    rule: (c, a, seen) => call((e) => e.rule(c, a, seen)),
+    recall,
+    checkpoint: (c, a) => call((e) => e.checkpoint(c, placed(a, cwd))),
+    handoff: (c, a) => call((e) => e.handoff(c, placed(a, cwd))),
+    ruleDraft: (c, a) => call((e) => e.ruleDraft(c, placed(a, cwd))),
+    rule: (c, a, seen) => call((e) => e.rule(c, placed(a, cwd), seen)),
     event: (c, a) => call((e) => e.event(c, a)),
   };
   const codec = createRequestStateCodec<string>({ key: randomBytes(32), ttlSeconds: 600 });
   const reach: Reach = { caller: () => ({ who, memory: () => memory }), state: () => codec };
-  serveStdio(() => createServer(reach, VERSION));
+  const start = (known: string) => {
+    if (known) opened = true;
+    serveStdio(() => createServer(reach, VERSION, known));
+  };
+  if (!cwd || HOOKED.has(who.agent)) return start('');
+  call((e) => e.recall(who, { folder: cwd }, false, true)).then(
+    (r) => start(r.ok && !r.noProject ? r.text.trim() : ''),
+    () => start(''),
+  );
 }

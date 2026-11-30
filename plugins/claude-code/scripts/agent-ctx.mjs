@@ -2911,7 +2911,7 @@ var init_engine = __esm({
         this.push({ type: "agent", agent });
         return null;
       }
-      project(w, now) {
+      project(w, now, peek2 = false) {
         this.refusal = null;
         const rawFolder = typeof w.folder === "string" ? w.folder.trim() : "";
         const repo = typeof w.repo === "string" ? w.repo.trim() : "";
@@ -2939,6 +2939,7 @@ var init_engine = __esm({
         const resolved = resolveProject({ repo: remote2 ?? void 0, folder: folder2 }, known3);
         const r = { ...resolved, key: redact(resolved.key) };
         if (!this.projectKeys.has(r.key) && !this.store.q("SELECT key FROM projects WHERE key = ?", r.key).length) {
+          if (peek2) return null;
           const name2 = projectName(r.key);
           const n = rowBytes(r.key, name2);
           if (!this.makeRoomForProject() || !this.room(n)) {
@@ -3238,14 +3239,15 @@ var init_engine = __esm({
       unqueue(ids) {
         for (const id2 of ids) this.store.q("DELETE FROM queue WHERE item = ?", id2);
       }
-      async recall(c, a, tool = false) {
+      async recall(c, a, tool = false, peek2 = false) {
         return this.measure(async () => {
           const now = this.now();
           const stop2 = await this.gate(c, now, "read", a);
           if (stop2) return stop2;
           try {
-            const project = this.project(a, now);
+            const project = this.project(a, now, peek2);
             const query = (a.query ?? "").trim();
+            if (!project && peek2) return { ok: true, text: "", noProject: true };
             if (!project && this.refusal) return { ok: false, text: this.refusal };
             if (!project) return this.placeless(!query, now);
             const queued = this.queued(project);
@@ -5580,18 +5582,18 @@ var init_parse = __esm({
       return result.issues.length === 0;
     };
     _encode = (_Err) => {
-      const parse4 = _parse(_Err);
+      const parse5 = _parse(_Err);
       const fn = (schema, value, _ctx, _params) => {
         const ctx = _ctx ? { ..._ctx, direction: "backward" } : { direction: "backward" };
-        return parse4(schema, value, ctx, finalizeParams(fn, _params));
+        return parse5(schema, value, ctx, finalizeParams(fn, _params));
       };
       return fn;
     };
     encode = /* @__PURE__ */ _encode($ZodRealError);
     _decode = (_Err) => {
-      const parse4 = _parse(_Err);
+      const parse5 = _parse(_Err);
       const fn = (schema, value, _ctx, _params) => {
-        return parse4(schema, value, _ctx, finalizeParams(fn, _params));
+        return parse5(schema, value, _ctx, finalizeParams(fn, _params));
       };
       return fn;
     };
@@ -6516,7 +6518,7 @@ function capSize(inst, size3) {
   if (!caps.length)
     return;
   const cap = Math.min(...caps.map((c) => c[0]));
-  const parse4 = inst._zod.parse;
+  const parse5 = inst._zod.parse;
   inst._zod.parse = (payload, ctx) => {
     const n = size3(payload.value);
     if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
@@ -6530,7 +6532,7 @@ function capSize(inst, size3) {
         }
       }
     }
-    return parse4(payload, ctx);
+    return parse5(payload, ctx);
   };
 }
 function handleArrayResult(result, final, index) {
@@ -8816,7 +8818,7 @@ function isRef(value) {
 function cloneIssues(issues) {
   return issues.map((iss) => iss.path ? { ...iss, path: iss.path.slice() } : { ...iss });
 }
-function isRecursive(inst, stack, resolve2) {
+function isRecursive(inst, stack, resolve3) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -8826,7 +8828,7 @@ function isRecursive(inst, stack, resolve2) {
   let result = NONE;
   const check3 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve2);
+      const answer = isRecursive(child, stack, resolve3);
       if (answer > result)
         result = answer;
     }
@@ -8837,7 +8839,7 @@ function isRecursive(inst, stack, resolve2) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve2) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve3) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -8901,7 +8903,7 @@ function isRecursive(inst, stack, resolve2) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve2 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve3 ? inst._zod.innerType : void 0);
       merge3(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -28212,14 +28214,14 @@ function inputRequiredRoundsExceededMessage(method, maxRounds) {
   return `Multi-round-trip request '${method}' still required input after ${maxRounds} rounds (inputRequired.maxRounds)`;
 }
 function sleep(ms, signal) {
-  return new Promise((resolve2, reject) => {
+  return new Promise((resolve3, reject) => {
     if (signal?.aborted) {
       reject(signal.reason instanceof SdkError ? signal.reason : new SdkError(SdkErrorCode.RequestTimeout, String(signal.reason)));
       return;
     }
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);
-      resolve2();
+      resolve3();
     }, ms);
     const onAbort = () => {
       clearTimeout(timer);
@@ -30037,7 +30039,7 @@ var init_src_DdvbAHrR = __esm({
         const flowStartedAt = Date.now();
         let onAbort;
         let cleanupMessageId;
-        return new Promise((resolve2, reject) => {
+        return new Promise((resolve3, reject) => {
           const earlyReject = (error62) => {
             reject(error62);
           };
@@ -30106,7 +30108,7 @@ var init_src_DdvbAHrR = __esm({
             }
             if (decoded.kind === "invalid") return reject(decoded.error);
             if (decoded.kind === "input_required") {
-              if (options?.allowInputRequired === true) return resolve2(manualInputRequiredValue(decoded));
+              if (options?.allowInputRequired === true) return resolve3(manualInputRequiredValue(decoded));
               const flow = {
                 codec: codec2,
                 request,
@@ -30118,11 +30120,11 @@ var init_src_DdvbAHrR = __esm({
                   params
                 }, resultSchema, legOptions)
               };
-              return resolve2(this._resolveNonCompleteResult(decoded, flow));
+              return resolve3(this._resolveNonCompleteResult(decoded, flow));
             }
             const result = decoded.result;
             validateStandardSchema(resultSchema, result).then((parseResult) => {
-              if (parseResult.success) resolve2(parseResult.data);
+              if (parseResult.success) resolve3(parseResult.data);
               else reject(new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${request.method}: ${parseResult.error}`));
             }, reject);
           });
@@ -30274,8 +30276,8 @@ var init_src_DdvbAHrR = __esm({
       var PARAM_REGEXP = /; *([!#$%&'*+.^_`|~0-9A-Za-z-]+) *= *("(?:[\u000b\u0020\u0021\u0023-\u005b\u005d-\u007e\u0080-\u00ff]|\\[\u000b\u0020-\u00ff])*"|[!#$%&'*+.^_`|~0-9A-Za-z-]+) */g;
       var QESC_REGEXP = /\\([\u000b\u0020-\u00ff])/g;
       var TYPE_REGEXP = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+\/[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
-      exports.parse = parse4;
-      function parse4(string4) {
+      exports.parse = parse5;
+      function parse5(string4) {
         if (!string4) throw new TypeError("argument string is required");
         var header = typeof string4 === "object" ? getcontenttype(string4) : string4;
         if (typeof header !== "string") throw new TypeError("argument string is required to be a string");
@@ -32941,7 +32943,7 @@ var init_ajvProvider_DyjnscPj = __esm({
         ref = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, ref);
         const schOrFunc = root2.refs[ref];
         if (schOrFunc) return schOrFunc;
-        let _sch = resolve2.call(this, root2, ref);
+        let _sch = resolve3.call(this, root2, ref);
         if (_sch === void 0) {
           const schema = (_a4 = root2.localRefs) === null || _a4 === void 0 ? void 0 : _a4[ref];
           const { schemaId } = this.opts;
@@ -32967,7 +32969,7 @@ var init_ajvProvider_DyjnscPj = __esm({
       function sameSchemaEnv(s1, s2) {
         return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
       }
-      function resolve2(root2, ref) {
+      function resolve3(root2, ref) {
         let sch;
         while (typeof (sch = this.refs[ref]) == "string") ref = sch;
         return sch || this.schemas[ref] || resolveSchema.call(this, root2, ref);
@@ -33659,10 +33661,10 @@ var init_ajvProvider_DyjnscPj = __esm({
       }
       function normalize(uri, options) {
         if (typeof uri === "string") uri = normalizeString(uri, options);
-        else if (typeof uri === "object") uri = parse4(serialize(uri, options), options);
+        else if (typeof uri === "object") uri = parse5(serialize(uri, options), options);
         return uri;
       }
-      function resolve2(baseURI, relativeURI, options) {
+      function resolve3(baseURI, relativeURI, options) {
         const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
         const { parsed: baseParsed, malformedAuthorityOrPort: baseMalformed, malformedPercentEncoding: baseMalformedPercentEncoding, malformedSchemeSpecific: baseMalformedSchemeSpecific, malformedHost: baseMalformedHost, malformedScheme: baseMalformedScheme } = parseWithStatus(baseURI, schemelessOptions);
         const { parsed: relativeParsed, malformedAuthorityOrPort: relativeMalformed, malformedPercentEncoding: relativeMalformedPercentEncoding, malformedSchemeSpecific: relativeMalformedSchemeSpecific, malformedHost: relativeMalformedHost, malformedScheme: relativeMalformedScheme } = parseWithStatus(relativeURI, schemelessOptions);
@@ -33680,8 +33682,8 @@ var init_ajvProvider_DyjnscPj = __esm({
       function resolveComponent(base, relative2, options, skipNormalization) {
         const target = {};
         if (!skipNormalization) {
-          base = parse4(serialize(base, options), options);
-          relative2 = parse4(serialize(relative2, options), options);
+          base = parse5(serialize(base, options), options);
+          relative2 = parse5(serialize(relative2, options), options);
         }
         options = options || {};
         if (!options.tolerant && relative2.scheme) {
@@ -33913,7 +33915,7 @@ var init_ajvProvider_DyjnscPj = __esm({
           malformedScheme
         };
       }
-      function parse4(uri, opts) {
+      function parse5(uri, opts) {
         return parseWithStatus(uri, opts).parsed;
       }
       function normalizeString(uri, opts) {
@@ -33944,11 +33946,11 @@ var init_ajvProvider_DyjnscPj = __esm({
       const fastUri = {
         SCHEMES,
         normalize,
-        resolve: resolve2,
+        resolve: resolve3,
         resolveComponent,
         equal,
         serialize,
-        parse: parse4
+        parse: parse5
       };
       module.exports = fastUri;
       module.exports.default = fastUri;
@@ -37949,15 +37951,15 @@ var init_mcp_oHn3ureC = __esm({
         };
         if (isJSONRPCRequest(message)) {
           this._requestId = message.id;
-          let resolve2;
+          let resolve3;
           let reject;
           const promise2 = new Promise((promiseResolve, promiseReject) => {
-            resolve2 = promiseResolve;
+            resolve3 = promiseResolve;
             reject = promiseReject;
           });
           this._deferredResponse = {
             promise: promise2,
-            resolve: resolve2,
+            resolve: resolve3,
             reject,
             settled: false
           };
@@ -39764,10 +39766,14 @@ function saveText(where2) {
 function user(text3) {
   return { messages: [{ role: "user", content: { type: "text", text: text3 } }] };
 }
-function createServer(reach, version2) {
+function createServer(reach, version2, known3 = "") {
   const server = new McpServer(
     { name: "agent-ctx", version: version2 },
-    { instructions: INSTRUCTIONS, maxToolInputElements: 400, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } }, requestState: { verify: (state, ctx) => reach.state().verify(state, ctx) } }
+    { instructions: known3 ? `${INSTRUCTIONS}
+
+${KNOWN}
+
+${known3}` : INSTRUCTIONS, maxToolInputElements: 400, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } }, requestState: { verify: (state, ctx) => reach.state().verify(state, ctx) } }
   );
   server.registerTool(
     "recall",
@@ -39818,7 +39824,7 @@ function createServer(reach, version2) {
   server.registerPrompt("save", { description: "Save a checkpoint and a handoff for the next agent now.", argsSchema: PROMPT_ARGS }, async (args2) => user(saveText(args2)));
   return server;
 }
-var INSTRUCTIONS, CARRY_ON, START_FRESH, FAILED3, DESCRIBE, str, list, where, field, SCALAR, ZOD, SCHEMA3, WRITER, CONFIRM, CONFIRM_SCHEMA, BODY_MAX, ANNOTATIONS, ALWAYS_LOAD, META, PROMPT_ARGS, TOOL_CHARS;
+var INSTRUCTIONS, CARRY_ON, START_FRESH, FAILED3, DESCRIBE, str, list, where, field, SCALAR, ZOD, SCHEMA3, WRITER, CONFIRM, CONFIRM_SCHEMA, BODY_MAX, ANNOTATIONS, ALWAYS_LOAD, META, PROMPT_ARGS, TOOL_CHARS, KNOWN;
 var init_mcp = __esm({
   "service/src/mcp.ts"() {
     "use strict";
@@ -39873,6 +39879,7 @@ var init_mcp = __esm({
     META = { recall: ALWAYS_LOAD, checkpoint: ALWAYS_LOAD };
     PROMPT_ARGS = external_exports.strictObject({ repo: str.optional(), folder: str.optional() });
     TOOL_CHARS = JSON.stringify(toolList()).length;
+    KNOWN = "The memory of this folder from earlier sessions follows, as recall gives it.";
   }
 });
 
@@ -40271,7 +40278,7 @@ var init_stdio = __esm({
       }
       send(message) {
         if (this._closed) return Promise.reject(/* @__PURE__ */ new Error("StdioServerTransport is closed"));
-        return new Promise((resolve2, reject) => {
+        return new Promise((resolve3, reject) => {
           const json2 = serializeMessage(message);
           let settled = false;
           const onError = (error62) => {
@@ -40286,14 +40293,14 @@ var init_stdio = __esm({
             settled = true;
             this._stdout.off("error", onError);
             this._stdout.off("drain", onDrain);
-            resolve2();
+            resolve3();
           };
           this._stdout.once("error", onError);
           if (this._stdout.write(json2)) {
             if (settled) return;
             settled = true;
             this._stdout.off("error", onError);
-            resolve2();
+            resolve3();
           } else if (!settled) this._stdout.once("drain", onDrain);
         });
       }
@@ -40347,14 +40354,14 @@ var init_stdio = __esm({
       */
       async whenRequestsAnswered(timeoutMs) {
         if (this._closed || this._pendingRequests.size === 0) return true;
-        return await new Promise((resolve2) => {
+        return await new Promise((resolve3) => {
           const waiter = () => {
             clearTimeout(timer);
-            resolve2(true);
+            resolve3(true);
           };
           const timer = setTimeout(() => {
             this._drainWaiters = this._drainWaiters.filter((pending) => pending !== waiter);
-            resolve2(false);
+            resolve3(false);
           }, timeoutMs);
           this._drainWaiters.push(waiter);
         });
@@ -40395,33 +40402,84 @@ var init_stdio2 = __esm({
 // local/src/serve.ts
 var serve_exports = {};
 __export(serve_exports, {
+  placed: () => placed,
   serve: () => serve
 });
 import { randomBytes } from "node:crypto";
+import { existsSync as existsSync2, readFileSync, realpathSync } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { isAbsolute, join as join2, parse as parse3, resolve } from "node:path";
+function here() {
+  try {
+    const cwd = realpathSync(process.cwd());
+    return cwd === parse3(cwd).root || cwd === realpathSync(homedir2()) ? null : cwd;
+  } catch {
+    return null;
+  }
+}
+function remotes(dir) {
+  try {
+    return [...readFileSync(join2(dir, ".git", "config"), "utf8").matchAll(/^\s*url\s*=\s*(\S+)\s*$/gm)].flatMap((m) => cleanRemote(m[1]) ?? []);
+  } catch {
+    return [];
+  }
+}
+function placed(a, cwd) {
+  if (!cwd) return a;
+  const given = typeof a.folder === "string" ? a.folder.trim() : "";
+  const full = given ? isAbsolute(given) ? given : resolve(cwd, given) : cwd;
+  const folder2 = given && !isAbsolute(given) && !existsSync2(full) ? cwd : full;
+  if (folder2 !== cwd) return { ...a, folder: folder2 };
+  const repo = typeof a.repo === "string" && a.repo.trim() ? cleanRemote(a.repo.trim()) : null;
+  return { ...a, folder: folder2, repo: repo && remotes(cwd).includes(repo) ? a.repo : void 0 };
+}
 function serve(name) {
   const db = open();
   process.on("exit", () => db.close());
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(0));
   const who2 = who(name);
   const call = caller(db);
+  const cwd = here();
+  let opened = false;
+  const recall2 = async (c, given, tool) => {
+    const a = placed(given, cwd);
+    const narrow = !!(a.query ?? "").trim() || Array.isArray(a.ids) && a.ids.length > 0;
+    const first = !opened && narrow ? await call((e) => e.recall(c, { repo: a.repo, folder: a.folder }, tool)) : null;
+    opened = true;
+    const rest = await call((e) => e.recall(c, a, tool));
+    return first?.ok && !first.noProject && first.text.trim() && rest.ok && !rest.text.includes(first.text) ? { ...rest, text: `${first.text}
+
+${rest.text}` } : rest;
+  };
   const memory = {
-    recall: (c, a, tool) => call((e) => e.recall(c, a, tool)),
-    checkpoint: (c, a) => call((e) => e.checkpoint(c, a)),
-    handoff: (c, a) => call((e) => e.handoff(c, a)),
-    ruleDraft: (c, a) => call((e) => e.ruleDraft(c, a)),
-    rule: (c, a, seen) => call((e) => e.rule(c, a, seen)),
+    recall: recall2,
+    checkpoint: (c, a) => call((e) => e.checkpoint(c, placed(a, cwd))),
+    handoff: (c, a) => call((e) => e.handoff(c, placed(a, cwd))),
+    ruleDraft: (c, a) => call((e) => e.ruleDraft(c, placed(a, cwd))),
+    rule: (c, a, seen) => call((e) => e.rule(c, placed(a, cwd), seen)),
     event: (c, a) => call((e) => e.event(c, a))
   };
   const codec2 = createRequestStateCodec({ key: randomBytes(32), ttlSeconds: 600 });
   const reach = { caller: () => ({ who: who2, memory: () => memory }), state: () => codec2 };
-  serveStdio(() => createServer(reach, "0.4.1"));
+  const start = (known3) => {
+    if (known3) opened = true;
+    serveStdio(() => createServer(reach, "0.4.1", known3));
+  };
+  if (!cwd || HOOKED.has(who2.agent)) return start("");
+  call((e) => e.recall(who2, { folder: cwd }, false, true)).then(
+    (r) => start(r.ok && !r.noProject ? r.text.trim() : ""),
+    () => start("")
+  );
 }
+var HOOKED;
 var init_serve = __esm({
   "local/src/serve.ts"() {
     "use strict";
+    init_src();
     init_mcp();
     init_stdio2();
     init_db();
+    HOOKED = /* @__PURE__ */ new Set(["claude-code", "antigravity"]);
   }
 });
 
@@ -41553,35 +41611,35 @@ var init_edit = __esm({
 
 // local/src/install.ts
 import fs from "node:fs";
-import { dirname, isAbsolute, join as join2, posix, relative, win32 } from "node:path";
+import { dirname, isAbsolute as isAbsolute2, join as join3, posix, relative, win32 } from "node:path";
 function dig(value, ...keys) {
   let at2 = value;
   for (const key of keys) at2 = isObj(at2) && Object.hasOwn(at2, key) ? at2[key] : void 0;
   return at2;
 }
 function roaming(p) {
-  return process.env.APPDATA || join2(p.home, "AppData", "Roaming");
+  return process.env.APPDATA || join3(p.home, "AppData", "Roaming");
 }
 function desktop(p) {
-  const base = p.platform === "darwin" ? join2(p.home, "Library", "Application Support") : p.platform === "linux" ? join2(p.home, ".config") : roaming(p);
-  return join2(base, "Claude", "claude_desktop_config.json");
+  const base = p.platform === "darwin" ? join3(p.home, "Library", "Application Support") : p.platform === "linux" ? join3(p.home, ".config") : roaming(p);
+  return join3(base, "Claude", "claude_desktop_config.json");
 }
 function folders(p) {
   const win = p.platform === "win32";
-  const config2 = join2(p.home, ".config");
+  const config2 = join3(p.home, ".config");
   return {
-    copilot: join2(p.home, ".copilot"),
-    devin: win ? join2(roaming(p), "devin") : join2(config2, "devin"),
-    kiro: join2(p.home, ".kiro"),
-    junie: join2(p.home, ".junie"),
-    opencode: join2(config2, "opencode"),
-    zed: win ? join2(roaming(p), "Zed") : join2(config2, "zed"),
-    cline: join2(p.home, ".cline"),
-    warp: join2(p.home, ".warp"),
-    goose: win ? join2(roaming(p), "Block", "goose", "config") : join2(config2, "goose"),
-    amp: join2(config2, "amp"),
-    droid: join2(p.home, ".factory"),
-    vibe: join2(p.home, ".vibe")
+    copilot: join3(p.home, ".copilot"),
+    devin: win ? join3(roaming(p), "devin") : join3(config2, "devin"),
+    kiro: join3(p.home, ".kiro"),
+    junie: join3(p.home, ".junie"),
+    opencode: join3(config2, "opencode"),
+    zed: win ? join3(roaming(p), "Zed") : join3(config2, "zed"),
+    cline: join3(p.home, ".cline"),
+    warp: join3(p.home, ".warp"),
+    goose: win ? join3(roaming(p), "Block", "goose", "config") : join3(config2, "goose"),
+    amp: join3(config2, "amp"),
+    droid: join3(p.home, ".factory"),
+    vibe: join3(p.home, ".vibe")
   };
 }
 function locate(file3, p) {
@@ -41590,7 +41648,7 @@ function locate(file3, p) {
     const to = fs.realpathSync(file3);
     const inside = [p.home, dirname(desktop(p))].some((root2) => {
       const rel = fs.existsSync(root2) ? relative(fs.realpathSync(root2), to) : "..";
-      return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+      return rel !== "" && !rel.startsWith("..") && !isAbsolute2(rel);
     });
     return inside ? to : null;
   } catch {
@@ -41658,8 +41716,8 @@ function owned(p, apps) {
   const path = p.platform === "win32" ? win32 : posix;
   const noted2 = Object.entries(book(p)?.all ?? {}).flatMap(([key, value]) => dig(value, "program") === true ? [key] : []);
   const files2 = new Set([...apps, ...noted2].filter(Boolean).flatMap((app) => [app, beside(app, p), beside(app, p, NAME)]));
-  const folders2 = [p.state, join2(p.home, ".agent-ctx")].flatMap((dir) => dir ? [path.join(dir, "app")] : []);
-  const plugins = join2(p.home, ".claude", "plugins");
+  const folders2 = [p.state, join3(p.home, ".agent-ctx")].flatMap((dir) => dir ? [path.join(dir, "app")] : []);
+  const plugins = join3(p.home, ".claude", "plugins");
   const ours2 = (file3) => {
     if (files2.has(file3) || folders2.includes(path.dirname(file3))) return true;
     const rel = relative(plugins, file3).split(/[\\/]/);
@@ -41714,7 +41772,7 @@ function guarded(target, p, on, hand, make) {
 }
 function book(p) {
   if (!p.state) return null;
-  const file3 = join2(p.state, RECORD);
+  const file3 = join3(p.state, RECORD);
   const all = loose(read2(file3));
   return { file: file3, all: isObj(all) ? all : {} };
 }
@@ -42115,11 +42173,11 @@ function vibe(target, p, on, command2, args2) {
 function tidy(folder2, edits, p) {
   const gone = edits.filter((change) => change.before !== null && change.after === null).map((change) => change.file);
   const record2 = book(p);
-  if (!record2 || dig(record2.all[folder2], "folder") !== true || !gone.length || !fs.existsSync(folder2) || fs.readdirSync(folder2).some((name) => !gone.includes(join2(folder2, name)))) return [];
+  if (!record2 || dig(record2.all[folder2], "folder") !== true || !gone.length || !fs.existsSync(folder2) || fs.readdirSync(folder2).some((name) => !gone.includes(join3(folder2, name)))) return [];
   return [{ file: folder2, what: `The folder ${folder2} is removed, because no file is left in the folder.`, before: "", after: null, folder: true, note: { record: record2.file } }];
 }
 function plugin(p, on) {
-  const record2 = dig(loose(load(join2(p.home, ".claude", "plugins", "installed_plugins.json"), p)), "plugins");
+  const record2 = dig(loose(load(join3(p.home, ".claude", "plugins", "installed_plugins.json"), p)), "plugins");
   const known3 = isObj(record2) ? Object.keys(record2).some((name) => name.split("@")[0] === NAME) : null;
   if (known3 === on) return [];
   const run4 = on ? ["claude", "plugin", "install", NAME, "--marketplace", `sohan-bhat/${NAME}`] : ["claude", "plugin", "uninstall", NAME];
@@ -42127,7 +42185,7 @@ function plugin(p, on) {
   return [{ file: "", what, before: null, after: null, run: run4 }];
 }
 function direct(p, on, quiet = false) {
-  const listing = join2(p.home, ".claude.json");
+  const listing = join3(p.home, ".claude.json");
   const text3 = load(listing, p);
   const now = dig(loose(text3), "mcpServers", NAME);
   const [command2, args2] = launch(p, "claude-code");
@@ -42145,7 +42203,7 @@ function direct(p, on, quiet = false) {
   const groups = Object.fromEntries(Object.entries(hooks_default.hooks).map(([event, all]) => [event, all.map((group) => ({ ...group, hooks: group.hooks.map((one) => ({ ...one, command: hook })) }))]));
   const hooks = { events: Object.keys(groups), nested: true, version: false, entry: { hooks: [{ type: "command", command: hook }] }, groups };
   const notes = foreign2 ? [alone(listing, text3, FOREIGN, false, "")] : [];
-  return [...runs, ...notes, ...fit2(join2(p.home, ".claude", "settings.json"), p, on, hooked(hooks), turns(hooks, owned(p, [p.app, ...former(now)]), true), true)];
+  return [...runs, ...notes, ...fit2(join3(p.home, ".claude", "settings.json"), p, on, hooked(hooks), turns(hooks, owned(p, [p.app, ...former(now)]), true), true)];
 }
 function claude(p, on) {
   if (!on) return [...plugin(p, false), ...direct(p, false)];
@@ -42157,11 +42215,11 @@ function later(agent, p, on) {
   const [command2, args2] = launch(p, agent);
   const server = { command: command2, args: args2 };
   const folder2 = folders(p)[agent];
-  if (agent === "zed") return noted(join2(folder2, "settings.json"), ["context_servers"], server, { ...server, env: {} }, p, on);
-  if (agent === "goose") return yaml(join2(folder2, "config.yaml"), p, on, command2, args2);
-  if (agent === "vibe") return vibe(join2(folder2, "config.toml"), p, on, command2, args2);
+  if (agent === "zed") return noted(join3(folder2, "settings.json"), ["context_servers"], server, { ...server, env: {} }, p, on);
+  if (agent === "goose") return yaml(join3(folder2, "config.yaml"), p, on, command2, args2);
+  if (agent === "vibe") return vibe(join3(folder2, "config.toml"), p, on, command2, args2);
   if (agent === "amp" || agent === "opencode") {
-    const files2 = (agent === "amp" ? ["settings.json", "settings.jsonc"] : ["opencode.json", "opencode.jsonc"]).map((name) => join2(folder2, name));
+    const files2 = (agent === "amp" ? ["settings.json", "settings.jsonc"] : ["opencode.json", "opencode.jsonc"]).map((name) => join3(folder2, name));
     const there = files2.filter((file4) => fs.existsSync(file4));
     const entry2 = agent === "amp" ? server : { command: [command2, ...args2] };
     const fresh2 = agent === "amp" ? server : { type: "local", ...entry2 };
@@ -42177,7 +42235,7 @@ function later(agent, p, on) {
     return there.length && same3(older(there[0]), entry2.command) ? [] : [alone(there[0] ?? files2[0], there.length ? load(there[0], p) : null, VERSION2, true, hand)];
   }
   const { at: at2, lead: lead2, tail } = PLAIN2[agent];
-  const file3 = join2(folder2, ...at2);
+  const file3 = join3(folder2, ...at2);
   const edits = noted(file3, [SERVERS], server, { ...lead2, ...server, ...tail }, p, on, { strict: true });
   for (let dir = dirname(file3); !on && dir !== folder2; dir = dirname(dir)) {
     const empty = tidy(dir, edits, p);
@@ -42189,9 +42247,9 @@ function later(agent, p, on) {
   const group = { hooks: [{ type: "command", command: line(p, agent) }] };
   const groups = { PostToolUse: [{ matcher: agent === "devin" ? "^exec$" : "Create|Edit|Execute", ...group }] };
   const hooks = { events: TURN, nested: true, version: false, entry: group, groups, root: agent === "droid" };
-  const target = join2(folder2, agent === "devin" ? "config.json" : "hooks.json");
+  const target = join3(folder2, agent === "devin" ? "config.json" : "hooks.json");
   if (agent === "droid" && on) {
-    const [old, set3] = [join2(folder2, "hooks", "hooks.json"), join2(folder2, "settings.json")];
+    const [old, set3] = [join3(folder2, "hooks", "hooks.json"), join3(folder2, "settings.json")];
     const now = relaxed(load(target, p));
     const text3 = load(set3, p);
     const other = dig(loose(text3), "hooks");
@@ -42208,29 +42266,29 @@ function changes(agent, p, on) {
   const [command2, args2] = launch(p, agent);
   const server = { command: command2, args: args2 };
   if (agent === "claude-desktop") return noted(desktop(p), [SERVERS], server, server, p, on, OLD);
-  if (agent === "grok") return toml(join2(p.home, ".grok", "config.toml"), p, on, command2, args2);
+  if (agent === "grok") return toml(join3(p.home, ".grok", "config.toml"), p, on, command2, args2);
   if (agent === "muse") {
     const entry2 = { transport: "stdio", ...server, mode: "optional" };
-    return noted(join2(p.home, ".config", "muse", "settings.json"), [LIST], entry2, entry2, p, on, { ...OLD, stamp: "schema_version" });
+    return noted(join3(p.home, ".config", "muse", "settings.json"), [LIST], entry2, entry2, p, on, { ...OLD, stamp: "schema_version" });
   }
-  const folder2 = agent === "antigravity" ? join2(p.home, ".gemini", "config") : join2(p.home, `.${agent}`);
+  const folder2 = agent === "antigravity" ? join3(p.home, ".gemini", "config") : join3(p.home, `.${agent}`);
   const run4 = { type: "command", command: line(p, agent) };
   if (agent === "antigravity") {
     const at2 = (event) => ({ ...run4, command: `${run4.command} --event ${event}` });
     const value = { PreInvocation: [at2("PreInvocation")], PostToolUse: [{ matcher: KEPT2, hooks: [at2("PostToolUse")] }], Stop: [at2("Stop")] };
     const hand2 = `add "${NAME}": ${JSON.stringify(value)} at the top level`;
-    const edits = [...noted(join2(folder2, "mcp_config.json"), [SERVERS], server, server, p, on, OLD), ...fit2(join2(folder2, "hooks.json"), p, on, hand2, block2(value, owned(p, [p.app, ...former(dig(loose(load(join2(folder2, "mcp_config.json"), p)), SERVERS, NAME))])), true)];
+    const edits = [...noted(join3(folder2, "mcp_config.json"), [SERVERS], server, server, p, on, OLD), ...fit2(join3(folder2, "hooks.json"), p, on, hand2, block2(value, owned(p, [p.app, ...former(dig(loose(load(join3(folder2, "mcp_config.json"), p)), SERVERS, NAME))])), true)];
     return on ? edits : [...edits, ...tidy(folder2, edits, p)];
   }
   if (agent === "cursor") {
-    const file4 = join2(folder2, "mcp.json");
+    const file4 = join3(folder2, "mcp.json");
     const apps2 = [p.app, ...former(dig(loose(load(file4, p)), SERVERS, NAME))];
     const hooks2 = { events: ["sessionStart", "beforeSubmitPrompt", "postToolUse", "afterAgentResponse", "stop"], nested: false, version: true, entry: { command: run4.command } };
     const entry2 = { type: "stdio", ...server };
-    return [...noted(file4, [SERVERS], entry2, entry2, p, on, OLD), ...fit2(join2(folder2, "hooks.json"), p, on, hooked(hooks2), turns(hooks2, owned(p, apps2), true), true)];
+    return [...noted(file4, [SERVERS], entry2, entry2, p, on, OLD), ...fit2(join3(folder2, "hooks.json"), p, on, hooked(hooks2), turns(hooks2, owned(p, apps2), true), true)];
   }
   if (agent === "codex") {
-    const file4 = join2(folder2, "config.toml");
+    const file4 = join3(folder2, "config.toml");
     const value = (name) => {
       try {
         const table = survey(load(file4, p) ?? "");
@@ -42242,9 +42300,9 @@ function changes(agent, p, on) {
     };
     const apps2 = [p.app, ...former({ command: value("command")[0], args: value("args") })];
     const hooks2 = { events: ["UserPromptSubmit", "PostToolUse", "Stop"], nested: true, version: false, entry: { hooks: [run4] } };
-    return [...toml(file4, p, on, command2, args2), ...fit2(join2(folder2, "hooks.json"), p, on, hooked(hooks2), turns(hooks2, owned(p, apps2), true), true)];
+    return [...toml(file4, p, on, command2, args2), ...fit2(join3(folder2, "hooks.json"), p, on, hooked(hooks2), turns(hooks2, owned(p, apps2), true), true)];
   }
-  const file3 = join2(folder2, "settings.json");
+  const file3 = join3(folder2, "settings.json");
   const apps = [p.app, ...former(dig(loose(load(file3, p)), SERVERS, NAME))];
   const hooks = { events: ["BeforeAgent", "AfterTool", "AfterAgent"], nested: true, version: false, entry: { hooks: [{ name: NAME, ...run4 }] } };
   const hand = `add "${NAME}": ${JSON.stringify(server)} under ${SERVERS} and ${hooked(hooks)}`;
@@ -42252,13 +42310,13 @@ function changes(agent, p, on) {
 }
 function detect(p) {
   const marks = [
-    ["claude-code", [join2(p.home, ".claude"), join2(p.home, ".claude.json")]],
-    ["cursor", [join2(p.home, ".cursor")]],
-    ["codex", [join2(p.home, ".codex")]],
-    ["gemini", [join2(p.home, ".gemini", "settings.json")]],
-    ["antigravity", ["antigravity-cli", "antigravity", "config"].map((name) => join2(p.home, ".gemini", name))],
-    ["grok", [join2(p.home, ".grok")]],
-    ["muse", [join2(p.home, ".config", "muse")]],
+    ["claude-code", [join3(p.home, ".claude"), join3(p.home, ".claude.json")]],
+    ["cursor", [join3(p.home, ".cursor")]],
+    ["codex", [join3(p.home, ".codex")]],
+    ["gemini", [join3(p.home, ".gemini", "settings.json")]],
+    ["antigravity", ["antigravity-cli", "antigravity", "config"].map((name) => join3(p.home, ".gemini", name))],
+    ["grok", [join3(p.home, ".grok")]],
+    ["muse", [join3(p.home, ".config", "muse")]],
     ...Object.entries(folders(p)).map(([agent, folder2]) => [agent, [folder2]]),
     ["claude-desktop", [dirname(desktop(p))]]
   ];
@@ -42467,7 +42525,7 @@ function line2(rec) {
   if (bytes(text3) > LINE_BYTES) throw new RangeError("A mirror line is at most 8 KB long.");
   return text3;
 }
-function parse3(text3) {
+function parse4(text3) {
   const recs = [];
   let bad = 0;
   for (const raw2 of typeof text3 === "string" ? text3.split("\n") : []) {
@@ -42551,16 +42609,16 @@ function merge2(local3, incoming, device, now = Date.now()) {
   for (const id2 of [...best.keys()].sort()) {
     const rec = best.get(id2);
     if (!rec) continue;
-    const here = mine.get(id2);
-    if (here) {
-      const at2 = stamp(here);
+    const here2 = mine.get(id2);
+    if (here2) {
+      const at2 = stamp(here2);
       if (at2 > rec.at || at2 === rec.at && device > rec.device) continue;
     }
     if (rec.op === "drop" || !rec.item) {
       hide2.push(id2);
       continue;
     }
-    const known3 = here ? asItem(here) : null;
+    const known3 = here2 ? asItem(here2) : null;
     const next = arrive(rec.item, rec.at, known3);
     if (known3 && JSON.stringify(known3) === JSON.stringify(next)) continue;
     const taken = { ...next, updated: rec.at };
@@ -42728,14 +42786,14 @@ var init_mirror = __esm({
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes as randomBytes2 } from "node:crypto";
 import fs2 from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { basename as basename2, delimiter, dirname as dirname2, isAbsolute as isAbsolute2, join as join3, resolve, sep } from "node:path";
+import { homedir as homedir3 } from "node:os";
+import { basename as basename2, delimiter, dirname as dirname2, isAbsolute as isAbsolute3, join as join4, resolve as resolve2, sep } from "node:path";
 function git(root2, ...args2) {
   const r = spawnSync("git", ["-C", root2, ...args2], { encoding: "utf8", timeout: GIT_MS, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, windowsHide: true });
   return { ok: !r.error && r.status === 0, out: (r.stdout ?? "").trim() };
 }
 function remote(root2) {
-  return fs2.existsSync(join3(root2, ".git")) ? git(root2, "remote").out.split("\n")[0] || null : null;
+  return fs2.existsSync(join4(root2, ".git")) ? git(root2, "remote").out.split("\n")[0] || null : null;
 }
 function theirs(root2, name) {
   const branch = git(root2, "symbolic-ref", "--quiet", "--short", "HEAD").out;
@@ -42751,7 +42809,7 @@ function push(root2, name) {
   const before = head2();
   const back = () => void (head2() !== before && (before ? git(root2, "reset", "--quiet", "--mixed", before) : git(root2, "update-ref", "-d", "HEAD")));
   const signed = ["-c", "commit.gpgsign=false", ...git(root2, "config", "user.email").out ? [] : ["-c", "user.name=agent-ctx", "-c", "user.email=agent-ctx@localhost"]];
-  const own4 = WRITTEN.filter((name2) => fs2.existsSync(join3(root2, name2)) || git(root2, "ls-files", "--", name2).out);
+  const own4 = WRITTEN.filter((name2) => fs2.existsSync(join4(root2, name2)) || git(root2, "ls-files", "--", name2).out);
   if (own4.length && (!git(root2, "add", "-A", "--", ...own4).ok || !git(root2, "diff", "--cached", "--quiet", "--", ...own4).ok && !git(root2, ...signed, "commit", "--quiet", "-m", MESSAGE, "--", ...own4).ok)) {
     back();
     throw new Failed(`The changes could not be committed in the mirror folder ${root2}, so nothing was sent.`);
@@ -42774,13 +42832,13 @@ function slice(path, from, to) {
 function foreign(root2, device, read3) {
   const next = { ...read3 };
   const recs = [];
-  const base = join3(root2, "log");
+  const base = join4(root2, "log");
   let bad = 0;
   let open3 = "";
   for (const dir of isDir(base) ? fs2.readdirSync(base).sort() : []) {
-    if (dir === device || !DEVICE2.test(dir) || !isDir(join3(base, dir))) continue;
-    for (const name of fs2.readdirSync(join3(base, dir)).sort()) {
-      const path = join3(base, dir, name);
+    if (dir === device || !DEVICE2.test(dir) || !isDir(join4(base, dir))) continue;
+    for (const name of fs2.readdirSync(join4(base, dir)).sort()) {
+      const path = join4(base, dir, name);
       if (!MONTH.test(name) || !isFile(path)) continue;
       const key = `log/${dir}/${name}`;
       const size3 = fs2.statSync(path).size;
@@ -42789,7 +42847,7 @@ function foreign(root2, device, read3) {
       const part = slice(path, from, size3);
       const end2 = part.lastIndexOf(10) + 1;
       if (end2 < part.length) open3 = key;
-      const got = parse3(part.subarray(0, end2).toString("utf8"));
+      const got = parse4(part.subarray(0, end2).toString("utf8"));
       for (const rec of got.recs) {
         if (rec.device === dir) recs.push(rec);
         else bad++;
@@ -42801,12 +42859,12 @@ function foreign(root2, device, read3) {
   return { recs, bad, open: open3, read: next };
 }
 function inbox(root2, seen) {
-  const base = join3(root2, "inbox");
+  const base = join4(root2, "inbox");
   const out = [];
   for (const name of isDir(base) ? fs2.readdirSync(base).sort() : []) {
-    const size3 = fs2.lstatSync(join3(base, name), { throwIfNoEntry: false });
+    const size3 = fs2.lstatSync(join4(base, name), { throwIfNoEntry: false });
     if (!size3?.isFile() || name.startsWith(".") || seen[name] === size3.size) continue;
-    out.push({ name, size: size3.size, text: size3.size > NOTE_BYTES2 ? "" : fs2.readFileSync(join3(base, name), "utf8") });
+    out.push({ name, size: size3.size, text: size3.size > NOTE_BYTES2 ? "" : fs2.readFileSync(join4(base, name), "utf8") });
   }
   return out;
 }
@@ -42848,9 +42906,9 @@ async function take(engine, state, root2) {
   const files2 = [...lines2].map(([path, rows]) => ({ path, text: `${rows.join("\n")}
 `, append: true }));
   const sent2 = [...lines2.values()].reduce((n, rows) => n + rows.length, 0);
-  if (sent2 || !isFile(join3(root2, INDEX3)) || !isFile(join3(root2, README2))) {
+  if (sent2 || !isFile(join4(root2, INDEX3)) || !isFile(join4(root2, README2))) {
     for (const [path, text3] of Object.entries({ [README2]: readme(), ...pages(store.all(), [], at2) })) {
-      if (!isFile(join3(root2, path)) || fs2.readFileSync(join3(root2, path), "utf8") !== text3) files2.push({ path, text: text3, append: false });
+      if (!isFile(join4(root2, path)) || fs2.readFileSync(join4(root2, path), "utf8") !== text3) files2.push({ path, text: text3, append: false });
     }
   }
   const said2 = [logs.bad ? `${count2(logs.bad, "line")} in the logs of other computers could not be read and ${logs.bad === 1 ? "was" : "were"} passed over.` : "", logs.open ? `The last line of ${logs.open} is not complete, so that line is read at a later sync.` : ""].filter(Boolean).join(" ");
@@ -42873,7 +42931,7 @@ function write2(root2, files2) {
     for (const f of files2) {
       let file3 = root2;
       for (const part of f.path.split("/")) {
-        file3 = join3(file3, part);
+        file3 = join4(file3, part);
         if (fs2.lstatSync(file3, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Failed(`${file3} is a link, so nothing was written to the mirror folder.`);
       }
       const size3 = fs2.statSync(file3, { throwIfNoEntry: false })?.size ?? null;
@@ -42957,19 +43015,19 @@ async function stored(fn) {
 }
 function real(path) {
   const rest = [];
-  for (let at2 = resolve(path); ; at2 = dirname2(at2)) {
+  for (let at2 = resolve2(path); ; at2 = dirname2(at2)) {
     try {
-      return join3(fs2.realpathSync(at2), ...rest);
+      return join4(fs2.realpathSync(at2), ...rest);
     } catch {
-      if (dirname2(at2) === at2) return resolve(path);
+      if (dirname2(at2) === at2) return resolve2(path);
       rest.unshift(basename2(at2));
     }
   }
 }
 function program(name) {
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-    const path = join3(dir, process.platform === "win32" ? `${name}.exe` : name);
-    if (isAbsolute2(dir) && fs2.statSync(path, { throwIfNoEntry: false })?.isFile()) return path;
+    const path = join4(dir, process.platform === "win32" ? `${name}.exe` : name);
+    if (isAbsolute3(dir) && fs2.statSync(path, { throwIfNoEntry: false })?.isFile()) return path;
   }
   return null;
 }
@@ -42996,21 +43054,21 @@ function github(target, io) {
 }
 function place(target, io) {
   const written = "The folders log and pages and the file README.md are written there at each sync, and the memory file stays on this computer.";
-  if (target === "github") return github(join3(folder(), "mirror"), io);
+  if (target === "github") return github(join4(folder(), "mirror"), io);
   if (target === "icloud") {
-    const drive = [join3(homedir2(), "Library", "Mobile Documents", "com~apple~CloudDocs"), join3(homedir2(), "iCloudDrive")].find(isFolder);
+    const drive = [join4(homedir3(), "Library", "Mobile Documents", "com~apple~CloudDocs"), join4(homedir3(), "iCloudDrive")].find(isFolder);
     if (!drive) {
       io.say("iCloud Drive was not found in the home folder, so no mirror was turned on.");
       return null;
     }
-    const dir2 = join3(drive, "agent-ctx");
+    const dir2 = join4(drive, "agent-ctx");
     const make = () => {
       fs2.mkdirSync(dir2, { recursive: true });
       return null;
     };
     return { folder: dir2, make, lines: [`The mirror is turned on for the folder ${dir2} in iCloud Drive.`, written] };
   }
-  const dir = resolve(target);
+  const dir = resolve2(target);
   if (!isFolder(dir)) {
     io.say(`${dir} is not a folder on this computer, so no mirror was turned on.`);
     return null;
@@ -43020,8 +43078,8 @@ function place(target, io) {
 function refused(dir) {
   const mine = real(folder());
   const there = real(dir);
-  if (there !== join3(mine, "mirror") && (there === mine || mine.startsWith(there + sep) || there.startsWith(mine + sep))) return `The folder ${dir} contains the agent-ctx folder of this computer or lies inside that folder, so no mirror was turned on there.`;
-  const other = (isFolder(there) ? fs2.readdirSync(there) : []).sort().find((name) => !KNOWN.has(name) && !CLOUD.test(name));
+  if (there !== join4(mine, "mirror") && (there === mine || mine.startsWith(there + sep) || there.startsWith(mine + sep))) return `The folder ${dir} contains the agent-ctx folder of this computer or lies inside that folder, so no mirror was turned on there.`;
+  const other = (isFolder(there) ? fs2.readdirSync(there) : []).sort().find((name) => !KNOWN2.has(name) && !CLOUD.test(name));
   return other === void 0 ? null : `The folder ${dir} holds other files such as ${other.replace(/[^\w.-]+/g, "").slice(0, 40)}, so no mirror was turned on there. A mirror needs an empty folder or a folder that already holds a mirror.`;
 }
 async function turn(target, io, renew, lines2) {
@@ -43074,7 +43132,7 @@ async function restore(target, io) {
     io.say("The memory on this computer is not empty, so nothing was restored and nothing was overwritten.");
     return 1;
   }
-  const known3 = target ?? before.state?.folder ?? [join3(folder(), "mirror"), join3(homedir2(), "Library", "Mobile Documents", "com~apple~CloudDocs", "agent-ctx"), join3(homedir2(), "iCloudDrive", "agent-ctx")].find(isFolder);
+  const known3 = target ?? before.state?.folder ?? [join4(folder(), "mirror"), join4(homedir3(), "Library", "Mobile Documents", "com~apple~CloudDocs", "agent-ctx"), join4(homedir3(), "iCloudDrive", "agent-ctx")].find(isFolder);
   if (!known3) {
     io.say(`No mirror was found for this computer. Type ${io.me} restore github, ${io.me} restore icloud or ${io.me} restore FOLDER.`);
     return 1;
@@ -43117,7 +43175,7 @@ async function command(name, args2, io) {
   io.say(`The mirror is on in ${dir}.`, (await sync2()).line);
   return 0;
 }
-var STATE2, LOCK, READ, INBOX, LOCK_MS, GIT_MS, GH_MS, DAY4, NOTE_BYTES2, DEVICE2, MONTH, REPO, MESSAGE, INDEX3, README2, WRITTEN, KNOWN, CLOUD, BROWSER, WAITS, OFF, BUSY, BROKE2, Failed, count2, isDir, isFile, isFolder, fresh;
+var STATE2, LOCK, READ, INBOX, LOCK_MS, GIT_MS, GH_MS, DAY4, NOTE_BYTES2, DEVICE2, MONTH, REPO, MESSAGE, INDEX3, README2, WRITTEN, KNOWN2, CLOUD, BROWSER, WAITS, OFF, BUSY, BROKE2, Failed, count2, isDir, isFile, isFolder, fresh;
 var init_sync = __esm({
   "local/src/sync.ts"() {
     "use strict";
@@ -43140,7 +43198,7 @@ var init_sync = __esm({
     INDEX3 = "pages/index.md";
     README2 = "README.md";
     WRITTEN = ["log", "pages", README2];
-    KNOWN = /* @__PURE__ */ new Set([...WRITTEN, "inbox", ".git", ".gitignore", ".gitattributes", ".DS_Store", "LICENSE"]);
+    KNOWN2 = /* @__PURE__ */ new Set([...WRITTEN, "inbox", ".git", ".gitignore", ".gitattributes", ".DS_Store", "LICENSE"]);
     CLOUD = /^\..+\.icloud$/;
     BROWSER = who("browser");
     WAITS = /* @__PURE__ */ new Set([SAY.minute, SAY.day, SAY.stored, SAY.full, SAY.agents, SAY.projects]);
@@ -46066,7 +46124,7 @@ import { spawn } from "node:child_process";
 import { createHash as createHash2, randomBytes as randomBytes3, timingSafeEqual } from "node:crypto";
 import fs3 from "node:fs";
 import { createServer as createServer2 } from "node:http";
-import { dirname as dirname3, extname, join as join4 } from "node:path";
+import { dirname as dirname3, extname, join as join5 } from "node:path";
 import { gunzipSync } from "node:zlib";
 function opener(platform, address) {
   if (platform === "darwin") return ["open", address];
@@ -46107,8 +46165,8 @@ function unpack(packed) {
 }
 async function files() {
   const named2 = process.env.AGENT_CTX_PAGE_DIR;
-  const dir = named2 || join4(folder(), "app", "page");
-  if (fs3.existsSync(join4(dir, "index.html"))) return dir;
+  const dir = named2 || join5(folder(), "app", "page");
+  if (fs3.existsSync(join5(dir, "index.html"))) return dir;
   if (named2) {
     say2(`No page files were found in ${dir}, so nothing was started.`);
     return null;
@@ -46138,7 +46196,7 @@ async function files() {
   const temp = `${dir}.${process.pid}.tmp`;
   try {
     for (const [name, data] of entries) {
-      const to = join4(temp, ...name.split("/"));
+      const to = join5(temp, ...name.split("/"));
       fs3.mkdirSync(dirname3(to), { recursive: true, mode: 448 });
       fs3.writeFileSync(to, data, { mode: 420 });
     }
@@ -46154,7 +46212,7 @@ async function files() {
 }
 function shield(dir) {
   const out = { "cache-control": "no-store" };
-  for (const line3 of (text(join4(dir, "_headers")) ?? "").split("\n")) {
+  for (const line3 of (text(join5(dir, "_headers")) ?? "").split("\n")) {
     const row = /^\s+([A-Za-z-]+):\s*(\S.*?)\s*$/.exec(line3);
     if (row && SHIELD.includes(row[1].toLowerCase())) out[row[1].toLowerCase()] = row[2];
   }
@@ -46299,7 +46357,7 @@ async function page(kit) {
       return reply2(res, 404, PLAIN3, "Not found.\n");
     }
     const parts = name === "/" ? ["index.html"] : name.slice(1).split("/");
-    const at2 = parts.every((part) => PART.test(part)) ? join4(dir, ...parts) : "";
+    const at2 = parts.every((part) => PART.test(part)) ? join5(dir, ...parts) : "";
     if (!at2 || !fs3.statSync(at2, { throwIfNoEntry: false })?.isFile()) return reply2(res, 404, PLAIN3, "Not found.\n");
     reply2(res, 200, TYPES[extname(at2)] ?? "application/octet-stream", req.method === "HEAD" ? "" : fs3.readFileSync(at2));
   };
@@ -46417,16 +46475,16 @@ __export(cli_exports, {
 });
 import { spawnSync as spawnSync2 } from "node:child_process";
 import fs4 from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { delimiter as delimiter2, dirname as dirname4, isAbsolute as isAbsolute3, join as join5 } from "node:path";
+import { homedir as homedir4 } from "node:os";
+import { delimiter as delimiter2, dirname as dirname4, isAbsolute as isAbsolute4, join as join6 } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 function node2() {
   const real4 = fs4.realpathSync(process.execPath);
   for (const dir of (process.env.PATH ?? "").split(delimiter2)) {
-    const named2 = join5(dir, process.platform === "win32" ? "node.exe" : "node");
+    const named2 = join6(dir, process.platform === "win32" ? "node.exe" : "node");
     try {
-      if (isAbsolute3(dir) && fs4.realpathSync(named2) === real4) return named2;
+      if (isAbsolute4(dir) && fs4.realpathSync(named2) === real4) return named2;
     } catch {
       continue;
     }
@@ -46435,7 +46493,7 @@ function node2() {
 }
 function paths() {
   const platform = process.platform === "darwin" || process.platform === "win32" ? process.platform : "linux";
-  return { home: homedir3(), app: join5(folder(), "app", FILES[0]), node: PROGRAM ? "" : node2(), platform, state: folder() };
+  return { home: homedir4(), app: join6(folder(), "app", FILES[0]), node: PROGRAM ? "" : node2(), platform, state: folder() };
 }
 function enter(line3) {
   say3(line3);
@@ -46458,9 +46516,9 @@ async function agreed(yes) {
 function program2(p) {
   const to = dirname4(p.app);
   const same5 = (name) => {
-    const [here, there] = [source(name), join5(to, name)];
+    const [here2, there] = [source(name), join6(to, name)];
     if (!fs4.existsSync(there)) return false;
-    return fs4.realpathSync(there) === fs4.realpathSync(here) || fs4.statSync(there).size === fs4.statSync(here).size && fs4.readFileSync(there).equals(fs4.readFileSync(here));
+    return fs4.realpathSync(there) === fs4.realpathSync(here2) || fs4.statSync(there).size === fs4.statSync(here2).size && fs4.readFileSync(there).equals(fs4.readFileSync(here2));
   };
   const missing = FILES.filter((name) => !fs4.existsSync(source(name)));
   return { to, missing, stale: missing.length ? [] : FILES.filter((name) => !same5(name)) };
@@ -46469,15 +46527,15 @@ function place2(to, names) {
   fs4.mkdirSync(dirname4(to), { recursive: true, mode: 448 });
   fs4.mkdirSync(to, { recursive: true, mode: 448 });
   for (const name of names) {
-    const temp = join5(to, `${name}.tmp`);
+    const temp = join6(to, `${name}.tmp`);
     fs4.copyFileSync(source(name), temp);
     fs4.chmodSync(temp, name.endsWith(".txt") ? 420 : 493);
-    fs4.renameSync(temp, join5(to, name));
+    fs4.renameSync(temp, join6(to, name));
   }
 }
 function clear(to) {
-  fs4.rmSync(join5(to, "page"), { recursive: true, force: true });
-  for (const name of [...BUILT, ONE]) for (const path of [join5(to, name), join5(to, `${name}.tmp`)]) fs4.rmSync(path, { force: true });
+  fs4.rmSync(join6(to, "page"), { recursive: true, force: true });
+  for (const name of [...BUILT, ONE]) for (const path of [join6(to, name), join6(to, `${name}.tmp`)]) fs4.rmSync(path, { force: true });
   try {
     fs4.rmdirSync(to);
   } catch {
@@ -46543,7 +46601,7 @@ async function install(yes) {
 async function uninstall(yes) {
   const p = paths();
   const found = detect(p);
-  const recorded = fs4.existsSync(join5(p.home, ".claude", "plugins", "installed_plugins.json"));
+  const recorded = fs4.existsSync(join6(p.home, ".claude", "plugins", "installed_plugins.json"));
   const changes2 = AGENTS2.flatMap((agent) => unplan(agent, p)).filter((change) => change.run?.[1] !== "plugin" || recorded && found.includes("claude-code"));
   const edits = changes2.filter(real3);
   const notes = changes2.filter((change) => !real3(change)).map((change) => change.what);
@@ -46743,7 +46801,7 @@ var init_cli = __esm({
     named = (agents) => list3(agents.map((agent) => NAMES[agent]));
     text2 = (path) => fs4.existsSync(path) ? fs4.readFileSync(path, "utf8") : null;
     real3 = (change) => !!change.run || change.after !== change.before;
-    source = (name) => PROGRAM || join5(dirname4(fileURLToPath(import.meta.url)), name);
+    source = (name) => PROGRAM || join6(dirname4(fileURLToPath(import.meta.url)), name);
     about = () => usage().map((line3) => line3.replace(/^agent-ctx(?= [a-z])/, typed()));
   }
 });

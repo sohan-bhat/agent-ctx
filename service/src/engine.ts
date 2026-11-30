@@ -305,7 +305,7 @@ export class Engine {
     return null;
   }
 
-  private project(w: Where, now: number): string | null {
+  private project(w: Where, now: number, peek = false): string | null {
     this.refusal = null;
     const rawFolder = typeof w.folder === 'string' ? w.folder.trim() : '';
     const repo = typeof w.repo === 'string' ? w.repo.trim() : '';
@@ -333,6 +333,7 @@ export class Engine {
     const resolved = resolveProject({ repo: remote ?? undefined, folder }, known);
     const r = { ...resolved, key: redact(resolved.key) };
     if (!this.projectKeys.has(r.key) && !this.store.q('SELECT key FROM projects WHERE key = ?', r.key).length) {
+      if (peek) return null;
       const name = projectName(r.key);
       const n = rowBytes(r.key, name);
       if (!this.makeRoomForProject() || !this.room(n)) {
@@ -654,14 +655,15 @@ export class Engine {
     for (const id of ids) this.store.q('DELETE FROM queue WHERE item = ?', id);
   }
 
-  async recall(c: Caller, a: RecallArgs, tool = false): Promise<Result> {
+  async recall(c: Caller, a: RecallArgs, tool = false, peek = false): Promise<Result> {
     return this.measure(async () => {
       const now = this.now();
       const stop = await this.gate(c, now, 'read', a);
       if (stop) return stop;
       try {
-        const project = this.project(a, now);
+        const project = this.project(a, now, peek);
         const query = (a.query ?? '').trim();
+        if (!project && peek) return { ok: true, text: '', noProject: true };
         if (!project && this.refusal) return { ok: false, text: this.refusal };
         if (!project) return this.placeless(!query, now);
         const queued = this.queued(project);

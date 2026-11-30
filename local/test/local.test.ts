@@ -82,8 +82,8 @@ class Agent {
   private waiting = new Map<number, (m: Json) => void>();
   private gone: Promise<number | null>;
 
-  constructor(name: string, where: Place) {
-    this.child = spawn(process.execPath, [BUNDLE, 'mcp', '--agent', name], { env: envOf(where), stdio: ['pipe', 'pipe', 'pipe'] });
+  constructor(name: string, where: Place, cwd = where.HOME) {
+    this.child = spawn(process.execPath, [BUNDLE, 'mcp', '--agent', name], { env: envOf(where), cwd, stdio: ['pipe', 'pipe', 'pipe'] });
     started.push(this.child);
     this.child.stderr.on('data', (d) => (this.err += String(d)));
     this.child.stdout.on('data', (d) => {
@@ -129,8 +129,8 @@ class Agent {
   }
 }
 
-async function open(name: string, where: Place): Promise<Agent> {
-  const a = new Agent(name, where);
+async function open(name: string, where: Place, cwd?: string): Promise<Agent> {
+  const a = new Agent(name, where, cwd);
   const r = await a.start();
   assert.ok(r.result, a.err);
   return a;
@@ -185,6 +185,88 @@ test('tools/list over stdio equals the tool list of the Worker character for cha
   assert.deepEqual(listed.map((t) => t.name), ['recall', 'checkpoint', 'handoff', 'rule', 'event']);
   assert.equal(JSON.stringify(listed), JSON.stringify(toolList()));
   assert.equal(await a.stop(), 0);
+});
+
+async function kiln(where: Place): Promise<string> {
+  const shop = join(where.HOME, 'work', 'kiln');
+  mkdirSync(shop, { recursive: true });
+  const writer = await open('claude-code', where);
+  const saved = await writer.call('checkpoint', { folder: shop, goal: 'Glaze the kiln shelf', decisions: ['use cone 6 because cone 10 warps the shelf'] });
+  assert.equal(saved.isError, false);
+  assert.equal(await writer.stop(), 0);
+  return shop;
+}
+
+test('the memory of the folder a server starts in stands in the instructions for an agent with no hook, and no folder without memory gets a project', async () => {
+  const where = place();
+  const shop = await kiln(where);
+  const bare = join(where.HOME, 'work', 'attic');
+  mkdirSync(bare);
+  const said = async (name: string, cwd?: string) => {
+    const a = new Agent(name, where, cwd);
+    const text = ((await a.start()).result as { instructions: string }).instructions;
+    assert.equal(await a.stop(), 0);
+    return text;
+  };
+  const goose = await said('goose', shop);
+  assert.ok(goose.startsWith(`${INSTRUCTIONS}\n\n`), goose);
+  assert.match(goose, /Glaze the kiln shelf/);
+  assert.match(goose, /cone 6 because cone 10 warps the shelf/);
+  assert.equal(await said('claude-code', shop), INSTRUCTIONS);
+  assert.equal(await said('antigravity', shop), INSTRUCTIONS);
+  assert.equal(await said('goose'), INSTRUCTIONS);
+  assert.equal(await said('goose', bare), INSTRUCTIONS);
+  assert.deepEqual(rows<{ name: string }>(where, 'SELECT name FROM projects').map((r) => r.name), ['kiln']);
+});
+
+test('a recall with no place, with a relative folder or with a repository address that the folder does not have reads the folder the server started in', async () => {
+  const where = place();
+  const shop = await kiln(where);
+  const asked = async (name: string, args: Json) => {
+    const a = await open(name, where, shop);
+    const text = (await a.call('recall', args)).text;
+    assert.equal(await a.stop(), 0);
+    return text;
+  };
+  for (const [name, args] of [['claude-code', {}], ['antigravity', { folder: '.' }], ['claude-code', { repo: ['https://github.com', 'made', 'up.git'].join('/') }], ['antigravity', { folder: 'no-such-folder' }]] as [string, Json][]) {
+    assert.match(await asked(name, args), /Glaze the kiln shelf/, JSON.stringify(args));
+  }
+  const far = await open('claude-code', where);
+  assert.doesNotMatch((await far.call('recall', {})).text, /Glaze the kiln shelf/);
+  assert.equal(await far.stop(), 0);
+  const writer = await open('copilot', where, shop);
+  assert.equal((await writer.call('checkpoint', { folder: '.', goal: 'Fire the test tiles' })).isError, false);
+  assert.equal(await writer.stop(), 0);
+  assert.deepEqual(rows<{ name: string }>(where, 'SELECT name FROM projects').map((r) => r.name), ['kiln']);
+  assert.match(await asked('claude-code', {}), /Fire the test tiles/);
+});
+
+test('the first recall of a server that comes with a query still brings the handoff of the project, once and with no part twice', async () => {
+  const where = place();
+  const shop = await kiln(where);
+  const writer = await open('claude-code', where);
+  for (const [n, goal] of ['Mix the slip for the blue bowls', 'Repair the pug mill belt', 'Order cone packs for March', 'Clean the spray booth filter', 'Label the test tiles', 'Fix the wheel pedal'].entries()) {
+    assert.equal((await writer.call('checkpoint', { folder: shop, goal, decisions: [`choice ${n} because of reason ${n}`], key: `k${n}` })).isError, false);
+  }
+  assert.equal((await writer.call('handoff', { folder: shop, goal: 'Finish the March firing', next: 'Load the kiln for cone 6' })).isError, false);
+  assert.equal(await writer.stop(), 0);
+  const reader = await open('cursor', where);
+  const plain = (await reader.call('recall', { folder: shop })).text;
+  assert.equal(await reader.stop(), 0);
+  assert.match(plain, /Finish the March firing/);
+  assert.doesNotMatch(plain, /Repair the pug mill belt/);
+  const a = await open('codex', where);
+  const first = (await a.call('recall', { folder: shop, query: 'pug mill belt' })).text;
+  assert.ok(first.startsWith(`${plain}\n\n`), first);
+  assert.match(first.slice(plain.length), /Repair the pug mill belt/);
+  const second = (await a.call('recall', { folder: shop, query: 'pug mill belt' })).text;
+  assert.doesNotMatch(second, /Finish the March firing/);
+  assert.match(second, /Repair the pug mill belt/);
+  assert.equal(await a.stop(), 0);
+  const b = await open('gemini', where);
+  const same = (await b.call('recall', { folder: shop, query: 'March firing kiln' })).text;
+  assert.equal(same.split('Finish the March firing').length, 2, same);
+  assert.equal(await b.stop(), 0);
 });
 
 test('a checkpoint saved through one process comes back from recall in another as quoted data that names the saving agent', async () => {

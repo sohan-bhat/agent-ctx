@@ -2739,7 +2739,7 @@ var init_engine = __esm({
         this.push({ type: "agent", agent });
         return null;
       }
-      project(w, now) {
+      project(w, now, peek = false) {
         this.refusal = null;
         const rawFolder = typeof w.folder === "string" ? w.folder.trim() : "";
         const repo = typeof w.repo === "string" ? w.repo.trim() : "";
@@ -2767,6 +2767,7 @@ var init_engine = __esm({
         const resolved = resolveProject({ repo: remote ?? void 0, folder: folder2 }, known2);
         const r = { ...resolved, key: redact(resolved.key) };
         if (!this.projectKeys.has(r.key) && !this.store.q("SELECT key FROM projects WHERE key = ?", r.key).length) {
+          if (peek) return null;
           const name2 = projectName(r.key);
           const n = rowBytes(r.key, name2);
           if (!this.makeRoomForProject() || !this.room(n)) {
@@ -3066,14 +3067,15 @@ var init_engine = __esm({
       unqueue(ids) {
         for (const id of ids) this.store.q("DELETE FROM queue WHERE item = ?", id);
       }
-      async recall(c, a, tool = false) {
+      async recall(c, a, tool = false, peek = false) {
         return this.measure(async () => {
           const now = this.now();
           const stop = await this.gate(c, now, "read", a);
           if (stop) return stop;
           try {
-            const project = this.project(a, now);
+            const project = this.project(a, now, peek);
             const query = (a.query ?? "").trim();
+            if (!project && peek) return { ok: true, text: "", noProject: true };
             if (!project && this.refusal) return { ok: false, text: this.refusal };
             if (!project) return this.placeless(!query, now);
             const queued = this.queued(project);

@@ -174,10 +174,12 @@ function user(text: string) {
 
 export const TOOL_CHARS = JSON.stringify(toolList()).length;
 
-export function createServer(reach: Reach, version: string): McpServer {
+export const KNOWN = 'The memory of this folder from earlier sessions follows, as recall gives it.';
+
+export function createServer(reach: Reach, version: string, known = ''): McpServer {
   const server = new McpServer(
     { name: 'agent-ctx', version },
-    { instructions: INSTRUCTIONS, maxToolInputElements: 400, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } }, requestState: { verify: (state, ctx) => reach.state().verify(state, ctx) } },
+    { instructions: known ? `${INSTRUCTIONS}\n\n${KNOWN}\n\n${known}` : INSTRUCTIONS, maxToolInputElements: 400, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } }, requestState: { verify: (state, ctx) => reach.state().verify(state, ctx) } },
   );
   server.registerTool('recall', { description: DESCRIBE.recall, inputSchema: SCHEMA.recall, annotations: ANNOTATIONS.recall, _meta: META.recall }, (args, ctx) =>
     run(reach, ctx, (s, who) => s.recall(who, args, true), EMPTY_RECALL, args),
