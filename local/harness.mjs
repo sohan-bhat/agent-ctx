@@ -89,7 +89,7 @@ export const AGENTS = {
     how: 'server in .kiro/settings/mcp.json of the project',
     list: ['mcp', 'list', 'global'],
     attach: (ctx) => ({ files: { '.kiro/settings/mcp.json': page({ mcpServers: { [NAME]: { ...entry('kiro', ctx), disabled: false } } }) } }),
-    args: (o) => ['chat', '--no-interactive', '--trust-all-tools', '--trust-workspace', '--output-format', 'stream-json', o.prompt],
+    args: (o) => ['chat', '--no-interactive', '--trust-all-tools', '--trust-workspace', '--require-mcp-startup', '--output-format', 'stream-json', o.prompt],
   },
   cursor: {
     name: 'Cursor',
