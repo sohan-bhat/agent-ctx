@@ -392,6 +392,7 @@
 
 .site-tested {
   --cap: 0.668em;
+  position: relative;
   container: tested / inline-size;
   padding-top: clamp(3.5rem, 9svh, 6rem);
 }
