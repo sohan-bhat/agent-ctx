@@ -42,12 +42,14 @@ const MARKS = {
   'kiro.svg': '774cbc1c7ecec8c935a6091595583d7a92fc8289d6f1db3f071c0f50c61c369f',
   'meta.svg': '9c354dc7d40f7862df2dfb34df05ae08c3e956d55a450379803d6cac6878a63e',
   'mistral.svg': '1455a231b2ffd9b9bc8174e5f516fe3940107a566507353f4a55323b41e34773',
+  'opencode-on-dark.svg': '502ff18efbef0432d8a702481669767c0738d744d18c45d6c3bd3b776d2d6a8e',
+  'opencode-on-light.svg': '8fb1cffb7171c85d4c12a8219250f31a397e316b53e94ca14c171452eb3efed7',
   'warp.svg': 'cbf3e7d8bffb3133e323e09f85906e6be4ccda285b490ab366d174c7ce291848',
   'zed-on-dark.svg': 'c15e0ebdc5487158da18a0606939b7e0df900f801e7982724bc12aee53155869',
   'zed-on-light.svg': '6e765c7cf630c8acd064146127e36a061b59b1bd206ea4870e4285ba59fdace4',
 };
 const GONE = ['5b8121138dcb017642ccf15d9f5cda738e61d8d70a12277c9cf5aeec3e575e81', '5b5d0cfd07cb79ba5d299d80b754e7c91d782dc1199811688dec67a0a11ba240'];
-const WEARS = { 'Claude Code': 'claude', Cursor: 'cursor-on', Codex: 'codex-on', Antigravity: 'antigravity', 'Grok Build': 'grok-on', 'Muse Code': 'meta', 'GitHub Copilot': 'github-on', Devin: 'devin-on', Kiro: 'kiro', Junie: 'junie', Zed: 'zed-on', Cline: 'cline-on', Warp: 'warp', goose: 'goose-on', Droid: 'factory', 'Mistral Vibe': 'mistral', 'Claude desktop': 'claude' };
+const WEARS = { 'Claude Code': 'claude', Cursor: 'cursor-on', Codex: 'codex-on', Antigravity: 'antigravity', 'Grok Build': 'grok-on', 'Muse Code': 'meta', 'GitHub Copilot': 'github-on', Devin: 'devin-on', Kiro: 'kiro', Junie: 'junie', OpenCode: 'opencode-on', Zed: 'zed-on', Cline: 'cline-on', Warp: 'warp', goose: 'goose-on', Droid: 'factory', 'Mistral Vibe': 'mistral', 'Claude desktop': 'claude' };
 const SANS = ['Typed Sans', 440, 0.943];
 const TIKTOK = ['TikTok Sans', 410, 0.961];
 const FACES = { 'Claude Code': ['Castoro', 400, 1.042], Cursor: ['Hedvig Letters Sans', 400, 0.957], Codex: ['Figtree', 430, 0.995], Antigravity: ['Google Sans Flex', 400, 0.976], 'Grok Build': TIKTOK, 'Muse Code': ['Google Sans Flex', 400, 0.976], 'GitHub Copilot': SANS, Devin: ['Google Sans Flex', 400, 0.976], Kiro: ['Nunito Sans', 400, 1.021], Junie: ['JetBrains Mono', 420, 0.905], OpenCode: ['Roboto Mono', 400, 0.943], Zed: ['Typed Serif', 400, 0.961], Cline: ['Stack Sans Headline', 330, 0.888], Warp: ['Azeret Mono', 350, 0.905], goose: SANS, Amp: TIKTOK, Droid: ['Geist', 420, 0.939], 'Mistral Vibe': TIKTOK, 'Claude desktop': ['Castoro', 400, 1.042] };
@@ -153,14 +155,16 @@ const MEASURED = fs.existsSync(TESTED) ? JSON.parse(fs.readFileSync(TESTED, 'utf
 const TABLE = MEASURED.rows ?? [];
 const TABLED = [[1440, 900], [390, 664], [360, 640]];
 const SQUARED = 384;
-const HEADING = 'Details carried over to the next agent';
+const HEADING = 'Context carried over to the next agent';
 const HEADS = ['with agent-ctx', 'without'];
-const CAPTION = `${TABLE[0]?.with[1]} details in ${MEASURED.jobs} jobs, about ${MEASURED.tokens} tokens of memory`;
+const CAPTION = `${MEASURED.jobs} jobs with ${TABLE[0]?.with?.[1]} details and ${MEASURED.tokens?.toLocaleString('en-US')} tokens`;
 const share = ([right, all]) => `${Math.round((right / all) * 100)}%`;
+const tok = (n) => `${n.toLocaleString('en-US')} tokens`;
+const parts = (r, k) => (r.guess ? ['', `${k ? '' : '~'}${tok(r.tokens[k])}`] : [share(k ? r.without : r.with), tok(r.tokens[k])]);
 const ASKED = 'Which agents work with agent-ctx?';
 const ROOM_ASKED = 'Does the memory fill the context window of an agent?';
-const ROOM_ANSWER = 'A new session gets one small block of at most 3,000 characters, about 750 tokens, with the last handoff, the accepted rules and the most recent work, however large the memory is. Everything else stays in the memory file until the agent asks for a topic, and each such answer is capped at 2,400 characters, about 600 tokens.';
-const ANSWER = 'Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe and goose were tested with the real programs on 2026-11-29, and the table above has the share of the rules of each job that reached the next agent. In a first test that day 3 of 3 jobs were carried on right in Cursor, and Cursor has no row yet, since the free plan of Cursor was used up before the second test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.';
+const ROOM_ANSWER = 'No, a new session gets at most 3,000 characters, about 750 tokens, and each later lookup adds at most 2,400 characters, about 600 tokens.';
+const ANSWER = 'Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe, goose, Cursor, Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app, on macOS and Linux.';
 
 const results = [];
 
@@ -990,9 +994,9 @@ async function walk(b, site, w, h, scheme) {
     const acts = await keys(page);
     const least = Math.min(...Object.values(acts.tokens).map((v) => apart(hex(v), token[1])));
     check(
-      `${tag} the pink of a save, the blue of a read and the lime of a rule each have a contrast of at least 4.5 to 1 against the ground, and in the still line the words Notes are there are blue and the words one rule are lime`,
-      least >= 4.5 && acts.words.map((v) => v.slice(0, 2).join(' as ')).join(', ') === 'Notes are there as read, one rule as rule' && acts.words.every((v) => v[2] === acts.tokens[v[1]]) && new Set(Object.values(acts.tokens)).size === 3,
-      `${Object.entries(acts.tokens).map(([k, v]) => `${k} ${hex(v)} at ${apart(hex(v), token[1]).toFixed(1)} to 1`).join(', ')}, words ${acts.words.map((v) => `${v[0]} in ${v[2]}`).join(' and ') || 'none'}`,
+      `${tag} the pink of a save, the blue of a read and the lime of a rule each have a contrast of at least 4.5 to 1 against the ground, and no line of words stands under the still picture`,
+      least >= 4.5 && acts.line.trim() === '' && !acts.words.length && new Set(Object.values(acts.tokens)).size === 3,
+      `${Object.entries(acts.tokens).map(([k, v]) => `${k} ${hex(v)} at ${apart(hex(v), token[1]).toFixed(1)} to 1`).join(', ')}, still line "${acts.line.trim()}"`,
     );
     check(
       `${tag} the frame of the rule is drawn in the lime token of a hue between 62 and 80 degrees with a contrast of at least 3 to 1 against the ground, in both themes, and no lime is drawn before the rule`,
@@ -1071,17 +1075,17 @@ async function walk(b, site, w, h, scheme) {
     const s = await shape(page);
     check(`${tag} the page has exactly one h1 and two h2, the heading of the table and then FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.join(' | ') === `${HEADING} | FAQ`, `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
     const sentences = (a) => (a.match(/[.!?](?=\s|$)/g) ?? []).length;
-    const weak = s.items.filter((i) => !i.q.endsWith('?') || i.a.length < 20 || sentences(i.a) < 1 || sentences(i.a) > (i.q === ASKED ? 4 : 2));
-    check(`${tag} ten questions exist and each has an answer of one or two sentences, apart from the answer about the agents with four`, s.items.length === 10 && !weak.length && sentences(s.items.find((i) => i.q === ASKED)?.a ?? '') === 4, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
+    const weak = s.items.filter((i) => !i.q.endsWith('?') || i.a.length < 20 || sentences(i.a) !== 1);
+    check(`${tag} ten questions exist and each has an answer of one sentence`, s.items.length === 10 && !weak.length, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
     const rowed = s.rows.length === 10;
     const honest = s.items.find((v) => v.q === 'Is agent-ctx made by one of these companies?');
-    check(`${tag} one FAQ row says that agent-ctx is independent of every company named on the page and that Junie and the Junie logo belong to JetBrains, with one link to www.jetbrains.com in the style of the other links`, honest?.a === 'agent-ctx is an independent open source project and is not affiliated with, endorsed by or sponsored by any company named on this page. Every product name and logo belongs to the company that owns that product, and Junie and the Junie logo belong to JetBrains.' && honest.links.length === 1 && honest.links[0][0] === 'JetBrains' && honest.links[0][1] === 'https://www.jetbrains.com/' && s.kin.length > 1 && s.kin.every((v) => v === honest.links[0][2]), `${honest?.a ?? 'missing'} with the links ${honest?.links.map((v) => `${v[0]} to ${v[1]} in ${v[2]}`).join(', ') || 'none'} against ${[...new Set(s.kin)].join(' or ')}`);
+    check(`${tag} one FAQ row says that agent-ctx is independent of every company named on the page and that Junie and the Junie logo belong to JetBrains, with one link to www.jetbrains.com in the style of the other links`, honest?.a === 'No, agent-ctx is independent and not endorsed by any company named on this page, and each product name and logo belongs to the company of that product, with Junie and the Junie logo owned by JetBrains.' && honest.links.length === 1 && honest.links[0][0] === 'JetBrains' && honest.links[0][1] === 'https://www.jetbrains.com/' && s.kin.length > 1 && s.kin.every((v) => v === honest.links[0][2]), `${honest?.a ?? 'missing'} with the links ${honest?.links.map((v) => `${v[0]} to ${v[1]} in ${v[2]}`).join(', ') || 'none'} against ${[...new Set(s.kin)].join(' or ')}`);
     const listed = [...new Set(fs.readFileSync(SETUP, 'utf8').split('\n').map((l) => /^\| ([^|`]+?) \| /.exec(l)?.[1]).filter((v) => v && !/^(?:For|The program|The memory)\b/.test(v)).map((v) => v.replace(/^The /, '').replace(/ (?:after the (?:curl|npx) line|on macOS and Linux|on macOS|on Linux|on Windows)$/, '')))];
     const agents = s.items.find((v) => v.q === ASKED)?.a ?? '';
     const ranked = [...TABLE.map((r) => r.name), ...listed.filter((n) => !TABLE.some((r) => r.name === n))];
     const spots = ranked.map((n) => agents.indexOf(n));
     const typedIn = NAMES.map((n) => (n === 'Claude desktop' ? 'Claude desktop app' : n)).filter((n) => !agents.includes(n));
-    check(`${tag} the FAQ row about the agents names every agent of docs/setup.md and every typed name, first the agents of web/src/tested.json in the order of that file and then the other agents in the order of docs/setup.md, and is the text of 2026-11-29 word for word`, listed.length >= 8 && TABLE.length > 0 && spots.every((v, i) => v >= 0 && (!i || v > spots[i - 1])) && !typedIn.length && agents === ANSWER, `${listed.length} agents in docs/setup.md and ${TABLE.length} in web/src/tested.json, ${ranked.filter((n, i) => spots[i] < 0).join(', ') || 'none'} missing, ${typedIn.join(', ') || 'no'} typed name missing, ${spots.every((v, i) => !i || v > spots[i - 1]) ? 'in order' : 'out of order'}, ${agents === ANSWER ? 'the text of 2026-11-29' : `another text, ${agents.slice(0, 60)}`}`);
+    check(`${tag} the FAQ row about the agents names every agent of docs/setup.md and every typed name, first the agents of web/src/tested.json in the order of that file and then the other agents in the order of docs/setup.md, and is one plain list`, listed.length >= 8 && TABLE.length > 0 && spots.every((v, i) => v >= 0 && (!i || v > spots[i - 1])) && !typedIn.length && agents === ANSWER, `${listed.length} agents in docs/setup.md and ${TABLE.length} in web/src/tested.json, ${ranked.filter((n, i) => spots[i] < 0).join(', ') || 'none'} missing, ${typedIn.join(', ') || 'no'} typed name missing, ${spots.every((v, i) => !i || v > spots[i - 1]) ? 'in order' : 'out of order'}, ${agents === ANSWER ? 'the plain list' : `another text, ${agents.slice(0, 60)}`}`);
     if (wide) check(`${tag} every question starts left of the answer of the same row and on the same top line`, rowed && s.rows.every((r) => r.share > 0.25 && r.share < 0.42 && Math.abs(r.top[0] - r.top[1]) <= 2), `${s.rows.length} rows, the answer starts after ${s.rows.map((r) => Math.round(r.share * 100)).join(' ')} percent of the row`);
     else check(`${tag} each answer starts below the question of the same row`, rowed && s.rows.every((r) => r.top[1] >= r.end - 0.5 && Math.abs(r.left[0] - r.left[1]) < 1), `${s.rows.length} rows, ${s.rows.map((r) => Math.round(r.top[1] - r.end)).join(' ')} px under the question`);
     check(`${tag} every FAQ row has a top line of 1 px in the border colour`, rowed && s.rows.every((r) => r.line === `1px solid ${s.rule}`), `${[...new Set(s.rows.map((r) => r.line))].join(' | ')} with the border colour ${s.rule}`);
@@ -1101,7 +1105,7 @@ async function walk(b, site, w, h, scheme) {
     const room = s.items[1] ?? { q: '', a: '' };
     check(
       `${tag} the second question of the FAQ asks whether the memory fills the context window, and the answer names the cap of the first block and the cap of one later answer as the code has them, in characters and in tokens at four characters per token`,
-      room.q === ROOM_ASKED && room.a === ROOM_ANSWER && caps.FIRST_CHARS > 0 && caps.CALL_CHARS > 0 && room.a.includes(`at most ${sized(caps.FIRST_CHARS)}`) && room.a.includes(`capped at ${sized(caps.CALL_CHARS)}`),
+      room.q === ROOM_ASKED && room.a === ROOM_ANSWER && caps.FIRST_CHARS > 0 && caps.CALL_CHARS > 0 && room.a.includes(`at most ${sized(caps.FIRST_CHARS)}`) && room.a.includes(`adds at most ${sized(caps.CALL_CHARS)}`),
       `${room.q} ${room.a.slice(0, 90)}, caps ${caps.FIRST_CHARS} and ${caps.CALL_CHARS} in core/src/model.ts`,
     );
     check(`${tag} no bar and no drawing stands in the FAQ`, s.items.length === 10 && s.bars === 0, `${s.bars} found`);
@@ -1419,7 +1423,7 @@ async function coloured(b, site, w, h) {
       await page.waitForTimeout(after);
       seen[name] = { key: await keys(page), shot: await paint(page), ...(await space(page)) };
     }
-    const want = { save: 'saves a note as save', 'carry on': 'already there as read', find: 'found as read', rule: 'rule as rule', still: 'Notes are there as read, one rule as rule' };
+    const want = { save: 'saves a note as save', 'carry on': 'already there as read', find: 'found as read', rule: 'rule as rule' };
     const worded = Object.entries(want).filter(([name, words]) => {
       const key = seen[name].key;
       return key.words.map((v) => v.slice(0, 2).join(' as ')).join(', ') !== words || !key.words.every((v) => v[2] === key.tokens[v[1]] && key.line.includes(v[0]));
@@ -1431,8 +1435,8 @@ async function coloured(b, site, w, h) {
       `${Object.keys(seen).map(count).join(', ')}, ${seen.save.slabs} note on the way beside ${seen.save.sheets} sheets in save, at most ${Math.max(...Object.values(seen).map((v) => v.shot.odd))} pixels of another hue${errors.length ? `, ${errors[0]}` : ''}`,
     );
     check(
-      `${tag} in each line the words that name the act have the colour of that act, saves a note in pink, already there and found in blue and rule in lime`,
-      !worded.length,
+      `${tag} in each line the words that name the act have the colour of that act, saves a note in pink, already there and found in blue and rule in lime, and the still picture has no line`,
+      !worded.length && seen.still.key.line.trim() === '',
       worded.length ? worded.map(([name]) => `${name} has ${seen[name].key.words.map((v) => `${v[0]} as ${v[1]} in ${v[2]}`).join(' and ') || 'no coloured word'}`).join(', ') : Object.keys(want).map((name) => `${name} with ${seen[name].key.words.map((v) => v[0]).join(' and ')}`).join(', '),
     );
   } finally {
@@ -1562,7 +1566,7 @@ async function still(b, site) {
     const full = await space(page);
     const summed = ((await page.locator('[data-site=moment]').textContent()) ?? '').trim();
     check('reduced motion leaves the demo still after the four moments', t0 === STORY && t1 === STORY && full.sheets === 10 && (await phase(page)) === 'still' && !errors.length, `${secs(t0)} then ${secs(t1)}, ${full.sheets} sheets`);
-    check('with reduced motion the still picture shows the stock, the notes at the agents and the frame with one line, and no frame is drawn after the first', full.sheets === 10 && full.blue === 4 && full.slabs === 8 && full.frames === 1 && summed.length > 20 && !faults([summed]).length && d0 > 0 && d1 === d0, `${full.sheets} sheets, ${full.blue} blue sheets, ${full.slabs} slabs, ${full.frames} frame, "${summed}", ${d1 - d0} draws in 4 seconds`);
+    check('with reduced motion the still picture shows the stock, the notes at the agents and the frame with no line of words, and no frame is drawn after the first', full.sheets === 10 && full.blue === 4 && full.slabs === 8 && full.frames === 1 && summed === '' && d0 > 0 && d1 === d0, `${full.sheets} sheets, ${full.blue} blue sheets, ${full.slabs} slabs, ${full.frames} frame, "${summed}", ${d1 - d0} draws in 4 seconds`);
     await centre(page);
     const word = await worded(page);
     await pressed(page, false).catch(() => {});
@@ -1685,8 +1689,8 @@ async function loop(b, site) {
       const swept = find?.rows.filter((r) => r[7] > 0).at(-1)?.[0] ?? Infinity;
       const last = end.rows.at(-1);
       return {
-        lines: order === 'still, back, save, carry on, find, rule, still' && shown.every((v) => v.length > 10) && new Set(shown).size === 4 && long.every((v) => v >= 6000) && back.rows.at(-1)[11] === '' && last[11].trim().length > 20 && !shown.includes(last[11].trim()),
-        linesText: `${order}, lines for ${long.map(secs).join(', ')}, "${shown.join('" "')}"`,
+        lines: order === 'still, back, save, carry on, find, rule, still' && shown.every((v) => v.length > 10) && new Set(shown).size === 4 && long.every((v) => v >= 6000) && back.rows.at(-1)[11] === '' && last[11].trim() === '',
+        linesText: `${order}, lines for ${long.map(secs).join(', ')}, "${shown.join('" "')}", still line "${last[11].trim()}"`,
         kinds:
           save.rows.at(-1)[4] - save.rows[0][4] === 1 && most(save, 5) === 1 && save.rows.at(-1)[5] === 0 && most(save, 6) === 0 && most(carry, 6) >= 3 && carry.rows.at(-1)[4] === carry.rows[0][4] && most(find, 7) === 1 && most(find, 8) >= 2 && most(find, 6) === 1 && flight > swept && [carry, rule, back, save].every((r) => most(r, 7) === 0 && most(r, 8) === 0) && [save, carry, find].every((r) => most(r, 9) === 0) && rule.rows[0][9] === 0 && rule.rows.at(-1)[9] === 1 && most(rule, 6) === 0,
         kindsText: `save adds ${save.rows.at(-1)[4] - save.rows[0][4]} sheet with ${most(save, 5)} note on the way, carry on has ${most(carry, 6)} notes in flight to one agent, find has ${most(find, 7)} sweep, ${most(find, 8)} lit notes and ${most(find, 6)} note in flight ${Math.round(flight - swept)} ms after the sweep, the frames go from ${rule.rows[0][9]} to ${rule.rows.at(-1)[9]} in rule`,
@@ -1700,7 +1704,7 @@ async function loop(b, site) {
       const el = document.querySelector('[aria-roledescription=space]');
       return [Number(el.dataset.through), Number(el.dataset.lanes)];
     });
-    check('after a press on Watch demo the four lines appear in the order save, carry on, find and rule, each for at least 6 seconds, and the demo names the present moment in an attribute', day.lines, day.linesText);
+    check('after a press on Watch demo the four lines appear in the order save, carry on, find and rule, each for at least 6 seconds, no line stands under the still picture at the end, and the demo names the present moment in an attribute', day.lines, day.linesText);
     check('one note enters the memory in save, at least three notes leave together to one agent in carry on, a sweep and lit notes exist only in find before one note leaves, and the frame stands only from rule on with every lane through the frame', day.kinds && lanes[0] === lanes[1] && lanes[1] === 3, `${day.kindsText}, ${lanes[0]} of ${lanes[1]} lanes through the frame`);
     check('the story takes between 25 and 35 seconds from the press, glides back to the start in steps of at most 3.4 percent of the story, plays once and ends in the still state with the button Watch demo back', day.pace, day.paceText);
     check('no frame is drawn in the calm after a moment', day.calm.every((v) => v === 0), `${day.calm.join(' and ')} draws in the calm after carry on and after rule`);
@@ -2003,7 +2007,7 @@ async function random(b, site) {
       const tones = [await hues(b, site, 'dark', typed.units), await hues(b, site, 'light', two.typed.units)];
       const plain = NAMES.filter((n) => WEARS[n]?.endsWith('-on') || ['warp', 'factory'].includes(WEARS[n]));
       const turn = (a, z) => Math.min(Math.abs(a - z), 360 - Math.abs(a - z));
-      check('Antigravity and Muse Code each draw more than one hue in the box at four times the size, Kiro, Junie and Mistral Vibe draw the hue of the company colour, and the marks of Cursor, Codex, Grok Build and the other names in black and white draw no hue', tones.every((v) => COLOUR.every((n) => v[n] > 1) && Object.entries(TINT).every(([n, hue]) => v[n] >= 1 && turn(v[`${n} top`], hue) <= 4) && plain.length === 10 && plain.every((n) => v[n] === 0)), tones.map((v, i) => `${i ? 'light' : 'dark'} ${NAMES.filter((n) => n in v).map((n) => `${n} ${v[n]}${n in TINT ? ` at ${v[`${n} top`]} degrees` : ''}`).join(', ')}`).join(' and '));
+      check('Antigravity and Muse Code each draw more than one hue in the box at four times the size, Kiro, Junie and Mistral Vibe draw the hue of the company colour, and the marks of Cursor, Codex, Grok Build and the other names in black and white draw no hue', tones.every((v) => COLOUR.every((n) => v[n] > 1) && Object.entries(TINT).every(([n, hue]) => v[n] >= 1 && turn(v[`${n} top`], hue) <= 4) && plain.length === 11 && plain.every((n) => v[n] === 0)), tones.map((v, i) => `${i ? 'light' : 'dark'} ${NAMES.filter((n) => n in v).map((n) => `${n} ${v[n]}${n in TINT ? ` at ${v[`${n} top`]} degrees` : ''}`).join(', ')}`).join(' and '));
     } finally {
       await two.ctx.close();
     }
@@ -2967,7 +2971,9 @@ async function intro(b, site, away) {
 function counted() {
   const names = TABLE.map((r) => r.name);
   const pair = (v) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n)) && v[0] >= 0 && v[1] >= 1 && v[0] <= v[1];
-  check('web/src/tested.json has the count of jobs, the tokens of the memory and one row per agent with a typed name once and two counts of details, each out of six details per job and with no more right details than details', Object.keys(MEASURED).sort().join() === 'jobs,rows,tokens' && Number.isInteger(MEASURED.jobs) && MEASURED.jobs > 0 && Number.isInteger(MEASURED.tokens) && MEASURED.tokens > 0 && MEASURED.tokens < 1000 && TABLE.length > 0 && names.every((n) => NAMES.includes(n)) && new Set(names).size === names.length && TABLE.every((r) => Object.keys(r).sort().join() === 'name,with,without' && pair(r.with) && pair(r.without) && r.with[1] === 6 * MEASURED.jobs && r.without[1] === 6 * MEASURED.jobs), `${TABLE.length} rows${names.length ? `, ${names.join(', ')}` : ''}`);
+  const spent = (r) => Array.isArray(r.tokens) && r.tokens.length === 2 && Number.isInteger(r.tokens[0]) && r.tokens[0] > 0 && r.tokens[0] < 1000 * MEASURED.jobs && r.tokens[1] === 0;
+  const guessed = TABLE.filter((r) => r.guess);
+  check('web/src/tested.json has the count of jobs, the tokens of the first sessions and one row per agent with a typed name once, each measured row with two counts of details out of six per job and the tokens handed over with agent-ctx and none without, and the estimated rows last with tokens alone', Object.keys(MEASURED).sort().join() === 'jobs,rows,tokens' && Number.isInteger(MEASURED.jobs) && MEASURED.jobs > 0 && Number.isInteger(MEASURED.tokens) && TABLE.every((r) => r.tokens?.[0] < MEASURED.tokens) && TABLE.length > guessed.length && names.every((n) => NAMES.includes(n)) && new Set(names).size === names.length && TABLE.every((r, i) => spent(r) && (r.guess ? r.guess === true && Object.keys(r).sort().join() === 'guess,name,tokens' && i >= TABLE.length - guessed.length : Object.keys(r).sort().join() === 'name,tokens,with,without' && pair(r.with) && pair(r.without) && r.with[1] === 6 * MEASURED.jobs && r.without[1] === 6 * MEASURED.jobs)), `${TABLE.length} rows${names.length ? `, ${TABLE.map((r) => `${r.name}${r.guess ? ' estimated' : ''} with ${r.tokens?.join(' and ')} tokens`).join(', ')}` : ''}`);
 }
 
 async function tabled(b, site, w, h, scheme) {
@@ -3077,10 +3083,14 @@ async function tabled(b, site, w, h, scheme) {
         const cap = probe.getBoundingClientRect();
         probe.remove();
         const cells = [...tr.querySelectorAll('td')].map((td) => {
-          const count = td.querySelector('.num');
+          const count = td.querySelector('[data-site=share] .num');
+          const sum = td.querySelector('[data-site=tokens]');
+          const plain = sum?.cloneNode(true);
+          for (const e of plain?.querySelectorAll('.sr-only') ?? []) e.remove();
           const jobs = [...td.querySelectorAll('[data-site=job]')];
           const seen = jobs.filter((j) => j.checkVisibility()).map(kind);
-          return { text: count?.textContent ?? '', mono: !!count && /mono/i.test(getComputedStyle(count).fontFamily), edge: count ? run(count) : { left: 0, right: 0, lines: 0 }, start: jobs[0]?.getBoundingClientRect().left ?? 0, filled: seen.filter((v) => v === 'filled').length, outlined: seen.filter((v) => v === 'outlined').length, odd: seen.filter((v) => v === 'odd').length, hushed: jobs.length > 0 && jobs.every((j) => j.closest('[aria-hidden=true]')), cut: cut(td) };
+          const lead = count ?? sum;
+          return { text: count?.textContent ?? '', tokens: plain?.textContent ?? '', mono: !!lead && [count, sum].every((e) => !e || /mono/i.test(getComputedStyle(e).fontFamily)), edge: lead ? run(lead) : { left: 0, right: 0, lines: 0 }, tail: sum ? run(sum) : { left: 0, right: 0, lines: 0 }, start: jobs[0]?.getBoundingClientRect().left ?? 0, filled: seen.filter((v) => v === 'filled').length, outlined: seen.filter((v) => v === 'outlined').length, odd: seen.filter((v) => v === 'odd').length, hushed: jobs.length > 0 && jobs.every((j) => j.closest('[aria-hidden=true]')), cut: cut(td) };
         });
         return { name: label?.textContent.trim() ?? '', label: label ? run(label) : { left: 0, right: 0, lines: 0 }, src: img?.currentSrc ?? '', loaded: !!img && img.complete && img.naturalWidth > 0, mark: mark ? at(mark) : null, cap: cap.height, base: cap.bottom, cells, box: at(tr), top: line(tr, 'Top'), bottom: line(tr, 'Bottom'), flat: [tr, ...tr.children].every(flat), plain: [...tr.children].every((e) => edged(e) === 0), cut: !!head && cut(head), face: head ? getComputedStyle(head).fontFamily : '', size: head ? parseFloat(getComputedStyle(head).fontSize) : 0, lead: head ? parseFloat(getComputedStyle(head).lineHeight) : 0 };
       });
@@ -3126,31 +3136,34 @@ async function tabled(b, site, w, h, scheme) {
     const say = (name, ok, detail) => check(`${tag} ${name}`, !!t && ok(), t ? detail() : 'no section with a table');
     const even = (a, z) => Math.abs(a - z) <= 0.5;
     const px = (v) => `${Math.round(v * 10) / 10}`;
-    const want = TABLE.map((r) => [r.name, share(r.with), share(r.without)]);
+    const want = TABLE.map((r) => [r.name, parts(r, 0).join(''), parts(r, 1).join('')]);
     say(
       'the section of the table stands after the demo and before the FAQ, in the column of the FAQ with the same width and the same air above',
       () => t.order.join() === 'column,demo,tested,faq' && t.part.top >= t.demo.bottom - 0.5 && t.faq.top >= t.part.bottom - 0.5 && even(t.part.left, t.faq.left) && even(t.part.width, t.faq.width) && t.air[0] === t.air[1] && t.level && t.heading === HEADING && even(t.gap[0], t.gap[1]),
       () => `parts ${t.order.join(' ')}, the section from ${px(t.part.top - t.demo.bottom)} px under the demo to ${px(t.faq.top - t.part.bottom)} px over the FAQ, ${px(t.part.width)} px wide for ${px(t.faq.width)} px, ${t.air.join(' and ')} of air above, ${t.gap.map(px).join(' and ')} px under the two headings`,
     );
     say(
-      'the table has one row per row of web/src/tested.json in the order of that file, with the name and the two counts of that row',
-      () => want.length > 0 && t.rows.length === want.length && t.rows.every((r, i) => [r.name, ...r.cells.map((c) => c.text)].join('|') === want[i].join('|')),
-      () => t.rows.map((r) => [r.name, ...r.cells.map((c) => c.text)].join(' ')).join(', ') || 'no row',
+      'the table has one row per row of web/src/tested.json in the order of that file, with the name, the two shares and the two counts of tokens of that row, and a tilde before the tokens of an estimated row',
+      () => want.length > 0 && t.rows.length === want.length && t.rows.every((r, i) => [r.name, ...r.cells.flatMap((c) => [c.text, c.tokens])].join('|') === [TABLE[i].name, ...parts(TABLE[i], 0), ...parts(TABLE[i], 1)].join('|')),
+      () => t.rows.map((r) => [r.name, ...r.cells.flatMap((c) => [c.text, c.tokens])].filter(Boolean).join(' ')).join(', ') || 'no row',
     );
-    const shot = t ? decode(await page.screenshot()) : null;
     const ground = GROUND[scheme].match(/\d+/g).map(Number);
-    const inked = (r) => {
+    const held = await page.evaluate(() => scrollY);
+    const inks = [];
+    for (const [i, r] of (t?.rows ?? []).entries()) {
+      if (!r.mark) {
+        inks.push(0);
+        continue;
+      }
+      const shot = decode(await page.locator('[data-site=tested] tbody tr').nth(i).locator('[data-site=mark]').screenshot({ timeout: 5000 }));
       let n = 0;
-      for (let y = Math.max(0, Math.floor(r.top)); y < Math.min(shot.h, Math.ceil(r.bottom)); y++)
-        for (let x = Math.max(0, Math.floor(r.left)); x < Math.min(shot.w, Math.ceil(r.right)); x++) {
-          const i = (y * shot.w + x) * shot.n;
-          if ([0, 1, 2].some((c) => Math.abs(shot.px[i + c] - ground[c]) > 24)) n++;
-        }
-      return n;
-    };
-    const marks = (t?.rows ?? []).map((r) => {
+      for (let k = 0; k < shot.w * shot.h; k++) if ([0, 1, 2].some((c) => Math.abs(shot.px[k * shot.n + c] - ground[c]) > 24)) n++;
+      inks.push(n);
+    }
+    await page.evaluate((y) => scrollTo(0, y), held);
+    const marks = (t?.rows ?? []).map((r, i) => {
       const file = worn(r.src);
-      const ink = r.mark ? inked(r.mark) : 0;
+      const ink = inks[i];
       const off = r.mark ? [r.mark.height - r.cap, r.mark.bottom - r.base] : [0, 0];
       return { name: r.name, file, ink, off, ok: WEARS[r.name] ? r.loaded && !!r.mark && right(r.name, file, scheme) && off.every((v) => Math.abs(v) <= 0.6) && r.mark.right <= r.label.left && r.mark.width > 4 && ink >= 8 : !r.mark && !r.src };
     });
@@ -3159,19 +3172,19 @@ async function tabled(b, site, w, h, scheme) {
       () => marks.length > 0 && marks.length === TABLE.length && marks.every((m) => m.ok) && marks.some((m) => m.file),
       () => marks.map((m) => `${m.name} ${m.file ? `${m.file} with ${m.ink} drawn pixels, ${m.off.map(px).join(' and ')} px off the capital height and the baseline` : 'with no mark'}`).join(', ') || 'no row',
     );
-    const squares = (t?.rows ?? []).flatMap((r, i) => r.cells.map((c, k) => ({ ...c, due: (k ? TABLE[i]?.without : TABLE[i]?.with) ?? [-1, -1] })));
-    if (bare) say('no square is shown at this width and every count stays', () => squares.length === 2 * TABLE.length && squares.length > 0 && squares.every((c) => c.filled + c.outlined + c.odd === 0 && c.text === share(c.due)), () => `${squares.reduce((a, c) => a + c.filled + c.outlined + c.odd, 0)} squares in ${squares.length} cells, counts ${squares.map((c) => c.text).join(', ')}`);
-    else say('the filled squares and the outlined squares of each cell equal the numbers of the file and are hidden from screen readers', () => squares.length === 2 * TABLE.length && squares.length > 0 && squares.every((c) => c.filled === c.due[0] && c.outlined === c.due[1] - c.due[0] && c.odd === 0 && c.hushed), () => squares.map((c) => `${c.filled} filled and ${c.outlined} outlined${c.odd ? ` and ${c.odd} of another form` : ''} for ${c.text}`).join(', ') || 'no cell');
+    const squares = (t?.rows ?? []).flatMap((r, i) => r.cells.map((c, k) => ({ ...c, guess: !!TABLE[i]?.guess, due: (k ? TABLE[i]?.without : TABLE[i]?.with) ?? (TABLE[i]?.guess ? [0, 0] : [-1, -1]) })));
+    if (bare) say('no square is shown at this width and every count stays', () => squares.length === 2 * TABLE.length && squares.length > 0 && squares.every((c) => c.filled + c.outlined + c.odd === 0 && c.text === (c.guess ? '' : share(c.due))), () => `${squares.reduce((a, c) => a + c.filled + c.outlined + c.odd, 0)} squares in ${squares.length} cells, counts ${squares.map((c) => c.text).join(', ')}`);
+    else say('the filled squares and the outlined squares of each cell equal the numbers of the file and are hidden from screen readers', () => squares.length === 2 * TABLE.length && squares.length > 0 && squares.every((c) => c.filled === c.due[0] && c.outlined === c.due[1] - c.due[0] && c.odd === 0 && (c.hushed || c.guess)), () => squares.map((c) => `${c.filled} filled and ${c.outlined} outlined${c.odd ? ` and ${c.odd} of another form` : ''} for ${c.text}`).join(', ') || 'no cell');
     say(
-      'the visible words of the section are the heading, the one line with the details and the tokens, the two heads, the names and the shares, and nothing else',
-      () => want.length > 0 && t.words.join('|') === [HEADING, CAPTION, ...HEADS, ...want.flat()].join('|') && t.quiet.join('|') === 'Agent',
+      'the visible words of the section are the heading, the one line with the details and the tokens, the two heads, the names, the shares and the tokens, and nothing else, and screen readers hear about in place of the tilde',
+      () => want.length > 0 && t.words.join('|') === [HEADING, CAPTION, ...HEADS, ...want.flat()].join('|') && t.quiet.join('|') === ['Agent', ...TABLE.filter((r) => r.guess).map(() => 'about')].join('|'),
       () => `visible ${t.words.join(' | ')}, hidden ${t.quiet.join(' | ')}`,
     );
     const o = await across(page, w);
     say(
       'no part of the table is cut or wider than the column, every name and every head is on one line and the page has no side scroll',
-      () => o.ok && t.rows.length > 0 && t.table.width <= t.part.width + 0.5 && t.inks.every((v) => v.left >= t.part.left - 0.5 && v.right <= t.part.right + 0.5 && (v.said === HEADING || v.lines === 1)) && t.heads.every((v) => !v.cut && (!v.seen || v.edge.lines === 1)) && t.rows.every((r) => !r.cut && r.label.lines === 1 && r.cells.every((c) => !c.cut) && r.label.right + 6 <= (bare ? r.cells[0].edge.left : r.cells[0].start)),
-      () => `table ${px(t.table.width)} px in ${px(t.part.width)} px, ${t.inks.filter((v) => v.said !== HEADING && v.lines !== 1).length} texts on two lines, ${[...t.heads, ...t.rows, ...t.rows.flatMap((r) => r.cells)].filter((v) => v.cut).length} cut cells, at least ${px(Math.min(...t.rows.map((r) => (bare ? r.cells[0].edge.left : r.cells[0].start) - r.label.right)))} px from a name to the first count, ${o.text}`,
+      () => o.ok && t.rows.length > 0 && t.table.width <= t.part.width + 0.5 && t.inks.every((v) => v.left >= t.part.left - 0.5 && v.right <= t.part.right + 0.5 && (v.said === HEADING || v.lines === 1)) && t.heads.every((v) => !v.cut && (!v.seen || v.edge.lines === 1)) && t.rows.every((r) => !r.cut && r.label.lines === 1 && r.cells.every((c) => !c.cut) && r.label.right + 6 <= (bare || !r.cells[0].start ? r.cells[0].edge.left : r.cells[0].start)),
+      () => `table ${px(t.table.width)} px in ${px(t.part.width)} px, ${t.inks.filter((v) => v.said !== HEADING && v.lines !== 1).length} texts on two lines, ${[...t.heads, ...t.rows, ...t.rows.flatMap((r) => r.cells)].filter((v) => v.cut).length} cut cells, at least ${px(Math.min(...t.rows.map((r) => (bare || !r.cells[0].start ? r.cells[0].edge.left : r.cells[0].start) - r.label.right)))} px from a name to the first count, ${o.text}`,
     );
     const lum = (text) => {
       const [r, g, b] = text.match(/[\d.]+/g).slice(0, 3).map((v) => Number(v) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -3191,13 +3204,13 @@ async function tabled(b, site, w, h, scheme) {
       () => `caption ${t.caption || 'missing'}${t.hidden ? ' hidden' : ''}, heads ${t.heads.map((v) => `${v.text}${v.seen ? '' : ' hidden'}`).join(', ')}, ${t.rows.filter((r) => r.name).length} row heads`,
     );
     say(
-      'each row is one line with a top line of 1 px in the border colour as in the FAQ, the last row has the same line below, and the table has no box and no fill',
-      () => t.rows.length > 0 && t.rule === `1px solid ${t.tokens.border}` && t.rows.every((r, i) => r.top === t.rule && (i === t.rows.length - 1 ? r.bottom === t.rule : r.bottom.startsWith('0px')) && r.flat && r.plain && even(r.box.height, t.rows[0].box.height) && r.box.height < 2 * r.lead) && t.topped && !t.boxed && !t.filled,
+      'each measured row is two lines of one height and each estimated row one line, with a top line of 1 px in the border colour as in the FAQ, the last row has the same line below, and the table has no box and no fill',
+      () => t.rows.length > 0 && t.rule === `1px solid ${t.tokens.border}` && t.rows.every((r, i) => r.top === t.rule && (i === t.rows.length - 1 ? r.bottom === t.rule : r.bottom.startsWith('0px')) && r.flat && r.plain && (TABLE[i]?.guess ? r.box.height < 2 * r.lead : even(r.box.height, t.rows[0].box.height) && r.box.height > 2 * r.lead && r.box.height < 3 * r.lead)) && t.topped && !t.boxed && !t.filled,
       () => `top lines ${[...new Set(t.rows.map((r) => r.top))].join(' | ')}, ${t.rows.at(-1)?.bottom} under the last row, rows of ${[...new Set(t.rows.map((r) => px(r.box.height)))].join(' and ')} px with a line height of ${px(t.rows[0]?.lead ?? 0)} px, ${t.boxed} lines around the table`,
     );
     say(
       'the two count columns have one width and end at the right edge of the column, the counts of each column share one right edge with the head and the names share one left edge',
-      () => t.heads.length === 3 && t.rows.length > 0 && even(t.heads[1].box.width, t.heads[2].box.width) && even(t.heads[1].box.right, t.heads[2].box.left) && even(t.heads[2].box.right, t.part.right) && [0, 1].every((k) => t.rows.every((r) => even(r.cells[k].edge.right, t.heads[k + 1].edge.right) && (bare || even(r.cells[k].start, t.rows[0].cells[k].start)))) && t.rows.every((r) => even(r.label.left, t.rows[0].label.left)),
+      () => t.heads.length === 3 && t.rows.length > 0 && even(t.heads[1].box.width, t.heads[2].box.width) && even(t.heads[1].box.right, t.heads[2].box.left) && even(t.heads[2].box.right, t.part.right) && [0, 1].every((k) => t.rows.every((r) => even(r.cells[k].edge.right, t.heads[k + 1].edge.right) && even(r.cells[k].tail.right, t.heads[k + 1].edge.right) && (bare || !r.cells[k].start || even(r.cells[k].start, t.rows[0].cells[k].start)))) && t.rows.every((r) => even(r.label.left, t.rows[0].label.left)),
       () => `columns of ${t.heads.slice(1).map((v) => px(v.box.width)).join(' and ')} px, the second ends ${px(t.part.right - (t.heads[2]?.box.right ?? 0))} px before the edge, counts end at ${[0, 1].map((k) => [...new Set(t.rows.map((r) => px(r.cells[k].edge.right)))].join(' or ')).join(' and ')} px under heads that end at ${t.heads.slice(1).map((v) => px(v.edge.right)).join(' and ')} px, names start at ${[...new Set(t.rows.map((r) => px(r.label.left)))].join(' or ')} px`,
     );
     say(
@@ -3224,7 +3237,7 @@ async function tabled(b, site, w, h, scheme) {
       () => want.length > 0 && t.seen.rows === want.length && t.seen.early === 0 && t.seen.tall.length === 1 && t.marks === due,
       () => `${t.seen.rows} rows and ${t.seen.early} marks while the intro lasts, ${t.marks} of ${due} marks at rest, table heights of ${t.seen.tall.join(' and ')} px`,
     );
-    say('the third answer of the FAQ is the text of 2026-11-29 about the tested agents', () => t.answer[0] === ASKED && t.answer[1] === ANSWER, () => `${t.answer[0]} ${t.answer[1].slice(0, 80)}`);
+    say('the third answer of the FAQ is the plain list of agents', () => t.answer[0] === ASKED && t.answer[1] === ANSWER, () => `${t.answer[0]} ${t.answer[1].slice(0, 80)}`);
     const axe = await new AxeBuilder({ page }).analyze();
     const hits = axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`));
     say('the page with the table has no accessibility violation', () => want.length > 0 && t.rows.length === want.length && !hits.length, () => hits.slice(0, 4).join(' | '));

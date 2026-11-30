@@ -23,7 +23,7 @@ export const LINES: Record<Moment, string> = {
   find: 'Codex gets a question, and the fitting notes are found.',
   rule: 'A rule you accept once is in force in every agent.',
   back: '',
-  still: 'Notes are there in the next agent, and one rule is in force in every agent.',
+  still: '',
 };
 
 export type Act = 'save' | 'read' | 'rule';
@@ -34,10 +34,7 @@ export const ACTS: Record<Moment, [words: string, act: Act][]> = {
   find: [['found', 'read']],
   rule: [['rule', 'rule']],
   back: [],
-  still: [
-    ['Notes are there', 'read'],
-    ['one rule', 'rule'],
-  ],
+  still: [],
 };
 
 export const STORY_LABEL = 'Demo of one shared memory in four moments, Claude Code saves a note in the memory, in Cursor the notes from Claude Code are already there, Codex gets a question and the fitting notes are found, and a rule you accept once is in force in every agent';

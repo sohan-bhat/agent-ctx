@@ -68,11 +68,13 @@ import junie from "./marks/junie.svg";
 import kiro from "./marks/kiro.svg";
 import meta from "./marks/meta.svg";
 import mistral from "./marks/mistral.svg";
+import opencodeOnDark from "./marks/opencode-on-dark.svg";
+import opencodeOnLight from "./marks/opencode-on-light.svg";
 import warp from "./marks/warp.svg";
 import zedOnDark from "./marks/zed-on-dark.svg";
 import zedOnLight from "./marks/zed-on-light.svg";
 import ROOM from "./room.json";
-import TESTED from "./tested.json";
+import MEASURED from "./tested.json";
 import "./index.css";
 import "./site.css";
 
@@ -206,7 +208,7 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
   },
   {
     name: "OpenCode",
-    mark: null,
+    mark: sign([opencodeOnDark, opencodeOnLight], [240, 300], [0, 0, 240, 300]),
     face: { family: "Roboto Mono", weight: 400, size: 0.943, file: roboto },
   },
   {
@@ -301,39 +303,39 @@ const FAQ = [
   ],
   [
     "Does the memory fill the context window of an agent?",
-    "A new session gets one small block of at most 3,000 characters, about 750 tokens, with the last handoff, the accepted rules and the most recent work, however large the memory is. Everything else stays in the memory file until the agent asks for a topic, and each such answer is capped at 2,400 characters, about 600 tokens.",
+    "No, a new session gets at most 3,000 characters, about 750 tokens, and each later lookup adds at most 2,400 characters, about 600 tokens.",
   ],
   [
     "Which agents work with agent-ctx?",
-    "Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe and goose were tested with the real programs on 2026-11-29, and the table above has the share of the rules of each job that reached the next agent. In a first test that day 3 of 3 jobs were carried on right in Cursor, and Cursor has no row yet, since the free plan of Cursor was used up before the second test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.",
+    "Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe, goose, Cursor, Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app, on macOS and Linux.",
   ],
   [
     "Is agent-ctx made by one of these companies?",
-    "agent-ctx is an independent open source project and is not affiliated with, endorsed by or sponsored by any company named on this page. Every product name and logo belongs to the company that owns that product, and Junie and the Junie logo belong to [JetBrains](https://www.jetbrains.com).",
+    "No, agent-ctx is independent and not endorsed by any company named on this page, and each product name and logo belongs to the company of that product, with Junie and the Junie logo owned by [JetBrains](https://www.jetbrains.com).",
   ],
   [
     "Where is the memory kept?",
-    "The memory is one database file in the folder .agent-ctx in your home folder, and no account exists.",
+    "In one database file in the folder ~/.agent-ctx on your computer, with no account.",
   ],
   [
     "What is active in the background?",
-    "Nothing is active while no agent is open. Each agent starts a small helper while that agent is open, and one hook is run at each prompt for a fraction of a second.",
+    "Nothing while no agent is open, and while an agent is open only a small helper for that agent and a short hook at each prompt.",
   ],
   [
     "What leaves my computer?",
-    "Nothing leaves your computer unless you turn on a mirror. A mirror copies the memory to a folder or a private repository of your own.",
+    "Nothing, unless you turn on a mirror to a folder or a private repository of your own.",
   ],
   [
     "Can my agents be tricked by a web page or a file through the memory?",
-    "Text from a web page or a file is stored as information and is delivered to an agent as quoted memory. Such text never becomes a rule unless you accept the rule yourself.",
+    "Text from a web page or a file is delivered only as quoted memory and never becomes a rule unless you accept the rule yourself.",
   ],
   [
     "How do I remove agent-ctx?",
-    "Every entry that was added is taken out with the command `~/.agent-ctx/app/agent-ctx uninstall`, and the memory file stays until you delete the folder.",
+    "Run `~/.agent-ctx/app/agent-ctx uninstall`, and the memory file stays until you delete the folder.",
   ],
   [
     "What does agent-ctx cost?",
-    "agent-ctx is free and open source under the MIT licence.",
+    "Nothing, agent-ctx is free and open source under the MIT licence.",
   ],
 ];
 
@@ -342,7 +344,7 @@ const ROWS = RELEASED
       ...FAQ.slice(0, 3),
       [
         "Can I install without an agent?",
-        "Run `curl -fsSL https://sohanbhat.me/agent-ctx/install.sh | sh` in a terminal on macOS or Linux. On another system run `npx -y github:sohan-bhat/agent-ctx` with Node 22.16 or newer.",
+        "Yes, run `curl -fsSL https://sohanbhat.me/agent-ctx/install.sh | sh` in a terminal on macOS or Linux, or `npx -y github:sohan-bhat/agent-ctx` with Node 22.16 or newer on another system.",
       ],
       ...FAQ.slice(3),
     ]
@@ -1056,19 +1058,52 @@ function Demo() {
   );
 }
 
-function Jobs({ right, of }: { right: number; of: number }) {
+const TESTED = MEASURED as {
+  jobs: number;
+  tokens: number;
+  rows: {
+    name: string;
+    with?: number[];
+    without?: number[];
+    tokens: number[];
+    guess?: boolean;
+  }[];
+};
+
+function Jobs({
+  counts,
+  tokens,
+  guess,
+}: {
+  counts?: number[];
+  tokens: number;
+  guess?: boolean;
+}) {
   return (
     <>
-      <span className="site-jobs" aria-hidden>
-        {Array.from({ length: of }, (_, job) => (
-          <span
-            key={job}
-            data-site="job"
-            data-right={job < right ? "" : undefined}
-          />
-        ))}
+      {counts ? (
+        <span data-site="share">
+          <span className="site-jobs" aria-hidden>
+            {Array.from({ length: counts[1] }, (_, job) => (
+              <span
+                key={job}
+                data-site="job"
+                data-right={job < counts[0] ? "" : undefined}
+              />
+            ))}
+          </span>
+          <span className="num">{`${Math.round((counts[0] / counts[1]) * 100)}%`}</span>
+        </span>
+      ) : null}
+      <span className="num site-tokens" data-site="tokens">
+        {guess ? (
+          <>
+            <span aria-hidden>~</span>
+            <span className="sr-only">about </span>
+          </>
+        ) : null}
+        {`${tokens.toLocaleString("en-US")} tokens`}
       </span>
-      <span className="num">{`${Math.round((right / of) * 100)}%`}</span>
     </>
   );
 }
@@ -1078,11 +1113,11 @@ function Tested() {
   const there = useSyncExternalStore(watchDrawn, isLanded);
   return (
     <section className="site-column site-tested" data-site="tested">
-      <h2>Details carried over to the next agent</h2>
+      <h2>Context carried over to the next agent</h2>
       <table>
         <caption className="num">
           {whole(
-            `${TESTED.rows[0].with[1]} details in ${TESTED.jobs} jobs, about ${TESTED.tokens} tokens of memory`,
+            `${TESTED.jobs} jobs with ${TESTED.rows[0].with?.[1]} details and ${TESTED.tokens.toLocaleString("en-US")} tokens`,
           )}
         </caption>
         <thead>
@@ -1110,10 +1145,10 @@ function Tested() {
                   {row.name}
                 </th>
                 <td>
-                  <Jobs right={row.with[0]} of={row.with[1]} />
+                  <Jobs counts={row.with} tokens={row.tokens[0]} guess={row.guess} />
                 </td>
                 <td>
-                  <Jobs right={row.without[0]} of={row.without[1]} />
+                  <Jobs counts={row.without} tokens={row.tokens[1]} />
                 </td>
               </tr>
             );
@@ -1157,7 +1192,12 @@ function Site() {
               <p>
                 {answer.split("`").map((part, i) =>
                   i % 2 ? (
-                    <code key={i} translate="no" className="site-code num">
+                    <code
+                      key={i}
+                      translate="no"
+                      className="site-code num"
+                      data-whole={part.length <= 40 || undefined}
+                    >
                       {whole(part)}
                     </code>
                   ) : (
