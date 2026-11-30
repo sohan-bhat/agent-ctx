@@ -46836,11 +46836,11 @@ var init_cli = __esm({
     init_sync();
     NAMES = {
       "claude-code": "Claude Code",
-      cursor: "Cursor",
+      cursor: "the Grok Build desktop app",
       codex: "Codex",
       gemini: "Gemini CLI",
       antigravity: "Antigravity",
-      grok: "Grok Build",
+      grok: "the Grok Build terminal app",
       muse: "Muse Code",
       copilot: "GitHub Copilot",
       devin: "Devin",

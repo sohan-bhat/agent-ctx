@@ -26,7 +26,7 @@ agent-ctx is one memory on a person's computer, shared by the coding agents of t
 
 ## What is written
 
-In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set, the folder named there is used in place of `~/.agent-ctx`. A settings file that already exists is copied once, before the first change, to a file of the same name with the ending `.agent-ctx-backup`, and every byte outside the entries of agent-ctx stays as found. A settings file that cannot be changed safely is left alone, and one printed line names the file, the cause and the entry to add by hand. The causes are bytes outside UTF-8, a size above 4 MB, a read only file, a hard link, a link out of the home folder, a layout the installer cannot follow, a file that is not valid by the strict rules of the format and an entry named `agent-ctx` for another place. Each key and each hook list added to a settings file by an install is noted in `~/.agent-ctx/made.json`. A Codex or Grok Build file with `mcp_servers` as one value at the top level, such as an inline table, is left alone, because a table `[mcp_servers.agent-ctx]` after such a value is not valid TOML, and at an uninstall a file that was broken in this way by an earlier install is put back from the backup.
+In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set, the folder named there is used in place of `~/.agent-ctx`. A settings file that already exists is copied once, before the first change, to a file of the same name with the ending `.agent-ctx-backup`, and every byte outside the entries of agent-ctx stays as found. A settings file that cannot be changed safely is left alone, and one printed line names the file, the cause and the entry to add by hand. The causes are bytes outside UTF-8, a size above 4 MB, a read only file, a hard link, a link out of the home folder, a layout the installer cannot follow, a file that is not valid by the strict rules of the format and an entry named `agent-ctx` for another place. Each key and each hook list added to a settings file by an install is noted in `~/.agent-ctx/made.json`. A file of Codex or of the Grok Build terminal app with `mcp_servers` as one value at the top level, such as an inline table, is left alone, because a table `[mcp_servers.agent-ctx]` after such a value is not valid TOML, and at an uninstall a file that was broken in this way by an earlier install is put back from the backup.
 
 | For | File | Written |
 |---|---|---|
@@ -35,14 +35,14 @@ In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set
 | The memory | `~/.agent-ctx/memory.db` | One SQLite file with the whole memory, created at the first session of a connected agent, with side files that end in `-wal` and `-shm` |
 | Claude Code after the curl line | `~/.claude/settings.json` | The agent-ctx hooks for `UserPromptSubmit`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `StopFailure`, `PostCompact` and `SessionStart`. The server is added with the command `claude mcp add --scope user agent-ctx -- ~/.agent-ctx/app/agent-ctx mcp --agent claude-code`, and that entry lies in `~/.claude.json` |
 | Claude Code after the npx line | No file | The plugin agent-ctx, with the server and the hooks inside, is installed with the command `claude plugin install agent-ctx --marketplace sohan-bhat/agent-ctx` |
-| Cursor | `~/.cursor/mcp.json` | The server `agent-ctx` under `mcpServers` |
-| Cursor | `~/.cursor/hooks.json` | The agent-ctx hooks for `sessionStart`, `beforeSubmitPrompt`, `postToolUse`, `afterAgentResponse` and `stop`, and `"version": 1` where that key is missing |
+| The Grok Build desktop app | `~/.cursor/mcp.json` | The server `agent-ctx` under `mcpServers` |
+| The Grok Build desktop app | `~/.cursor/hooks.json` | The agent-ctx hooks for `sessionStart`, `beforeSubmitPrompt`, `postToolUse`, `afterAgentResponse` and `stop`, and `"version": 1` where that key is missing |
 | Codex | `~/.codex/config.toml` | The table `[mcp_servers.agent-ctx]` |
 | Codex | `~/.codex/hooks.json` | The agent-ctx hooks for `UserPromptSubmit`, `PostToolUse` and `Stop` |
 | Gemini CLI | `~/.gemini/settings.json` | The server `agent-ctx` under `mcpServers` and the agent-ctx hooks for `BeforeAgent`, `AfterTool` and `AfterAgent` |
 | Antigravity | `~/.gemini/config/mcp_config.json` | The server `agent-ctx` under `mcpServers` |
 | Antigravity | `~/.gemini/config/hooks.json` | The entry `agent-ctx` with hooks for `PreInvocation`, `PostToolUse` and `Stop` |
-| Grok Build | `~/.grok/config.toml` | The table `[mcp_servers.agent-ctx]` |
+| The Grok Build terminal app | `~/.grok/config.toml` | The table `[mcp_servers.agent-ctx]` |
 | Muse Code | `~/.config/muse/settings.json` | The server `agent-ctx` under `mcp_servers` and `"schema_version": 1` where that key is missing |
 | GitHub Copilot | `~/.copilot/mcp-config.json` | The server `agent-ctx` under `mcpServers` |
 | Devin on macOS and Linux | `~/.config/devin/mcp_config.json` | The server `agent-ctx` under `mcpServers` |
@@ -83,7 +83,7 @@ Call `rule` when the person states a standing preference, with the rule in `text
 
 Never call `event`, because that tool exists for the hooks alone.
 
-With no call at all, the stored memory of the project arrives through a hook with the first prompt of a session in Claude Code, Codex, Gemini CLI, Antigravity, Devin and Droid, and stored memory that fits a later prompt arrives with that prompt. In Cursor the same text arrives after the first file edit or shell command that follows a prompt. Every other agent in the table gets the server alone and no hook, so memory arrives there only through `recall`. Through the same hooks, prompts, the working folder, the paths of edited files, commands and the last reply are saved with secrets removed, as far as those fields are present in the hook input of each agent. File contents and tool output are never saved.
+With no call at all, the stored memory of the project arrives through a hook with the first prompt of a session in Claude Code, Codex, Gemini CLI, Antigravity, Devin and Droid, and stored memory that fits a later prompt arrives with that prompt. In the Grok Build desktop app the same text arrives after the first file edit or shell command that follows a prompt. Every other agent in the table gets the server alone and no hook, so memory arrives there only through `recall`. Through the same hooks, prompts, the working folder, the paths of edited files, commands and the last reply are saved with secrets removed, as far as those fields are present in the hook input of each agent. File contents and tool output are never saved.
 
 ## Rules for agents
 

@@ -12,7 +12,7 @@ import { command as mirror } from './sync.ts';
 declare const VERSION: string;
 
 const NAMES: Record<Agent, string> = {
-  'claude-code': 'Claude Code', cursor: 'Cursor', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', muse: 'Muse Code',
+  'claude-code': 'Claude Code', cursor: 'the Grok Build desktop app', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'the Grok Build terminal app', muse: 'Muse Code',
   copilot: 'GitHub Copilot', devin: 'Devin', kiro: 'Kiro', junie: 'Junie', opencode: 'OpenCode', zed: 'Zed', cline: 'Cline', warp: 'Warp', goose: 'goose', amp: 'Amp', droid: 'Droid', vibe: 'Mistral Vibe',
   'claude-desktop': 'the Claude desktop app',
 };

@@ -388,7 +388,7 @@ test('Connect shows the plain lines first and writes on the second call, and Dis
   assert.ok(readFileSync(hooks, 'utf8').includes(`${app(where, 'hook.mjs')} --agent cursor`));
   for (const name of ['agent-ctx.mjs', 'hook.mjs', 'LICENSES.txt']) assert.ok(readFileSync(app(where, name)).equals(readFileSync(join(SCRIPTS, name))), name);
   assert.deepEqual(await agents(), { agents: [{ id: 'claude-code', connected: false }, { id: 'cursor', connected: true }] });
-  assert.ok(said(run(MAIN, ['status'], where).out).includes('Cursor is connected.'));
+  assert.ok(said(run(MAIN, ['status'], where).out).includes('The Grok Build desktop app is connected.'));
   const off = json<Plan>(await call(p, '/agents/cursor/plan'));
   assert.deepEqual(off, {
     connected: true,

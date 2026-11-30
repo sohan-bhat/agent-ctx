@@ -59,11 +59,11 @@ test('install connects every agent found, copies the program to the app folder a
     assert.equal(text.includes(SCRIPTS), false, file);
   }
   const said = lines(r.out);
-  assert.equal(said[0], 'Claude Code, Cursor, Codex, Gemini CLI and the Claude desktop app were found on this computer.');
+  assert.equal(said[0], 'Claude Code, the Grok Build desktop app, Codex, Gemini CLI and the Claude desktop app were found on this computer.');
   assert.equal(said[1], `The program is copied to ${join(where.AGENT_CTX_HOME, 'app')}.`);
   assert.equal(said.length, 2 + 7 + 3, r.out);
   assert.deepEqual(said.slice(-3), [
-    'Open a new session in Claude Code, Cursor, Codex, Gemini CLI and the Claude desktop app so the memory is loaded.',
+    'Open a new session in Claude Code, the Grok Build desktop app, Codex, Gemini CLI and the Claude desktop app so the memory is loaded.',
     'Approve the agent-ctx server and hooks if an agent asks.',
     `Type node ${app(where)} status to see what is connected.`,
   ]);
@@ -78,8 +78,8 @@ test('a second install changes nothing and says so', () => {
     const r = run(MAIN, args, where);
     assert.deepEqual([r.code, r.err], [0, '']);
     assert.deepEqual(lines(r.out), [
-      'Claude Code, Cursor, Codex, Gemini CLI and the Claude desktop app were found on this computer.',
-      'Claude Code, Cursor, Codex, Gemini CLI and the Claude desktop app are already connected, so nothing was changed.',
+      'Claude Code, the Grok Build desktop app, Codex, Gemini CLI and the Claude desktop app were found on this computer.',
+      'Claude Code, the Grok Build desktop app, Codex, Gemini CLI and the Claude desktop app are already connected, so nothing was changed.',
     ]);
   }
   assert.deepEqual([tree(where.HOME), tree(where.AGENT_CTX_HOME)], once);
@@ -176,7 +176,7 @@ test('status gives the version, the memory file with the size, the cards and the
     `agent-ctx ${version}`,
     `No memory file exists yet at ${join(where.AGENT_CTX_HOME, 'memory.db')}.`,
     'No agent is connected.',
-    'Claude Code, Cursor, Codex and Gemini CLI were found and are not connected. Type npx -y github:sohan-bhat/agent-ctx install to connect.',
+    'Claude Code, the Grok Build desktop app, Codex and Gemini CLI were found and are not connected. Type npx -y github:sohan-bhat/agent-ctx install to connect.',
   ]);
   assert.equal(existsSync(where.AGENT_CTX_HOME), false);
   rmSync(join(where.HOME, '.codex'), { recursive: true });
@@ -197,7 +197,7 @@ test('status gives the version, the memory file with the size, the cards and the
   assert.ok(said[1].startsWith(`The memory file is ${join(where.AGENT_CTX_HOME, 'memory.db')} with `) && / with \d+ KB\.$/.test(said[1]), said[1]);
   assert.equal(said[2], 'The memory has 2 cards, 1 handoff and 0 active rules.');
   assert.equal(said[3], `1 rule is pending. Type node ${app(where)} rules to read the rule.`);
-  assert.equal(said[4], 'Claude Code, Cursor and Gemini CLI are connected.');
+  assert.equal(said[4], 'Claude Code, the Grok Build desktop app and Gemini CLI are connected.');
   assert.equal(said[5], `Codex was found and is not connected. Type node ${app(where)} install to connect.`);
   for (const line of said) assert.equal(BANNED.exec(plain(line, where)), null, line);
 });
@@ -261,7 +261,7 @@ test(
   !PTY,
 );
 
-const NEWER = 'Antigravity, Grok Build and Muse Code';
+const NEWER = 'Antigravity, the Grok Build terminal app and Muse Code';
 
 function newer(seeded: boolean): Place {
   const where = place(TMP);
@@ -467,7 +467,7 @@ test('one program copies the running file to the app folder and connects every a
   for (const line of said) assert.equal(BANNED.exec(plain(line, where)), null, line);
   const once = [tree(where.HOME), tree(where.AGENT_CTX_HOME)];
   const again = one(['install', '--yes'], where);
-  assert.equal(lines(again.out).at(-1), 'Claude Code, Cursor, Codex, Gemini CLI and the Claude desktop app are already connected, so nothing was changed.');
+  assert.equal(lines(again.out).at(-1), 'Claude Code, the Grok Build desktop app, Codex, Gemini CLI and the Claude desktop app are already connected, so nothing was changed.');
   assert.deepEqual([tree(where.HOME), tree(where.AGENT_CTX_HOME)], once);
   assert.deepEqual(calls(where), [add(where)]);
 });
