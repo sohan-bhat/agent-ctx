@@ -259,7 +259,7 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
       const kind = box.role === 'lift' || box.role === 'sent' ? 'blue' : box.role === 'ride' ? 'pink' : 'gray';
       put(meshes[kind], used[kind]++, box);
       const c = cornersOf(box);
-      const hue = lit(box) && (box.role === 'sheet' || (box.tone !== 'blue' && box.tone !== 'lime')) ? tones.full : tones[box.tone];
+      const hue = lit(box) && box.tone !== 'lime' ? tones.full : tones[box.tone];
       for (let e = 0; e < EDGES.length; e += 2) {
         if (box.dashed) wires.dash.path([c[EDGES[e]], c[EDGES[e + 1]]], hue);
         else wires.solid.add(c[EDGES[e]], c[EDGES[e + 1]], hue);
