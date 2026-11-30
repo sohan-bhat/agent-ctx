@@ -1972,7 +1972,7 @@ async function random(b, site) {
     const kind = (f) => kinds.find((k) => f.startsWith(`${k}-`)) ?? f;
     const soon = (list) => list.filter(([, at]) => at < typed.rested).map(([f]) => kind(f)).sort();
     const late = (list) => list.filter(([, at]) => at >= typed.rested).map(([f]) => kind(f)).sort();
-    check('before the intro has gone only the two face files and the two mark files of the first pair are asked for, and the eleven other faces and the other marks after', typed.rested !== null && soon(loads).join() === EARLY.join() && soon(typed.timing.marks).join() === 'claude,cursor-on-dark' && late(loads).join() === FILES.filter((k) => !EARLY.includes(k)).join() && late(typed.timing.marks).length >= 4, `before ${[...soon(loads), ...soon(typed.timing.marks)].join(' ') || 'nothing'}, after ${[...late(loads), ...late(typed.timing.marks)].join(' ') || 'nothing'}, intro gone at ${Math.round(typed.rested ?? NaN)} ms`);
+    check('before the intro has gone only the two face files and the two mark files of the first pair are asked for, and the ten other faces and the other marks after', typed.rested !== null && soon(loads).join() === EARLY.join() && soon(typed.timing.marks).join() === 'claude,cursor-on-dark' && late(loads).join() === FILES.filter((k) => !EARLY.includes(k)).join() && late(typed.timing.marks).length >= 4, `before ${[...soon(loads), ...soon(typed.timing.marks)].join(' ') || 'nothing'}, after ${[...late(loads), ...late(typed.timing.marks)].join(' ') || 'nothing'}, intro gone at ${Math.round(typed.rested ?? NaN)} ms`);
     const beats = typed.blink.map(rhythm);
     const both = [near(beats[0], beats[1], 40), near(beats[1], beats[0], 40)];
     check(
@@ -2005,7 +2005,7 @@ async function random(b, site) {
       const tones = [await hues(b, site, 'dark', typed.units), await hues(b, site, 'light', two.typed.units)];
       const plain = NAMES.filter((n) => WEARS[n]?.endsWith('-on') || ['warp', 'factory'].includes(WEARS[n]));
       const turn = (a, z) => Math.min(Math.abs(a - z), 360 - Math.abs(a - z));
-      check('Antigravity and Muse Code each draw more than one hue in the box at four times the size, Kiro, Junie and Mistral Vibe draw the hue of the company colour, and the marks of Grok Build, Codex and the other names in black and white draw no hue', tones.every((v) => COLOUR.every((n) => v[n] > 1) && Object.entries(TINT).every(([n, hue]) => v[n] >= 1 && turn(v[`${n} top`], hue) <= 4) && plain.length === 11 && plain.every((n) => v[n] === 0)), tones.map((v, i) => `${i ? 'light' : 'dark'} ${NAMES.filter((n) => n in v).map((n) => `${n} ${v[n]}${n in TINT ? ` at ${v[`${n} top`]} degrees` : ''}`).join(', ')}`).join(' and '));
+      check('Antigravity and Muse Code each draw more than one hue in the box at four times the size, Kiro, Junie and Mistral Vibe draw the hue of the company colour, and the marks of Grok Build, Codex and the other names in black and white draw no hue', tones.every((v) => COLOUR.every((n) => v[n] > 1) && Object.entries(TINT).every(([n, hue]) => v[n] >= 1 && turn(v[`${n} top`], hue) <= 4) && plain.length === 10 && plain.every((n) => v[n] === 0)), tones.map((v, i) => `${i ? 'light' : 'dark'} ${NAMES.filter((n) => n in v).map((n) => `${n} ${v[n]}${n in TINT ? ` at ${v[`${n} top`]} degrees` : ''}`).join(', ')}`).join(' and '));
     } finally {
       await two.ctx.close();
     }
