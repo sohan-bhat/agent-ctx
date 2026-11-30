@@ -449,7 +449,7 @@ import type { Person } from '../src/person.ts';
       expect(labelFor({ clientId: 'https://chatgpt.com/oauth/client.json', redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect' })).toBe('ChatGPT');
       expect(labelFor({ clientId: 'dcr-123', redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect' })).toBe('ChatGPT');
       expect(labelFor({ clientId: 'https://antigravity.google/oauth/client-metadata.json' })).toBe('Antigravity');
-      expect(labelFor({ clientId: 'dcr-2', clientName: 'x', redirectUri: 'https://www.cursor.com/agents/mcp/oauth/callback' })).toBe('Cursor');
+      expect(labelFor({ clientId: 'dcr-2', clientName: 'x', redirectUri: 'https://www.cursor.com/agents/mcp/oauth/callback' })).toBe('Grok Build');
       expect(labelFor({ clientId: 'dcr-2', clientName: 'x', redirectUri: 'https://vscode.dev/redirect' })).toBe('VS Code');
       expect(labelFor({ clientId: 'dcr-2', clientName: 'Cursor', redirectUri: 'http://localhost:8787/callback' })).toBe('unverified Cursor');
     });
@@ -601,8 +601,8 @@ import type { Person } from '../src/person.ts';
     const g = port();
     for (const c of [
       { product: 'Claude apps', name: 'Claude', redirects: ['https://claude.ai/api/mcp/auth_callback'], use: 'https://claude.ai/api/mcp/auth_callback', label: 'Claude', host: 'claude.ai', loopback: false, formTo: 'https://claude.ai' },
-      { product: 'Cursor web and cloud agents', name: 'Cursor', redirects: ['https://www.cursor.com/agents/mcp/oauth/callback', 'http://localhost:8787/callback'], use: 'https://www.cursor.com/agents/mcp/oauth/callback', label: 'Cursor', host: 'www.cursor.com', loopback: false, formTo: 'https://www.cursor.com' },
-      { product: 'Cursor desktop', name: 'Cursor', redirects: ['https://www.cursor.com/agents/mcp/oauth/callback', 'http://localhost:8787/callback'], use: 'http://localhost:8787/callback', label: 'unverified Cursor', host: 'localhost', loopback: true, formTo: 'http://localhost:8787' },
+      { product: 'Grok Build web and cloud agents', name: 'Cursor', redirects: ['https://www.cursor.com/agents/mcp/oauth/callback', 'http://localhost:8787/callback'], use: 'https://www.cursor.com/agents/mcp/oauth/callback', label: 'Grok Build', host: 'www.cursor.com', loopback: false, formTo: 'https://www.cursor.com' },
+      { product: 'Grok Build desktop app', name: 'Cursor', redirects: ['https://www.cursor.com/agents/mcp/oauth/callback', 'http://localhost:8787/callback'], use: 'http://localhost:8787/callback', label: 'unverified Cursor', host: 'localhost', loopback: true, formTo: 'http://localhost:8787' },
       { product: 'VS Code desktop', name: 'Visual Studio Code', redirects: ['http://127.0.0.1:33418', 'https://vscode.dev/redirect'], use: 'http://127.0.0.1:33418', label: 'unverified Visual Studio Code', host: '127.0.0.1', loopback: true, formTo: 'http://127.0.0.1:33418' },
       { product: 'VS Code web', name: 'Visual Studio Code', redirects: ['http://127.0.0.1:33418', 'https://vscode.dev/redirect'], use: 'https://vscode.dev/redirect', label: 'VS Code', host: 'vscode.dev', loopback: false, formTo: 'https://vscode.dev' },
       { product: 'Gemini CLI', name: 'Gemini CLI MCP Client', redirects: [`http://localhost:${g}/oauth/callback`], use: `http://localhost:${g}/oauth/callback`, label: 'unverified Gemini CLI MCP Client', host: 'localhost', loopback: true, formTo: `http://localhost:${g}` },
@@ -611,7 +611,7 @@ import type { Person } from '../src/person.ts';
       test(`${c.product} registers, gets the label ${c.label} and reads tools in both eras`, async () => {
         const reg = await registerMany(c.name, c.redirects);
         expect(reg.status).toBe(201);
-        const jar = await devSignIn(`vendor-dcr-${c.product.replace(/\s/g, '-').toLowerCase()}`);
+        const jar = await devSignIn(`vendor-dcr-${c.product.replace(/\s/g, '-').toLowerCase()}`.slice(0, 40));
         const run = await signIn(jar, { clientId: reg.clientId, redirect: c.use });
         expectGood(run, { label: c.label, host: c.host, loopback: c.loopback, formTo: c.formTo, redirect: c.use });
         expect(run.page).toContain('This app was registered without a published identity, so the app name is not verified.');

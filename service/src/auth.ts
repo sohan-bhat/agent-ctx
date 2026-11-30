@@ -305,7 +305,7 @@ function within(h: string, domain: string): boolean {
 const DOCUMENTED: Record<string, string> = {
   [CLAUDE_REDIRECT]: 'Claude',
   'https://chatgpt.com/connector_platform_oauth_redirect': 'ChatGPT',
-  'https://www.cursor.com/agents/mcp/oauth/callback': 'Cursor',
+  'https://www.cursor.com/agents/mcp/oauth/callback': 'Grok Build',
   'https://vscode.dev/redirect': 'VS Code',
 };
 
@@ -317,7 +317,7 @@ export function labelFor(c: ClientIdentity): string {
   if (id.startsWith(CODEX_PREFIX)) return 'Codex';
   if (within(metadataHost, 'chatgpt.com')) return 'ChatGPT';
   if (within(metadataHost, 'antigravity.google')) return 'Antigravity';
-  if (within(metadataHost, 'cursor.com')) return 'Cursor';
+  if (within(metadataHost, 'cursor.com')) return 'Grok Build';
   if (DOCUMENTED[redirect]) return DOCUMENTED[redirect];
   const clean = (c.clientName ?? '').replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} ._-]+/gu, '').replace(/ +/g, ' ').trim().slice(0, 40).trim();
   return `unverified ${clean || OTHER}`;
