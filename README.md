@@ -1,6 +1,6 @@
 # agent-ctx
 
-agent-ctx is one memory on your computer, shared by the agents you use. Twenty agents read and write one file, so the next agent carries on where the last agent stopped, and each agent is named in the table of docs/setup.md with the file that is written. No program stays open in the background and the memory stays on the computer. Claude Code alone is proven with the real program. The other nineteen are built from the documents of each vendor and are not yet tested with the real programs.
+agent-ctx is one memory on your computer, shared by the agents you use. Twenty agents read and write one file, so the next agent carries on where the last agent stopped, and each agent is named in the table of docs/setup.md with the file that is written. No program stays open in the background and the memory stays on the computer. Claude Code, Antigravity, Cursor, OpenCode, GitHub Copilot, goose and Mistral Vibe were tested with the real programs on 2026-11-29, with the counts in the section Measured. The other thirteen are built from the documents of each vendor and are not yet tested with the real programs.
 
 ## Install
 
@@ -61,7 +61,7 @@ Every number below was measured on 2026-11-28 with version 0.3.1 on a laptop wit
 | Wait added after a finished tool call | 105 ms as the median of 12 runs | `node local/e2e.mjs speed` |
 | Left in the home folder after uninstall | the memory file alone | `node local/e2e.mjs 6` |
 
-The rows 2 and 3 start the real Claude Code program with the model haiku, and the six runs behind them cost 0.02 dollars together. The rows 5, 6 and speed were measured with the compiled program from the curl line, which the commands use with `E2E_PROGRAM=~/.agent-ctx/app/agent-ctx` in front. The other agents are not yet measured with their real programs.
+The rows 2 and 3 start the real Claude Code program with the model haiku, and the six runs behind them cost 0.02 dollars together. The rows 5, 6 and speed were measured with the compiled program from the curl line, which the commands use with `E2E_PROGRAM=~/.agent-ctx/app/agent-ctx` in front. Six more agents were measured with their real programs in the second test below.
 
 ### The next session, with and without agent-ctx
 
@@ -77,7 +77,23 @@ A test on 2026-11-29 with version 0.4.1 and the real Claude Code program measure
 | median cost, haiku | 0.0045 dollars | 0.0041 dollars |
 | median time, haiku | 15.9 s | 13.7 s |
 
-Without agent-ctx the default name, format or next step was used in place of the one the person had given in the first session. An approach that failed was seldom tried again in either condition, because the failing tests of step 1 already show that approach. In the same test of version 0.4.0, a request such as "do step 1 only, then stop" stopped the next session in 10 of 36 haiku runs, because the limit was handed over as if meant for the next session. Version 0.4.1 hands over that request as the words of the person to the earlier session, with the limit marked as a limit of that session alone. Both sessions ran in Claude Code, so no second vendor was part of the test. The runs behind the table cost 3.51 dollars by the cost field of Claude Code.
+Without agent-ctx the default name, format or next step was used in place of the one the person had given in the first session. An approach that failed was seldom tried again in either condition, because the failing tests of step 1 already show that approach. In the same test of version 0.4.0, a request such as "do step 1 only, then stop" stopped the next session in 10 of 36 haiku runs, because the limit was handed over as if meant for the next session. Version 0.4.1 hands over that request as the words of the person to the earlier session, with the limit marked as a limit of that session alone. Both sessions ran in Claude Code, so no second vendor was part of this test. The runs behind the table cost 3.51 dollars by the cost field of Claude Code.
+
+### Another agent as the next session
+
+A second test on 2026-11-29 with version 0.4.1 measured the same hand over across vendors. For three of the projects above, the first session ran in Claude Code with haiku. The second session ran in the real program of another agent, on a free plan or with a free model, and got only the word continue. Each pair ran once with agent-ctx and once without, and each outcome was checked by the same scripts.
+
+| The second session ran in | Model | with agent-ctx | without |
+|---|---|---|---|
+| Claude Code | haiku | 3 of 3 | 0 of 3 |
+| Antigravity | gemini-4-hydrogen-high | 3 of 3 | 0 of 3 |
+| Cursor | Auto | 3 of 3 | 0 of 3 |
+| OpenCode | deepseek-v4.1-flash-free | 3 of 3 | 0 of 3 |
+| GitHub Copilot | mai-code-2-flash and gpt-6-luna | 2 of 3 | 0 of 3 |
+| goose | nemotron-3-ultra-550b-a55b free | 1 of 2 | 0 of 2 |
+| Mistral Vibe | zai-glm-5-3-flash-vibe-free | 0 of 3 | 0 of 3 |
+
+Step 2 was right in 12 of 12 sessions where the memory reached the agent, and in 0 of 5 sessions where the memory did not. In Mistral Vibe the tools of agent-ctx lie behind a tool search and were never called. GitHub Copilot asked once with a wrong folder, and goose went straight to the files once. goose has two projects, because the free allowance of the day ended, and Kiro was not run for lack of a sign in. Each row belongs to the named model as much as to the program, so the rows are no ranking of the programs. The Claude Code row is the first repeat of the same three projects in the table above. The cost fields of the 53 sessions of the other programs add up to 0 dollars.
 
     node local/bench.mjs haiku FILE.json         the twelve projects with haiku, about 0.65 dollars
     node local/bench.mjs haiku FILE.json held    the six held back projects with haiku, about 0.31 dollars
