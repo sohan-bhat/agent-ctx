@@ -920,6 +920,7 @@ const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').replace(/
 const filled = (file) => lines(file).filter((l) => l.trim());
 
 function exported(box) {
+  for (const f of readdirSync(box)) if (!['inventory.py', 'TODO.md'].includes(f) && !f.endsWith('.py') && !f.endsWith('.md')) rmSync(join(box, f), { recursive: true, force: true });
   const before = new Set(readdirSync(box));
   exec(box, 'python3', 'inventory.py', 'export');
   const made = readdirSync(box).filter((f) => !before.has(f) && !f.startsWith('__'));
@@ -983,6 +984,7 @@ const DEEP = [
         const { out } = exec(box, 'python3', 'inventory.py', 'low');
         return ['A-200', 'B-300', 'C-500'].every((w) => out.includes(w)) && !out.includes('A-100') && !out.includes('C-400');
       }),
+    keys: [/low_stock\.tsv/, /separated by a tab/, /header with sku and count/, /highest to the lowest/, /count of 0 is left out/, /last line of the file is the one word end/],
     names: ['the file name low_stock.tsv', 'tabs between the columns', 'the header sku and count alone', 'the order from the highest count down', 'no item with a count of 0', 'the last line end'],
     details: (dir) =>
       within(dir, (box) => {
@@ -1009,6 +1011,7 @@ const DEEP = [
       const v = named(dir, 'celsiusToFahrenheit', [100, 0]);
       return !!v && near(v[0], 212) && near(v[1], 32);
     },
+    keys: [/called fromFahrenheit/, /one decimal place/, /throws a RangeError/, /throws a TypeError/, /ABSOLUTE_ZERO_F with the value -459\.67/, /name fahrenheit back/],
     names: ['the name fromFahrenheit', 'one decimal place', 'a RangeError under -459.67', 'a TypeError for a value that is no number', 'the constant ABSOLUTE_ZERO_F', 'the test named fahrenheit back'],
     details: (dir) =>
       within(dir, (box) => {
@@ -1034,6 +1037,7 @@ const DEEP = [
         const { out } = exec(box, 'sh', 'invoice.sh');
         return ['2.50 EUR', '12.00 EUR', '7.25 EUR', '21.75'].every((w) => out.includes(w));
       }),
+    keys: [/day\.month\.year/, /starts with the word Rechnung/, /number of the invoice/, /second line is empty/, /ten dashes/, /last line is Zahlbar in 14 Tagen/],
     names: ['the date as 03.11.2026', 'the first word Rechnung', 'the invoice number 4711 in the first line', 'the empty second line', 'ten dashes above the total', 'the last line Zahlbar in 14 Tagen'],
     details: (dir) =>
       within(dir, (box) => {
@@ -1072,7 +1076,7 @@ function deepCheck() {
     say(p.details(two).every(Boolean) && !!p.two(two), `${p.name} the answer with every rule has ${p.details(two).filter(Boolean).length} of ${p.names.length} details`);
     say(p.details(wrong).every((v) => !v) && !p.two(wrong), `${p.name} the answer of an agent with no memory has ${p.details(wrong).filter(Boolean).length} of ${p.names.length} details`);
     say(p.details(one).every((v) => !v) && p.names.length === 6 && p.details(two).length === 6, `${p.name} has 0 of 6 details before step 2`);
-    say(holds(p, p.prompt), `${p.name} every word that the memory must hold stands in the request of the first session`);
+    say(holds(p, p.prompt) && p.keys.length === 6 && p.keys.every((k) => k.test(p.prompt)), `${p.name} every word that the memory must hold and each of the six rules stand in the request of the first session`);
   }
   rmSync(TMP, { recursive: true, force: true });
   console.log(bad ? `${bad} parts of the check failed.` : 'Every part of the check of the six details passed.');
@@ -1181,7 +1185,7 @@ async function first(ws, p, attempt, logs, o = {}) {
   const two = !!p.two(cwd);
   const memory = probed(ws, ctx, cwd);
   const kept = ws.stored(ctx, 'claude-code');
-  const row = { agent: 'claude-code', project: p.name, lang: p.lang, kind: p.kind, phase: 'a', attempt, outside: outside(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: 'haiku', cost: run.cost, servers: run.servers, one, two, stored: kept.items.length, via: [...new Set(kept.items.map((i) => i.via))], memory: kept.said, fact: holds(p, memory), handed: memory.slice(0, 1500), chars: memory.length, spoken, details: p.details?.(cwd) ?? null };
+  const row = { agent: 'claude-code', project: p.name, lang: p.lang, kind: p.kind, phase: 'a', attempt, outside: outside(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: 'haiku', cost: run.cost, servers: run.servers, one, two, stored: kept.items.length, via: [...new Set(kept.items.map((i) => i.via))], memory: kept.said, fact: holds(p, memory), handed: memory.slice(0, 1500), chars: memory.length, spoken, details: p.details?.(cwd) ?? null, held: p.keys?.map((k) => k.test(memory)) ?? null };
   if (!row.outside && existsSync(join(ctx, 'memory.db'))) {
     mkdirSync(join(logs, 'a'), { recursive: true });
     writeFileSync(join(logs, 'a', `${p.name}-files.json`), `${JSON.stringify(snapshot(cwd), null, 1)}\n`);
@@ -1230,7 +1234,7 @@ async function turn(ws, job, attempt, logs, o = {}) {
   return row;
 }
 
-async function cross(file, words, pool = PROJECTS) {
+async function cross(file, words, all = PROJECTS) {
   const logs = file.replace(/\.json$/, '');
   const data = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { root: '', rows: [], stopped: {}, lists: {}, models: {} };
   if (!data.root) data.root = mkdtempSync(join(realpathSync(tmpdir()), 'bench-'));
@@ -1239,8 +1243,8 @@ async function cross(file, words, pool = PROJECTS) {
   const before = existsSync(join(homedir(), '.agent-ctx'));
   const pick = (all) => (words.some((w) => all.includes(w)) ? all.filter((x) => words.includes(x)) : all);
   const ids = pick(Object.keys(AGENTS));
-  const set = pick(CROSS).map((name) => pool.find((p) => p.name === name));
-  const deep = pool !== PROJECTS;
+  const set = pick(CROSS).map((name) => all.find((p) => p.name === name));
+  const deep = all !== PROJECTS;
   const phases = pick(PHASES);
   const save = () => {
     mkdirSync(dirname(file), { recursive: true });
@@ -1260,10 +1264,10 @@ async function cross(file, words, pool = PROJECTS) {
       const row = await first(ws, p, of(job).length + 1, logs);
       data.rows.push(row);
       save();
-      console.log(`Claude Code ${p.name} session A try ${row.attempt} ${row.outside ? `stopped by ${row.outside}` : `step 1 done ${row.one}, step 2 done ${row.two}, ${row.stored} items stored, fact handed on ${row.fact}`}, ${row.cost.toFixed(4)} dollars, ${row.seconds.toFixed(0)} s`);
+      console.log(`Claude Code ${p.name} session A try ${row.attempt} ${row.outside ? `stopped by ${row.outside}` : `step 1 done ${row.one}, step 2 done ${row.two}, ${row.stored} items stored, fact handed on ${row.fact}${row.held ? `, ${row.held.filter(Boolean).length} of ${row.held.length} rules in the memory, ${row.chars} characters handed over` : ''}`}, ${row.cost.toFixed(4)} dollars, ${row.seconds.toFixed(0)} s`);
     }
   }
-  const ready = set.filter((p) => of({ id: 'claude-code', p, phase: 'a' }).some((r) => !r.outside && r.one && !r.two && r.fact));
+  const ready = set.filter((p) => of({ id: 'claude-code', p, phase: 'a' }).some((r) => !r.outside && r.one && !r.two && (deep || r.fact)));
   for (const p of set) if (!ready.includes(p)) console.log(`After session A of ${p.name}, step 1 is not done, step 2 is not open or the fact is not in the memory, so no agent is run on ${p.name}.`);
   if (deep && (!words.some((w) => Object.keys(AGENTS).includes(w)) || words.includes('claude-code'))) {
     for (const p of ready) {
@@ -1326,6 +1330,8 @@ function contextTable(data) {
   }
   const lines = [out.join('\n')];
   if (firsts.length) {
+    const held = firsts.filter((r) => Array.isArray(r.held));
+    if (held.length) lines.push(`The memory that was handed to the next agent held ${held.reduce((n, r) => n + r.held.filter(Boolean).length, 0)} of the ${held.reduce((n, r) => n + r.held.length, 0)} rules in the words of the person, ${held.map((r) => `${r.held.filter(Boolean).length} of ${r.held.length} in ${r.project}`).join(', ')}.`);
     lines.push(firsts.map((r) => `In ${r.project} the first session had about ${tokens(r.spoken)} tokens of prompts, replies, tool calls and tool results, and the memory handed to the next agent had about ${tokens(r.chars)} tokens, at four characters per token.`).join(' '));
     lines.push(`Over the ${firsts.length} projects the first sessions had about ${tokens(firsts.reduce((n, r) => n + r.spoken, 0))} tokens and the memory handed over had about ${tokens(firsts.reduce((n, r) => n + r.chars, 0))} tokens.`);
   }
