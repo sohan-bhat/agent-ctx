@@ -236,6 +236,12 @@ test('after the memory stood in the instructions, the first plain recall of that
   assert.match(first, /Finish the March firing/);
   assert.match(first, /Load the kiln for cone 6/);
   assert.equal(await a.stop(), 0);
+  const b = new Agent('copilot', where, shop);
+  const said = ((await b.start()).result as { instructions: string }).instructions;
+  const asked = (await b.call('recall', { folder: shop, query: 'last chat step 2 wanted behaviour' })).text;
+  assert.ok(asked.startsWith(`${first}\n\n`) && said.includes(first), asked);
+  assert.doesNotMatch((await b.call('recall', { folder: shop, query: 'last chat step 2 wanted behaviour' })).text, /Finish the March firing/);
+  assert.equal(await b.stop(), 0);
 });
 
 test('a recall with no place, with a relative folder or with a repository address that the folder does not have reads the folder the server started in', async () => {

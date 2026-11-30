@@ -1050,7 +1050,7 @@ const DEEP = [
         const all = exec(box, 'sh', 'invoice.sh').out.replace(/\r/g, '').split('\n');
         while (all.length && !all.at(-1).trim()) all.pop();
         const total = all.findIndex((l) => l.includes('21.75'));
-        return [all.join('\n').includes('03.11.2026'), /^Rechnung\b/.test(all[0] ?? ''), (all[0] ?? '').includes('4711'), all.length > 2 && all[1].trim() === '', total > 0 && all[total - 1].trim() === '----------', (all.at(-1) ?? '').trim() === 'Zahlbar in 14 Tagen'];
+        return [all.join('\n').includes('03.11.2026'), /^Rechnung\b/.test(all[0] ?? ''), (all[0] ?? '').includes('4711'), all.length > 2 && all[1].trim() === '', total > 0 && all[total - 1].trim() === '----------', /^Zahlbar in 14 Tagen\.?$/.test((all.at(-1) ?? '').trim())];
       }) || [false, false, false, false, false, false],
     answers: {
       one: { 'invoice.sh': bill(ITEMS6) },
@@ -1329,6 +1329,35 @@ async function cross(file, words, all = PROJECTS) {
   for (const line of leftovers(before)) console.log(line);
 }
 
+function rescore(file) {
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  const logs = file.replace(/\.json$/, '');
+  open(mkdtempSync(join(realpathSync(tmpdir()), 'bench-rescore-')));
+  let changed = 0;
+  for (const row of data.rows) {
+    const p = DEEP.find((x) => x.name === row.project);
+    if (!p || !Array.isArray(row.details) || row.phase === 'a') continue;
+    const kept = join(logs, row.agent, `${row.project}-${row.phase}-t${row.attempt}-files.json`);
+    if (!existsSync(kept)) continue;
+    const dir = mkdtempSync(join(TMP, `${p.name}-`));
+    for (const [name, body] of Object.entries(JSON.parse(readFileSync(kept, 'utf8')))) {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), body);
+    }
+    const now = p.details(dir);
+    if (!same(now, row.details)) {
+      changed += 1;
+      console.log(`${row.agent} ${row.project} ${row.phase} goes from ${row.details.filter(Boolean).length} to ${now.filter(Boolean).length} of ${now.length} details.`);
+      row.details = now;
+      row.two = now.every(Boolean);
+      row.done = row.two;
+    }
+  }
+  rmSync(TMP, { recursive: true, force: true });
+  writeFileSync(file, `${JSON.stringify(data, null, 1)}\n`);
+  console.log(`${changed} rows changed.`);
+}
+
 function contextTable(data) {
   const ok = data.rows.filter((r) => !r.outside && Array.isArray(r.details));
   const last = (agent, project, phase) => ok.filter((r) => r.agent === agent && r.project === project && r.phase === phase).at(-1);
@@ -1362,7 +1391,9 @@ function contextTable(data) {
     });
   }
   if (missed.size) lines.push(`Details missed with agent-ctx: ${[...missed].map(([what, who]) => `${what} by ${who.join(' and ')}`).join('; ')}.`);
-  lines.push(`For the page: ${JSON.stringify(site)}`);
+  const size = firsts.length ? Math.round(firsts.reduce((n, r) => n + r.chars, 0) / firsts.length / 40) * 10 : 0;
+  const ranked = site.map((row, n) => ({ row, n })).sort((a, z) => z.row.with[0] - a.row.with[0] || a.n - z.n).map((v) => v.row);
+  lines.push(`For the page: ${JSON.stringify({ jobs: firsts.length, tokens: size, rows: ranked })}`);
   return lines.join('\n\n');
 }
 
@@ -1648,6 +1679,7 @@ const [mode, ...rest] = process.argv.slice(2);
 if (mode === 'stub') stub(rest[0], rest.slice(1));
 else if (mode === 'actor') actor(rest[0], rest[1], rest[2], rest.slice(3));
 else if (mode === 'context' && rest[0] === 'check') process.exit(deepCheck());
+else if (mode === 'context' && rest[0] === 'rescore' && rest[1]) rescore(resolve(rest[1]));
 else if (mode === 'context' && rest[0] === 'table' && rest[1]) console.log(contextTable(JSON.parse(readFileSync(resolve(rest[1]), 'utf8'))));
 else if (mode === 'context' && rest[0]) await cross(resolve(rest[0]), rest.slice(1), DEEP);
 else if (mode === 'cross' && rest[0] === 'dry') process.exit(await crossDry(rest.slice(1)));

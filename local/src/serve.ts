@@ -21,6 +21,15 @@ function here(): string | null {
   }
 }
 
+function real(dir: string | undefined): string | undefined {
+  if (!dir) return dir;
+  try {
+    return realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
+
 function remotes(dir: string): string[] {
   try {
     return [...readFileSync(join(dir, '.git', 'config'), 'utf8').matchAll(/^\s*url\s*=\s*(\S+)\s*$/gm)].flatMap((m) => cleanRemote(m[1]) ?? []);
@@ -34,7 +43,7 @@ export function placed<T extends { repo?: string; folder?: string }>(a: T, cwd: 
   const given = typeof a.folder === 'string' ? a.folder.trim() : '';
   const full = given ? (isAbsolute(given) ? given : resolve(cwd, given)) : cwd;
   const folder = given && !isAbsolute(given) && !existsSync(full) ? cwd : full;
-  if (folder !== cwd) return { ...a, folder };
+  if (real(folder) !== cwd) return { ...a, folder };
   const repo = typeof a.repo === 'string' && a.repo.trim() ? cleanRemote(a.repo.trim()) : null;
   return { ...a, folder, repo: repo && remotes(cwd).includes(repo) ? a.repo : undefined };
 }
@@ -51,13 +60,14 @@ export function serve(name: string | undefined): void {
   const recall = async (c: typeof who, given: RecallArgs, tool?: boolean): Promise<Result> => {
     const a = placed(given, cwd);
     const narrow = !!(a.query ?? '').trim() || (Array.isArray(a.ids) && a.ids.length > 0);
-    const again = !narrow && a.folder === cwd ? told : '';
+    const again = real(a.folder) === cwd ? told : '';
     told = '';
-    if (again) return { ok: true, text: again };
+    if (again && !narrow) return { ok: true, text: again };
     const first = !opened && narrow ? await call((e) => e.recall(c, { repo: a.repo, folder: a.folder }, tool)) : null;
     opened = true;
     const rest = await call((e) => e.recall(c, a, tool));
-    return first?.ok && !first.noProject && first.text.trim() && rest.ok && !rest.text.includes(first.text) ? { ...rest, text: `${first.text}\n\n${rest.text}` } : rest;
+    const head = again || (first?.ok && !first.noProject ? first.text.trim() : '');
+    return head && rest.ok && !rest.text.includes(head) ? { ...rest, text: `${head}\n\n${rest.text}` } : rest;
   };
   const memory: Memory = {
     recall,

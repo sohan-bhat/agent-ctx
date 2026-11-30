@@ -40426,6 +40426,14 @@ function here() {
     return null;
   }
 }
+function real(dir) {
+  if (!dir) return dir;
+  try {
+    return realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
 function remotes(dir) {
   try {
     return [...readFileSync(join2(dir, ".git", "config"), "utf8").matchAll(/^\s*url\s*=\s*(\S+)\s*$/gm)].flatMap((m) => cleanRemote(m[1]) ?? []);
@@ -40438,7 +40446,7 @@ function placed(a, cwd) {
   const given = typeof a.folder === "string" ? a.folder.trim() : "";
   const full = given ? isAbsolute(given) ? given : resolve(cwd, given) : cwd;
   const folder2 = given && !isAbsolute(given) && !existsSync2(full) ? cwd : full;
-  if (folder2 !== cwd) return { ...a, folder: folder2 };
+  if (real(folder2) !== cwd) return { ...a, folder: folder2 };
   const repo = typeof a.repo === "string" && a.repo.trim() ? cleanRemote(a.repo.trim()) : null;
   return { ...a, folder: folder2, repo: repo && remotes(cwd).includes(repo) ? a.repo : void 0 };
 }
@@ -40454,13 +40462,14 @@ function serve(name) {
   const recall2 = async (c, given, tool) => {
     const a = placed(given, cwd);
     const narrow = !!(a.query ?? "").trim() || Array.isArray(a.ids) && a.ids.length > 0;
-    const again = !narrow && a.folder === cwd ? told : "";
+    const again = real(a.folder) === cwd ? told : "";
     told = "";
-    if (again) return { ok: true, text: again };
+    if (again && !narrow) return { ok: true, text: again };
     const first = !opened && narrow ? await call((e) => e.recall(c, { repo: a.repo, folder: a.folder }, tool)) : null;
     opened = true;
     const rest = await call((e) => e.recall(c, a, tool));
-    return first?.ok && !first.noProject && first.text.trim() && rest.ok && !rest.text.includes(first.text) ? { ...rest, text: `${first.text}
+    const head2 = again || (first?.ok && !first.noProject ? first.text.trim() : "");
+    return head2 && rest.ok && !rest.text.includes(head2) ? { ...rest, text: `${head2}
 
 ${rest.text}` } : rest;
   };
@@ -41670,8 +41679,8 @@ function locate(file3, p) {
   }
 }
 function load(file3, p) {
-  const real4 = locate(file3, p);
-  return real4 === null ? null : read2(real4);
+  const real5 = locate(file3, p);
+  return real5 === null ? null : read2(real5);
 }
 function word2(text3, p) {
   const win = p.platform === "win32";
@@ -43076,7 +43085,7 @@ async function stored(fn) {
     db.close();
   }
 }
-function real(path) {
+function real2(path) {
   const rest = [];
   for (let at2 = resolve2(path); ; at2 = dirname2(at2)) {
     try {
@@ -43139,8 +43148,8 @@ function place(target, io) {
   return { folder: dir, make: () => null, lines: [`The mirror is turned on for the folder ${dir}.`, written, ...remote(dir) ? ["Each sync is pushed to the remote of that folder, so keep the repository there private."] : []] };
 }
 function refused(dir) {
-  const mine = real(folder());
-  const there = real(dir);
+  const mine = real2(folder());
+  const there = real2(dir);
   if (there !== join4(mine, "mirror") && (there === mine || mine.startsWith(there + sep) || there.startsWith(mine + sep))) return `The folder ${dir} contains the agent-ctx folder of this computer or lies inside that folder, so no mirror was turned on there.`;
   const other = (isFolder(there) ? fs2.readdirSync(there) : []).sort().find((name) => !KNOWN2.has(name) && !CLOUD.test(name));
   return other === void 0 ? null : `The folder ${dir} holds other files such as ${other.replace(/[^\w.-]+/g, "").slice(0, 40)}, so no mirror was turned on there. A mirror needs an empty folder or a folder that already holds a mirror.`;
@@ -46286,8 +46295,8 @@ function steps2(kit, agent, p) {
   const changes2 = connected2 ? unplan(agent, p) : plan(agent, p);
   const run4 = changes2.find((change) => change.run)?.run;
   if (run4) return { connected: connected2, command: run4.join(" "), lines: [], write: null };
-  const edits = changes2.filter(real2);
-  const notes = changes2.filter((change) => !real2(change)).map((change) => change.what);
+  const edits = changes2.filter(real3);
+  const notes = changes2.filter((change) => !real3(change)).map((change) => change.what);
   if (connected2) {
     const copies = [];
     for (const { file: path, after: after2 } of edits) {
@@ -46488,7 +46497,7 @@ async function page(kit) {
     });
   });
 }
-var NAME2, SUMS, RELEASES, AGENTS, BACKUP2, refused2, STALE, QUIET, FIRST, HELD, LOOK, BLOCK, BODY_MAX2, PACKED_MAX, UNPACKED_MAX, PART, SHIELD, PLAIN3, TYPES, say2, real2, text, pause2;
+var NAME2, SUMS, RELEASES, AGENTS, BACKUP2, refused2, STALE, QUIET, FIRST, HELD, LOOK, BLOCK, BODY_MAX2, PACKED_MAX, UNPACKED_MAX, PART, SHIELD, PLAIN3, TYPES, say2, real3, text, pause2;
 var init_page = __esm({
   "local/src/page.ts"() {
     "use strict";
@@ -46525,7 +46534,7 @@ var init_page = __esm({
     };
     say2 = (line3) => void process.stdout.write(`${line3}
 `);
-    real2 = (change) => !!change.run || change.after !== change.before;
+    real3 = (change) => !!change.run || change.after !== change.before;
     text = (path) => fs3.existsSync(path) ? fs3.readFileSync(path, "utf8") : null;
     pause2 = (ms) => new Promise((done) => setTimeout(done, ms));
   }
@@ -46543,11 +46552,11 @@ import { delimiter as delimiter2, dirname as dirname4, isAbsolute as isAbsolute4
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 function node2() {
-  const real4 = fs4.realpathSync(process.execPath);
+  const real5 = fs4.realpathSync(process.execPath);
   for (const dir of (process.env.PATH ?? "").split(delimiter2)) {
     const named2 = join6(dir, process.platform === "win32" ? "node.exe" : "node");
     try {
-      if (isAbsolute4(dir) && fs4.realpathSync(named2) === real4) return named2;
+      if (isAbsolute4(dir) && fs4.realpathSync(named2) === real5) return named2;
     } catch {
       continue;
     }
@@ -46642,8 +46651,8 @@ async function install(yes) {
     return 1;
   }
   const changes2 = found.flatMap((agent) => plan(agent, p));
-  const edits = changes2.filter(real3);
-  const notes = changes2.filter((change) => !real3(change)).map((change) => change.what);
+  const edits = changes2.filter(real4);
+  const notes = changes2.filter((change) => !real4(change)).map((change) => change.what);
   say3(`${lead(named(found))} ${found.length === 1 ? "was" : "were"} found on this computer.`);
   if (!edits.length && !copy.stale.length) {
     say3(...notes, notes.length ? "Nothing was changed." : `${lead(named(found))} ${found.length === 1 ? "is" : "are"} already connected, so nothing was changed.`);
@@ -46666,8 +46675,8 @@ async function uninstall(yes) {
   const found = detect(p);
   const recorded = fs4.existsSync(join6(p.home, ".claude", "plugins", "installed_plugins.json"));
   const changes2 = AGENTS2.flatMap((agent) => unplan(agent, p)).filter((change) => change.run?.[1] !== "plugin" || recorded && found.includes("claude-code"));
-  const edits = changes2.filter(real3);
-  const notes = changes2.filter((change) => !real3(change)).map((change) => change.what);
+  const edits = changes2.filter(real4);
+  const notes = changes2.filter((change) => !real4(change)).map((change) => change.what);
   const app = dirname4(p.app);
   const copies = [];
   for (const { file: path, run: run4, after: after2 } of edits) {
@@ -46817,7 +46826,7 @@ async function run3(args2) {
 `);
   return 1;
 }
-var NAMES, AGENTS2, BUILT, ONE, FILES, BACKUP3, DONE, SIGNS2, ASKS, HELD2, say3, list3, lead, count3, named, text2, real3, source, about;
+var NAMES, AGENTS2, BUILT, ONE, FILES, BACKUP3, DONE, SIGNS2, ASKS, HELD2, say3, list3, lead, count3, named, text2, real4, source, about;
 var init_cli = __esm({
   "local/src/cli.ts"() {
     "use strict";
@@ -46863,7 +46872,7 @@ var init_cli = __esm({
     count3 = (n, one, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
     named = (agents) => list3(agents.map((agent) => NAMES[agent]));
     text2 = (path) => fs4.existsSync(path) ? fs4.readFileSync(path, "utf8") : null;
-    real3 = (change) => !!change.run || change.after !== change.before;
+    real4 = (change) => !!change.run || change.after !== change.before;
     source = (name) => PROGRAM || join6(dirname4(fileURLToPath(import.meta.url)), name);
     about = () => usage().map((line3) => line3.replace(/^agent-ctx(?= [a-z])/, typed()));
   }
