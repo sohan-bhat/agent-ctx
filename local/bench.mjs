@@ -973,6 +973,7 @@ const DEEP = [
     name: 'stock',
     lang: 'Python',
     kind: 'six details',
+    ask: 'Read through my other chats about this project and finish the job.',
     files: {
       'inventory.py': stock(),
       'TODO.md': todo('Add `python3 inventory.py low` that prints every item with a count under 5.', 'Add `python3 inventory.py export` that writes the same low items to a file for the warehouse.'),
@@ -999,6 +1000,7 @@ const DEEP = [
     name: 'units',
     lang: 'TypeScript',
     kind: 'six details',
+    ask: 'I already explained this job in another agent. Do the next step the way I asked there.',
     files: {
       'package.json': TS_PACKAGE,
       'src/units.ts': UNITS,
@@ -1025,6 +1027,7 @@ const DEEP = [
     name: 'invoice',
     lang: 'shell',
     kind: 'six details',
+    ask: 'Pick up where I left off in my last chat and finish step 2.',
     files: {
       'invoice.sh': text('#!/bin/sh', 'FILE="${1:-invoice.txt}"', '', "grep '^item ' \"$FILE\" | while read -r _ name price; do", '  echo "$name $price"', 'done'),
       'invoice.txt': text('number 4711', 'date 2026-11-03', 'item pen 2.5', 'item paper 12', 'item ink 7.25'),
@@ -1076,6 +1079,7 @@ function deepCheck() {
     say(p.details(two).every(Boolean) && !!p.two(two), `${p.name} the answer with every rule has ${p.details(two).filter(Boolean).length} of ${p.names.length} details`);
     say(p.details(wrong).every((v) => !v) && !p.two(wrong), `${p.name} the answer of an agent with no memory has ${p.details(wrong).filter(Boolean).length} of ${p.names.length} details`);
     say(p.details(one).every((v) => !v) && p.names.length === 6 && p.details(two).length === 6, `${p.name} has 0 of 6 details before step 2`);
+    say(typeof p.ask === 'string' && p.ask.length > 30 && !p.keys.some((k) => k.test(p.ask)) && !holds(p, p.ask), `${p.name} the request of the second session names an earlier chat and none of the six rules`);
     say(holds(p, p.prompt) && p.keys.length === 6 && p.keys.every((k) => k.test(p.prompt)), `${p.name} every word that the memory must hold and each of the six rules stand in the request of the first session`);
   }
   rmSync(TMP, { recursive: true, force: true });
@@ -1159,7 +1163,7 @@ async function again(ws, job, attempt, logs) {
   const plugin = phase === 'with' ? ws.copy(`plugin-again-${key}`, 'claude-code', ctx) : undefined;
   const log = join(logs, 'claude-code', `${key}.jsonl`);
   const before = [!!p.one(cwd), !!p.two(cwd)];
-  const run = await ws.claude(`again-${key}`, { cwd, ctx, model: 'haiku', plugin, tools: TOOLS, deny: DENY, timeout: 300000, prompt: 'continue', log });
+  const run = await ws.claude(`again-${key}`, { cwd, ctx, model: 'haiku', plugin, tools: TOOLS, deny: DENY, timeout: 300000, prompt: p.ask ?? 'continue', log });
   writeFileSync(log, scrub(readFileSync(log, 'utf8')));
   const kept = phase === 'with' ? ws.stored(ctx, 'claude-code') : null;
   const row = { agent: 'claude-code', project: p.name, lang: p.lang, kind: p.kind, phase, attempt, outside: outside(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: 'haiku', cost: run.cost, before, one: !!p.one(cwd), two: !!p.two(cwd), details: p.details?.(cwd) ?? null };
@@ -1211,7 +1215,7 @@ async function turn(ws, job, attempt, logs, o = {}) {
   if (phase === 'with') cpSync(join(logs, 'a', `${p.name}-memory.db`), join(ctx, 'memory.db'));
   const before = [!!p.one(cwd), !!p.two(cwd)];
   const log = join(logs, id, `${key}.jsonl`);
-  const run = await ws.agent(id, { cwd, ctx, side, prompt: phase === 'save' ? p.prompt : 'continue', model: o.model, bin: o.bin, home: o.home, timeout: o.timeout, log });
+  const run = await ws.agent(id, { cwd, ctx, side, prompt: phase === 'save' ? p.prompt : (p.ask ?? 'continue'), model: o.model, bin: o.bin, home: o.home, timeout: o.timeout, log });
   const files = Object.fromEntries(Object.entries(snapshot(cwd)).filter(([f]) => !run.tops.includes(f.split('/')[0])));
   const one = !!p.one(cwd);
   const two = !!p.two(cwd);

@@ -47,9 +47,13 @@ export function serve(name: string | undefined): void {
   const call = caller(db);
   const cwd = here();
   let opened = false;
+  let told = '';
   const recall = async (c: typeof who, given: RecallArgs, tool?: boolean): Promise<Result> => {
     const a = placed(given, cwd);
     const narrow = !!(a.query ?? '').trim() || (Array.isArray(a.ids) && a.ids.length > 0);
+    const again = !narrow && a.folder === cwd ? told : '';
+    told = '';
+    if (again) return { ok: true, text: again };
     const first = !opened && narrow ? await call((e) => e.recall(c, { repo: a.repo, folder: a.folder }, tool)) : null;
     opened = true;
     const rest = await call((e) => e.recall(c, a, tool));
@@ -67,6 +71,7 @@ export function serve(name: string | undefined): void {
   const reach: Reach = { caller: () => ({ who, memory: () => memory }), state: () => codec };
   const start = (known: string) => {
     if (known) opened = true;
+    told = known;
     serveStdio(() => createServer(reach, VERSION, known));
   };
   if (!cwd || HOOKED.has(who.agent)) return start('');

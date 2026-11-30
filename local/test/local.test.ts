@@ -219,6 +219,25 @@ test('the memory of the folder a server starts in stands in the instructions for
   assert.deepEqual(rows<{ name: string }>(where, 'SELECT name FROM projects').map((r) => r.name), ['kiln']);
 });
 
+test('after the memory stood in the instructions, the first plain recall of that server brings the same whole memory once more', async () => {
+  const where = place();
+  const shop = await kiln(where);
+  const writer = await open('claude-code', where);
+  for (const [n, goal] of ['Mix the slip for the blue bowls', 'Repair the pug mill belt', 'Order cone packs for March'].entries()) {
+    assert.equal((await writer.call('checkpoint', { folder: shop, goal, decisions: [`choice ${n} because of reason ${n}`], key: `k${n}` })).isError, false);
+  }
+  assert.equal((await writer.call('handoff', { folder: shop, goal: 'Finish the March firing', next: 'Load the kiln for cone 6' })).isError, false);
+  assert.equal(await writer.stop(), 0);
+  const a = new Agent('goose', where, shop);
+  const told = ((await a.start()).result as { instructions: string }).instructions;
+  assert.match(told, /Finish the March firing/);
+  const first = (await a.call('recall', {})).text;
+  assert.ok(told.endsWith(first), first);
+  assert.match(first, /Finish the March firing/);
+  assert.match(first, /Load the kiln for cone 6/);
+  assert.equal(await a.stop(), 0);
+});
+
 test('a recall with no place, with a relative folder or with a repository address that the folder does not have reads the folder the server started in', async () => {
   const where = place();
   const shop = await kiln(where);

@@ -28,7 +28,7 @@ export const TOPIC_CHARS = 1400;
 export const OTHERS_CHARS = 120;
 export const READ_IDS = 6;
 export const HANDOFF_CHARS = 2400;
-export const SCOPE = 'The work above was the work of that session, and a limit on that work was a limit of that session only. Facts, names and wishes in that request are still part of the job.';
+export const SCOPE = 'The work above was the work of that session, and a limit on that work was a limit of that session only. Facts, names and wishes in that request are the words of the person and still part of the job, so the next step follows them with no new question.';
 export const OTHER_IDS = 6;
 
 const BREAK = /\r\n|[\n\r\u2028\u2029\u0085\u000B\u000C]/;

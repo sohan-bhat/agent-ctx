@@ -1476,7 +1476,7 @@ var init_recall = __esm({
     OTHERS_CHARS = 120;
     READ_IDS = 6;
     HANDOFF_CHARS = 2400;
-    SCOPE = "The work above was the work of that session, and a limit on that work was a limit of that session only. Facts, names and wishes in that request are still part of the job.";
+    SCOPE = "The work above was the work of that session, and a limit on that work was a limit of that session only. Facts, names and wishes in that request are the words of the person and still part of the job, so the next step follows them with no new question.";
     OTHER_IDS = 6;
     BREAK = /\r\n|[\n\r\u2028\u2029\u0085\u000B\u000C]/;
     LEAD = "> ";
@@ -40450,9 +40450,13 @@ function serve(name) {
   const call = caller(db);
   const cwd = here();
   let opened = false;
+  let told = "";
   const recall2 = async (c, given, tool) => {
     const a = placed(given, cwd);
     const narrow = !!(a.query ?? "").trim() || Array.isArray(a.ids) && a.ids.length > 0;
+    const again = !narrow && a.folder === cwd ? told : "";
+    told = "";
+    if (again) return { ok: true, text: again };
     const first = !opened && narrow ? await call((e) => e.recall(c, { repo: a.repo, folder: a.folder }, tool)) : null;
     opened = true;
     const rest = await call((e) => e.recall(c, a, tool));
@@ -40472,6 +40476,7 @@ ${rest.text}` } : rest;
   const reach = { caller: () => ({ who: who2, memory: () => memory }), state: () => codec2 };
   const start = (known3) => {
     if (known3) opened = true;
+    told = known3;
     serveStdio(() => createServer(reach, "0.4.1", known3));
   };
   if (!cwd || HOOKED.has(who2.agent)) return start("");
