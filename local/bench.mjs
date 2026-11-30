@@ -1365,7 +1365,8 @@ function contextTable(data) {
   const share = ([n, all]) => `${n} of ${all}, ${all ? Math.round((n / all) * 100) : 0} percent`;
   const tokens = (chars) => Math.round(chars / 4);
   const firsts = CROSS.map((name) => last('claude-code', name, 'a')).filter(Boolean);
-  const out = ['| Agent | Model | Details right with agent-ctx | Details right without | Jobs with every detail, with and without | Memory reached the agent |', '|---|---|---|---|---|---|'];
+  const out = ['| Agent | Model | Details right with agent-ctx | Details right without | Jobs with every detail, with and without | Memory reached the agent | Tokens handed over with agent-ctx |', '|---|---|---|---|---|---|---|'];
+  const handed = (rows) => Math.round(rows.reduce((n, r) => n + (r.reached ? (firsts.find((f) => f.project === r.project)?.chars ?? 0) : 0), 0) / 40) * 10;
   const site = [];
   for (const id of ['claude-code', ...Object.keys(AGENTS)]) {
     const rows = (phase) => CROSS.map((name) => last(id, name, phase)).filter(Boolean);
@@ -1373,8 +1374,8 @@ function contextTable(data) {
     if (!w.length && !wo.length) continue;
     const name = id === 'claude-code' ? 'Claude Code' : AGENTS[id].name;
     const models = [...new Set([...w, ...wo].map((r) => r.model).filter(Boolean))].join(' and ') || 'not named';
-    out.push(`| ${name} | ${models} | ${share(sum(w))} | ${share(sum(wo))} | ${w.filter((r) => r.done).length} of ${w.length} and ${wo.filter((r) => r.done).length} of ${wo.length} | ${w.filter((r) => r.recall || r.hook).length} of ${w.length} |`);
-    site.push({ name, with: sum(w), without: sum(wo) });
+    out.push(`| ${name} | ${models} | ${share(sum(w))} | ${share(sum(wo))} | ${w.filter((r) => r.done).length} of ${w.length} and ${wo.filter((r) => r.done).length} of ${wo.length} | ${w.filter((r) => r.recall || r.hook).length} of ${w.length} | about ${handed(w)} |`);
+    site.push({ name, with: sum(w), without: sum(wo), tokens: [handed(w), 0] });
   }
   const lines = [out.join('\n')];
   if (firsts.length) {
@@ -1391,9 +1392,8 @@ function contextTable(data) {
     });
   }
   if (missed.size) lines.push(`Details missed with agent-ctx: ${[...missed].map(([what, who]) => `${what} by ${who.join(' and ')}`).join('; ')}.`);
-  const size = firsts.length ? Math.round(firsts.reduce((n, r) => n + r.chars, 0) / firsts.length / 40) * 10 : 0;
   const ranked = site.map((row, n) => ({ row, n })).sort((a, z) => z.row.with[0] - a.row.with[0] || a.n - z.n).map((v) => v.row);
-  lines.push(`For the page: ${JSON.stringify({ jobs: firsts.length, tokens: size, rows: ranked })}`);
+  lines.push(`For the page: ${JSON.stringify({ jobs: firsts.length, tokens: Math.round(firsts.reduce((n, r) => n + r.spoken, 0) / 40) * 10, rows: ranked })}`);
   return lines.join('\n\n');
 }
 
