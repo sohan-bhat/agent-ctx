@@ -301,7 +301,7 @@ const FAQ = [
   ],
   [
     "Which agents work with agent-ctx?",
-    "Claude Code, Antigravity, Cursor, OpenCode, GitHub Copilot, goose and Mistral Vibe were tested with the real programs on 2026-11-29, and the table above has the counts. In Mistral Vibe the memory did not reach the agent in that test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Kiro, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.",
+    "Claude Code, Antigravity, Cursor, OpenCode, Kiro, GitHub Copilot, goose and Mistral Vibe were tested with the real programs on 2026-11-29, and the table above has the counts. In Mistral Vibe the memory did not reach the agent in that test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.",
   ],
   [
     "Is agent-ctx made by one of these companies?",

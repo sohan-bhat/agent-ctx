@@ -3,6 +3,7 @@
   { "name": "Antigravity", "with": [3, 3], "without": [0, 3] },
   { "name": "Cursor", "with": [3, 3], "without": [0, 3] },
   { "name": "OpenCode", "with": [3, 3], "without": [0, 3] },
+  { "name": "Kiro", "with": [3, 3], "without": [0, 3] },
   { "name": "GitHub Copilot", "with": [2, 3], "without": [0, 3] },
   { "name": "goose", "with": [1, 2], "without": [0, 2] },
   { "name": "Mistral Vibe", "with": [0, 3], "without": [0, 3] }
