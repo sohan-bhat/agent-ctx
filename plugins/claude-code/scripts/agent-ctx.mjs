@@ -40486,7 +40486,7 @@ ${rest.text}` } : rest;
   const start = (known3) => {
     if (known3) opened = true;
     told = known3;
-    serveStdio(() => createServer(reach, "0.4.1", known3));
+    serveStdio(() => createServer(reach, "0.4.2", known3));
   };
   if (!cwd || HOOKED.has(who2.agent)) return start("");
   call((e) => e.recall(who2, { folder: cwd }, false, true)).then(
@@ -46707,7 +46707,7 @@ function size2(bytes2) {
 function status2() {
   const p = paths();
   const path = file();
-  const lines2 = [`agent-ctx ${"0.4.1"}`];
+  const lines2 = [`agent-ctx ${"0.4.2"}`];
   if (!fs4.existsSync(path)) lines2.push(`No memory file exists yet at ${path}.`);
   else {
     try {
@@ -46795,7 +46795,7 @@ async function rules(args2) {
 }
 function usage() {
   return [
-    `agent-ctx ${"0.4.1"} is one memory on this computer, shared by every agent you use.`,
+    `agent-ctx ${"0.4.2"} is one memory on this computer, shared by every agent you use.`,
     `The memory is kept in one file at ${file()} and nothing stays open in the background.`,
     "agent-ctx install      connect every agent found on this computer",
     "agent-ctx status       the memory file and the connected agents",
@@ -46813,7 +46813,7 @@ async function run3(args2) {
     return 0;
   }
   if (has2("--version")) {
-    say3("0.4.1");
+    say3("0.4.2");
     return 0;
   }
   if (command2 === void 0 || command2 === "install") return install(has2("--yes"));
