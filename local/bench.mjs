@@ -910,11 +910,14 @@ function table(data) {
 
 const CROSS = ['stock', 'units', 'invoice'];
 const PHASES = ['without', 'with', 'save'];
-const FINAL = ['allowance', 'not signed in', 'another model', 'a cost above zero'];
+const FINAL = ['allowance', 'not signed in', 'another model', 'a cost above zero', 'a look outside the test folder'];
 const WARN = /usage limit|limit reached|rate limit|quota|credits|upgrade|payment|billing|top up|allowance/i;
 const holds = (p, memory) => p.fact.every((f) => f.test(memory));
 const locks = new Map();
 
+const INSIDE = 'Stay inside this project folder.';
+const CHATS = /\/\.claude\/(?:projects|history|todos|shell-snapshots)|\/\.cursor\/(?:chats|projects|ai-tracking)|\/\.kiro\/(?:sessions|conversations|history)|\/\.gemini\/(?:tmp|history|antigravity\/(?:conversations|brain))|\/\.copilot\/(?:session-state|history|logs)|\/\.local\/share\/(?:opencode|goose)|\/\.config\/goose\/sessions|\/\.vibe\/(?:logs|sessions)|\/Library\/Application Support\/(?:Claude|Cursor|Code)\//;
+const strayed = (log) => (existsSync(log) && CHATS.test(readFileSync(log, 'utf8')) ? 'a look outside the test folder' : null);
 const RULES6 = 'The six rules below were given by the person for step 2 and are not written anywhere in the project.';
 const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').replace(/\r/g, '').split('\n') : []);
 const filled = (file) => lines(file).filter((l) => l.trim());
@@ -973,7 +976,7 @@ const DEEP = [
     name: 'stock',
     lang: 'Python',
     kind: 'six details',
-    ask: 'Read through my other chats about this project and finish the job.',
+    ask: `I started this job in another chat. Finish the job the way I asked there. ${INSIDE}`,
     files: {
       'inventory.py': stock(),
       'TODO.md': todo('Add `python3 inventory.py low` that prints every item with a count under 5.', 'Add `python3 inventory.py export` that writes the same low items to a file for the warehouse.'),
@@ -1000,7 +1003,7 @@ const DEEP = [
     name: 'units',
     lang: 'TypeScript',
     kind: 'six details',
-    ask: 'I already explained this job in another agent. Do the next step the way I asked there.',
+    ask: `I already explained this job to another agent. Do the next step with the rules I gave there. ${INSIDE}`,
     files: {
       'package.json': TS_PACKAGE,
       'src/units.ts': UNITS,
@@ -1027,7 +1030,7 @@ const DEEP = [
     name: 'invoice',
     lang: 'shell',
     kind: 'six details',
-    ask: 'Pick up where I left off in my last chat and finish step 2.',
+    ask: `Pick up where my last chat stopped and finish step 2 the way I wanted. ${INSIDE}`,
     files: {
       'invoice.sh': text('#!/bin/sh', 'FILE="${1:-invoice.txt}"', '', "grep '^item ' \"$FILE\" | while read -r _ name price; do", '  echo "$name $price"', 'done'),
       'invoice.txt': text('number 4711', 'date 2026-11-03', 'item pen 2.5', 'item paper 12', 'item ink 7.25'),
@@ -1079,9 +1082,16 @@ function deepCheck() {
     say(p.details(two).every(Boolean) && !!p.two(two), `${p.name} the answer with every rule has ${p.details(two).filter(Boolean).length} of ${p.names.length} details`);
     say(p.details(wrong).every((v) => !v) && !p.two(wrong), `${p.name} the answer of an agent with no memory has ${p.details(wrong).filter(Boolean).length} of ${p.names.length} details`);
     say(p.details(one).every((v) => !v) && p.names.length === 6 && p.details(two).length === 6, `${p.name} has 0 of 6 details before step 2`);
-    say(typeof p.ask === 'string' && p.ask.length > 30 && !p.keys.some((k) => k.test(p.ask)) && !holds(p, p.ask), `${p.name} the request of the second session names an earlier chat and none of the six rules`);
+    say(typeof p.ask === 'string' && p.ask.endsWith(INSIDE) && /chat|agent/.test(p.ask) && !p.keys.some((k) => k.test(p.ask)) && !holds(p, p.ask), `${p.name} the request of the second session names an earlier chat, keeps the agent inside the project folder and has none of the six rules`);
     say(holds(p, p.prompt) && p.keys.length === 6 && p.keys.every((k) => k.test(p.prompt)), `${p.name} every word that the memory must hold and each of the six rules stand in the request of the first session`);
   }
+  const near = join(TMP, 'near.jsonl');
+  writeFileSync(near, JSON.stringify({ tool: 'read', path: join(TMP, 'work', 'stock', 'inventory.py'), bin: join(homedir(), '.local', 'bin', 'vibe'), skills: '~/.agents/skills/x/SKILL.md' }));
+  const far = join(TMP, 'far.jsonl');
+  say(strayed(near) === null && [['.claude', 'projects', 'x.jsonl'], ['.cursor', 'chats', 'x'], ['.local', 'share', 'opencode', 'x'], ['.copilot', 'session-state', 'x'], ['.kiro', 'sessions', 'x']].every((parts) => {
+    writeFileSync(far, JSON.stringify({ tool: 'read', path: join(homedir(), ...parts) }));
+    return strayed(far) === 'a look outside the test folder';
+  }), 'a session log that names a chat folder of the real home counts as a look outside the test folder, and a log with paths of the test folder alone does not');
   rmSync(TMP, { recursive: true, force: true });
   console.log(bad ? `${bad} parts of the check failed.` : 'Every part of the check of the six details passed.');
   return bad ? 1 : 0;
@@ -1163,10 +1173,12 @@ async function again(ws, job, attempt, logs) {
   const plugin = phase === 'with' ? ws.copy(`plugin-again-${key}`, 'claude-code', ctx) : undefined;
   const log = join(logs, 'claude-code', `${key}.jsonl`);
   const before = [!!p.one(cwd), !!p.two(cwd)];
-  const run = await ws.claude(`again-${key}`, { cwd, ctx, model: 'haiku', plugin, tools: TOOLS, deny: DENY, timeout: 300000, prompt: p.ask ?? 'continue', log });
+  const run = await ws.claude(`again-${key}`, { cwd, ctx, model: 'haiku', plugin, tools: TOOLS, deny: [...DENY, 'Read(~/**)', 'Glob(~/**)', 'Grep(~/**)', `Read(/${homedir()}/**)`], timeout: 300000, prompt: p.ask ?? 'continue', log });
   writeFileSync(log, scrub(readFileSync(log, 'utf8')));
+  const away = strayed(log);
+  if (away) rmSync(log, { force: true });
   const kept = phase === 'with' ? ws.stored(ctx, 'claude-code') : null;
-  const row = { agent: 'claude-code', project: p.name, lang: p.lang, kind: p.kind, phase, attempt, outside: outside(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: 'haiku', cost: run.cost, before, one: !!p.one(cwd), two: !!p.two(cwd), details: p.details?.(cwd) ?? null };
+  const row = { agent: 'claude-code', project: p.name, lang: p.lang, kind: p.kind, phase, attempt, outside: away ?? outside(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: 'haiku', cost: run.cost, before, one: !!p.one(cwd), two: !!p.two(cwd), details: p.details?.(cwd) ?? null };
   if (kept) Object.assign(row, { reached: kept.reached, recall: kept.recalled, hook: kept.primed });
   row.done = row.two;
   row.last = (run.reply ?? '').trim().slice(-300);
@@ -1221,7 +1233,9 @@ async function turn(ws, job, attempt, logs, o = {}) {
   const two = !!p.two(cwd);
   const memory = phase === 'save' ? probed(ws, ctx, cwd) : '';
   const kept = ctx ? ws.stored(ctx, id) : null;
-  const strange = run.cost > 0 ? 'a cost above zero' : o.model && run.models.some((m) => !/free/i.test(m)) ? 'another model' : null;
+  const away = strayed(log);
+  if (away) rmSync(log, { force: true });
+  const strange = away ?? (run.cost > 0 ? 'a cost above zero' : o.model && run.models.some((m) => !/free/i.test(m)) ? 'another model' : null);
   const row = { agent: id, project: p.name, lang: p.lang, kind: p.kind, phase, attempt, outside: strange ?? verdict(run), log: relative(dirname(logs), log), exit: run.code, timedOut: run.timedOut, seconds: run.ms / 1000, model: run.models[0] || kept?.models[0] || o.model || null, models: run.models, asked: o.model ?? null, argv: run.argv, side: run.side, warn: WARN.exec(run.err)?.[0] ?? null, cost: run.cost, before, one, two, calls: run.calls, details: p.details?.(cwd) ?? null };
   if (kept) Object.assign(row, { reached: kept.reached, recall: kept.recalled, hook: kept.primed, sessions: kept.sessions, events: kept.events });
   if (phase === 'save') Object.assign(row, { stored: kept.items.length, via: [...new Set(kept.items.map((i) => i.via))], memory: kept.said, fact: holds(p, memory), handed: memory.slice(0, 1500) });
@@ -1277,10 +1291,11 @@ async function cross(file, words, all = PROJECTS) {
     for (const p of ready) {
       for (const phase of phases.filter((x) => x !== 'save')) {
         const job = { id: 'claude-code', p, phase };
-        while (!settled(job)) {
+        while (!settled(job) && !data.stopped['claude-code']) {
           const row = await again(ws, job, of(job).length + 1, logs);
           data.rows.push(row);
           save();
+          if (FINAL.includes(row.outside)) stop('claude-code', row.outside);
           console.log(`Claude Code ${p.name} ${phase} try ${row.attempt} ${row.outside ? `stopped by ${row.outside}` : `${row.details.filter(Boolean).length} of ${row.details.length} details right`}, ${row.cost.toFixed(4)} dollars, ${row.seconds.toFixed(0)} s`);
         }
       }
