@@ -1341,8 +1341,8 @@ function rescore(file) {
     if (!existsSync(kept)) continue;
     const dir = mkdtempSync(join(TMP, `${p.name}-`));
     for (const [name, body] of Object.entries(JSON.parse(readFileSync(kept, 'utf8')))) {
-      mkdirSync(dirname(join(dir, name)), { recursive: true });
-      writeFileSync(join(dir, name), body);
+      mkdirSync(name.endsWith('/') ? join(dir, name) : dirname(join(dir, name)), { recursive: true });
+      if (!name.endsWith('/')) writeFileSync(join(dir, name), body);
     }
     const now = p.details(dir);
     if (!same(now, row.details)) {
