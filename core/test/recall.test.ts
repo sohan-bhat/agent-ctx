@@ -336,6 +336,21 @@ test('an automatic handoff with no reply to the newest request prints that reque
   assert.deepEqual(lines.slice(at + 1, at + 4), ['> the person wrote to that session: "Sort the pantry by shelf"', `> scope: ${SCOPE}`, '> still open: Unfinished request. Now print the shelf labels']);
 });
 
+test('an automatic handoff with a request of 1,200 characters prints the whole request, the reply and what is still open', () => {
+  const goal = `${'Rule for step 2, keep the labels short. '.repeat(29)}Last rule, the final line is the word end.`.slice(-1200).trim();
+  const done = 'Shelf one is sorted and labelled. '.repeat(12).slice(0, 400).trim();
+  const files = Array.from({ length: 8 }, (_, k) => `/work/pantry/src/shelves/shelf-${k}.ts`);
+  const h = item('handoff', { goal, done, next: NO_NEXT, files, auto: true }, { session: 'other', via: 'hook' });
+  const out = recall(input([h]));
+  shape(out.text);
+  const lines = out.text.split('\n');
+  assert.ok(goal.length > 1150);
+  assert.ok(lines.includes(`> the person wrote to that session: "${goal}"`), out.text);
+  assert.ok(lines.includes(`> reply of that session: ${done}`), out.text);
+  assert.ok(lines.includes(`> still open: ${NO_NEXT}`));
+  assert.ok(out.text.length <= FIRST_CHARS);
+});
+
 test('an automatic handoff with a long request and a long reply still prints the whole request and what is still open', () => {
   const goal = 'Plan the pantry shelves by size and weight. '.repeat(12).slice(0, 500).trim();
   const done = 'Shelf one is sorted and labelled. '.repeat(12).slice(0, 400).trim();

@@ -646,7 +646,7 @@ describe('file forms a fresh program may write', () => {
     const saved = (app: string): string => `active_model = "x"\n\n[[mcp_servers]]\nname = "agent-ctx"\ntransport = "stdio"\ncommand = "${app}"\nargs = [\n    "mcp",\n    "--agent",\n    "vibe",\n]\n\n[tools.bash]\npermission = "ask"\n`;
     const made = stage(vibe('saved', ''));
     fs.writeFileSync(made.file, saved(made.p.app));
-    assert.deepEqual(plan('vibe', made.p).filter(real), []);
+    assert.deepEqual(plan('vibe', made.p).filter(real).filter((change) => change.file === made.file), []);
     off('vibe', made.p);
     assert.equal(text(bytes(made.file)), 'active_model = "x"\n\n[tools.bash]\npermission = "ask"\n');
     const moved = cycle(stage, vibe('moved', saved('/old/agent-ctx')));

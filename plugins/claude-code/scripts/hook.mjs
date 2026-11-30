@@ -1294,7 +1294,7 @@ var init_recall = __esm({
     TOPIC_CHARS = 1400;
     OTHERS_CHARS = 120;
     READ_IDS = 6;
-    HANDOFF_CHARS = 1500;
+    HANDOFF_CHARS = 2400;
     SCOPE = "The work above was the work of that session, and a limit on that work was a limit of that session only. Facts, names and wishes in that request are still part of the job.";
     OTHER_IDS = 6;
     BREAK = /\r\n|[\n\r\u2028\u2029\u0085\u000B\u000C]/;
@@ -1724,7 +1724,7 @@ var init_events = __esm({
     COMMAND_PROMPT = /^[/!#]/;
     BUILD_WORDS = /\b(?:test|tests|build|lint|deploy|migrate|install)\b/i;
     FAILED = " exit failed";
-    REQUEST_CHARS = 500;
+    REQUEST_CHARS = 1200;
     NO_NEXT = "No next step was saved. Compare the request and the reply above with the current files to find what is left of the job.";
   }
 });

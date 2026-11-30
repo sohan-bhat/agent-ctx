@@ -130,6 +130,15 @@ test('autoHandoff says no open request when a stop follows the newest prompt', (
   assert.ok(h.done!.length <= 400);
 });
 
+test('autoHandoff keeps a request of up to 1,200 characters whole, so a rule at the end of a long request is handed on', () => {
+  const ask = `Do step 1 only, then stop. ${'Rule for step 2, keep the labels short. '.repeat(27)}Last rule, the final line is the word end.`;
+  assert.ok(ask.length > 1000 && ask.length <= 1200, String(ask.length));
+  const reply = { t: 'stop' as const, at: s(2), text: 'Step 1 is done.' };
+  assert.equal(autoHandoff([{ t: 'prompt', at: s(1), text: ask }, reply])!.goal, ask);
+  const long = autoHandoff([{ t: 'prompt', at: s(1), text: `${ask} ${'More words follow here. '.repeat(40)}` }, reply])!.goal;
+  assert.ok(long.length <= 1200 && long.length > 1100, String(long.length));
+});
+
 test('autoHandoff keeps a request of up to 500 characters whole and says plainly that no next step was saved after a reply', () => {
   const ask = `Write the shelf parser only, then stop. ${'Keep the labels short. '.repeat(19)}`.trim();
   assert.ok(ask.length > 200 && ask.length <= 500);

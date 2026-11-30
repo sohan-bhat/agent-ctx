@@ -7,7 +7,7 @@ const WINDOW = 5000;
 const COMMAND_PROMPT = /^[/!#]/;
 const BUILD_WORDS = /\b(?:test|tests|build|lint|deploy|migrate|install)\b/i;
 const FAILED = ' exit failed';
-export const REQUEST_CHARS = 500;
+export const REQUEST_CHARS = 1200;
 export const NO_NEXT = 'No next step was saved. Compare the request and the reply above with the current files to find what is left of the job.';
 
 function fnv(s: string, seed: number): string {

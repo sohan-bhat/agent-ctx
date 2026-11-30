@@ -72,6 +72,18 @@ test('a limited request of one session reaches the next session as the words of 
   assert.ok(!/^> (?:goal|done|next):/m.test(next.out), next.out);
 });
 
+test('six rules at the end of a long request reach the next session whole', () => {
+  const where = place(TMP);
+  const rules = `${ASK}. Do the first coat only, then stop. For the second coat the person gave six rules. One, the glaze is called celadon pale, because the customer chose that name from the sample board last week. Two, the coat is brushed and never sprayed, since the spray booth is closed for repair until the end of the month. Three, the shelf dries for two days before the firing. Four, the firing goes to cone 6 with a hold of ten minutes. Five, the kiln log gets one line per firing in the file kiln-log.txt. Six, the last line of that log is the one word end.`;
+  assert.ok(rules.length > 500 && rules.length <= 1200, String(rules.length));
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: rules }))), SILENT);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('Stop', { last_assistant_message: 'The first coat is on.' }))), SILENT);
+  const next = hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-2'));
+  assert.deepEqual([next.code, next.err], [0, '']);
+  assert.ok(next.out.includes(`> the person wrote to that session: "${rules}"`), next.out);
+  assert.ok(next.out.includes('> reply of that session: The first coat is on.'), next.out);
+});
+
 test('the hook ends with exit 0 and prints nothing for broken input, a foreign host, an unknown agent and a memory that cannot be opened', () => {
   const where = place(TMP);
   const event = claude('UserPromptSubmit', { prompt: ASK });
