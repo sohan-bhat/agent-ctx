@@ -1246,7 +1246,7 @@ async function cross(file, words, all = PROJECTS) {
   const ws = open(data.root);
   const before = existsSync(join(homedir(), '.agent-ctx'));
   const pick = (all) => (words.some((w) => all.includes(w)) ? all.filter((x) => words.includes(x)) : all);
-  const ids = pick(Object.keys(AGENTS));
+  const ids = words.includes('claude-code') && !words.some((w) => Object.keys(AGENTS).includes(w)) ? [] : pick(Object.keys(AGENTS));
   const set = pick(CROSS).map((name) => all.find((p) => p.name === name));
   const deep = all !== PROJECTS;
   const phases = pick(PHASES);
