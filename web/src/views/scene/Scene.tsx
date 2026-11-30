@@ -33,7 +33,9 @@ export interface Play {
   back: number;
   awake: boolean;
   still: boolean;
+  run: number;
   onPlace: (at: number, time: number) => void;
+  onEnd: () => void;
 }
 
 type Busy = 'press' | 'turn' | 'hover';
@@ -90,7 +92,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
   const now = useRef({ hover, selected, inline, onSelect, onShow });
   now.current = { hover, selected, inline, onSelect, onShow };
   held.current = busy.current.press || busy.current.turn || busy.current.hover || selected !== null;
-  const loop = useMemo(() => (play ? { start: play.start, end: play.end, back: play.back, awake: play.awake, still: play.still, held, onPlace: play.onPlace } : null), [play?.start, play?.end, play?.back, play?.awake, play?.still, play?.onPlace]);
+  const loop = useMemo(() => (play ? { start: play.start, end: play.end, back: play.back, awake: play.awake, still: play.still, run: play.run, held, onPlace: play.onPlace, onEnd: play.onEnd } : null), [play?.start, play?.end, play?.back, play?.awake, play?.still, play?.run, play?.onPlace, play?.onEnd]);
 
   const tell = (part: Busy, on: boolean) => {
     busy.current[part] = on;
@@ -309,7 +311,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
           plan={base}
           time={time}
           loop={loop}
-          room={play ? (aspect < 1 ? 64 : 48) : 0}
+          room={play ? (aspect < 1 ? 112 : 96) : 0}
           palette={palette}
           portal={overlay}
           pointing={{ hover, selected }}

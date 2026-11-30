@@ -12,11 +12,13 @@ import {
   type WheelEvent,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { PlayIcon, StopIcon } from "@phosphor-icons/react";
 import { Button, loadMotion, useMotion } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { REPO } from "@/agents";
 import {
+  ACTS,
   LINES,
   momentAt,
   STORY_AGENTS,
@@ -901,16 +903,36 @@ function Action() {
   );
 }
 
+const STORY = STORY_END - STORY_START;
+
+function keyed(moment: Moment) {
+  let rest = LINES[moment];
+  const out = [];
+  for (const [words, act] of ACTS[moment]) {
+    const at = rest.indexOf(words);
+    if (at < 0) continue;
+    out.push(
+      rest.slice(0, at),
+      <span key={words} data-act={act}>
+        {words}
+      </span>,
+    );
+    rest = rest.slice(at + words.length);
+  }
+  return [...out, rest];
+}
+
 function Demo() {
-  const reduced = useReduced();
   const hidden = useSyncExternalStore(watchHidden, isHidden);
   const frame = useRef<HTMLDivElement>(null);
-  const last = useRef<Moment>("save");
+  const last = useRef<Moment>("still");
   const [near, setNear] = useState(false);
-  const [moment, setMoment] = useState<Moment>("save");
+  const [moment, setMoment] = useState<Moment>("still");
   const [here, setHere] = useState(false);
+  const [run, setRun] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const wait = !useSyncExternalStore(watchDrawn, isRested);
-  const awake = near && !hidden && !reduced && here;
+  const awake = playing && near && !hidden && here;
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
@@ -928,16 +950,30 @@ function Demo() {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  const onPlace = useCallback((at: number, time: number) => {
+  const show = useCallback((name: Moment, time: number) => {
     const el = frame.current;
     if (!el) return;
     el.dataset.time = String(Math.round(time));
-    const name = momentAt(at);
     if (name === last.current) return;
     last.current = name;
     el.dataset.moment = name;
     setMoment(name);
   }, []);
+  const onPlace = useCallback(
+    (at: number, time: number) => show(momentAt(at), time),
+    [show],
+  );
+  const onEnd = useCallback(() => {
+    show("still", STORY);
+    setPlaying(false);
+  }, [show]);
+  const press = () => {
+    if (playing) return onEnd();
+    show("back", STORY);
+    setNear(true);
+    setRun((n) => n + 1);
+    setPlaying(true);
+  };
   const play = useMemo(
     () => ({
       tale: STORY_TALE,
@@ -945,15 +981,38 @@ function Demo() {
       end: STORY_END,
       back: STORY_BACK,
       awake,
-      still: reduced,
+      still: !playing,
+      run,
       onPlace,
+      onEnd,
     }),
-    [awake, reduced, onPlace],
+    [awake, playing, run, onPlace, onEnd],
   );
   const onReady = useCallback(() => {
     setHere(true);
     land();
   }, []);
+  const turn = useRef(press);
+  turn.current = press;
+  const under = useMemo(
+    () => (
+      <div className="site-under">
+        <Button
+          variant="outline"
+          className="site-watch"
+          data-site="watch"
+          onClick={() => turn.current()}
+        >
+          {playing ? <StopIcon weight="fill" /> : <PlayIcon weight="fill" />}
+          {playing ? "Stop" : "Watch demo"}
+        </Button>
+        <p key={moment} className="site-moment" data-site="moment" aria-hidden>
+          {keyed(moment)}
+        </p>
+      </div>
+    ),
+    [playing, moment],
+  );
   const space = useMemo(
     () => (
       <Space
@@ -970,28 +1029,25 @@ function Demo() {
         label={STORY_LABEL}
         onReady={onReady}
         play={play}
+        under={under}
       />
     ),
-    [wait, play, onReady],
+    [wait, play, onReady, under],
   );
   const scroll = (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
   };
-  const shown: Moment = reduced ? "still" : moment;
   return (
     <div
       ref={frame}
       className="site-demo"
       data-site="demo"
       data-wait={wait || undefined}
-      data-moment={shown}
-      data-time={reduced ? STORY_END - STORY_START : undefined}
+      data-moment={moment}
+      data-time={STORY}
       onWheelCapture={scroll}
     >
       {space}
-      <p key={shown} className="site-moment" data-site="moment" aria-hidden>
-        {LINES[shown]}
-      </p>
     </div>
   );
 }

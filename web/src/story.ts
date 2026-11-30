@@ -26,6 +26,20 @@ export const LINES: Record<Moment, string> = {
   still: 'Notes are there in the next agent, and one rule is in force in every agent.',
 };
 
+export type Act = 'save' | 'read' | 'rule';
+
+export const ACTS: Record<Moment, [words: string, act: Act][]> = {
+  save: [['saves a note', 'save']],
+  'carry on': [['already there', 'read']],
+  find: [['found', 'read']],
+  rule: [['rule', 'rule']],
+  back: [],
+  still: [
+    ['Notes are there', 'read'],
+    ['one rule', 'rule'],
+  ],
+};
+
 export const STORY_LABEL = 'Demo of one shared memory in four moments, Claude Code saves a note in the memory, in Cursor the notes from Claude Code are already there, Codex gets a question and the fitting notes are found, and a rule you accept once is in force in every agent';
 
 export const momentAt = (at: number): Moment => MOMENTS[Math.floor(at / MOMENT)] ?? 'back';
@@ -64,5 +78,6 @@ export const STORY_READS: Read[] = [read(9, 'Cursor', MOMENT + ms(300)), read(5,
 export const STORY_TALE: Tale = {
   finds: [{ at: T0 + 2 * MOMENT + ms(300), agent: 'Codex', hits: ['s4', 's0', 's1'], best: 's0' }],
   accepted: T0 + 3 * MOMENT + ms(4500),
+  since: T0,
   pace: { land: ms(1400), window: ms(6000), rise: ms(1000), carry: ms(4000), hold: 0, sweep: ms(2400), grow: ms(2200), rest: 0.55 },
 };

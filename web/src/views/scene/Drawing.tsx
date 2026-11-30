@@ -31,16 +31,18 @@ export interface Loop {
   back: number;
   awake: boolean;
   still: boolean;
+  run: number;
   held: RefObject<boolean>;
   onPlace: (at: number, time: number) => void;
+  onEnd: () => void;
 }
 
 const WIDTH = 1;
 const OUT = 450;
 const BACK = 300;
 const EDGES = [0, 1, 1, 2, 2, 3, 3, 0, 4, 5, 5, 6, 6, 7, 7, 4, 0, 4, 1, 5, 2, 6, 3, 7];
-const RANK = { soft: 0, mid: 1, line: 2, ink: 3, full: 4, blue: 5, lime: 6 };
-const KINDS = ['gray', 'blue'] as const;
+const RANK = { soft: 0, mid: 1, line: 2, ink: 3, full: 4, pink: 5, blue: 6, lime: 7 };
+const KINDS = ['gray', 'blue', 'pink'] as const;
 const UP = new Vector3(0, 1, 0);
 const FLAT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 const M = new Matrix4();
@@ -143,29 +145,32 @@ function put(mesh: InstancedMesh, i: number, b: Box) {
 export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, onFrame, onSlid }: { plan: Plan; time: number; palette: Palette; pointing: Pointing; reduced: boolean; shown: RefObject<Shown>; loop: Loop | null; onFrame: (frame: Frame) => void; onSlid: (id: string) => void }) {
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera) as OrthographicCamera;
-  const bodies = useRef<Record<(typeof KINDS)[number], InstancedMesh | null>>({ gray: null, blue: null });
+  const bodies = useRef<Record<(typeof KINDS)[number], InstancedMesh | null>>({ gray: null, blue: null, pink: null });
   const dots = useRef<InstancedMesh>(null);
   const first = loop ? (loop.still ? loop.end : loop.start) : time;
   const clock = useRef(first);
   const aim = useRef(first);
   const place = useRef(0);
   const rewind = useRef(false);
+  const ran = useRef(loop?.run ?? 0);
+  const left = useRef(0);
   const dirty = useRef(true);
   const slides = useRef(new Map<string, Slide>());
   if (!loop) aim.current = time;
-  else if (loop.still) aim.current = loop.end;
+  else if (loop.still) {
+    aim.current = loop.end;
+    rewind.current = false;
+  }
   const tones = useMemo(() => {
     const t = (k: number) => tint(palette.background, palette.foreground, k);
-    return { soft: t(0.24), mid: t(0.36), line: t(0.52), ink: t(0.84), full: t(1), blue: new Color(palette.blue), lime: new Color(palette.lime) };
+    return { soft: t(0.24), mid: t(0.36), line: t(0.52), ink: t(0.84), full: t(1), pink: new Color(palette.pink), blue: new Color(palette.blue), lime: new Color(palette.lime) };
   }, [palette]);
   const faces = useMemo(() => {
     const face = (c: Color) => new MeshBasicMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const ground = face(new Color(palette.background));
     const side = face(tint(palette.background, palette.foreground, 0.07));
-    const front = face(new Color(palette.blue));
-    const deep = face(tint(palette.blue, '#000000', 0.24));
-    const pale = face(tint(palette.background, palette.blue, 0.3));
-    return { gray: [side, side, ground, ground, ground, ground], blue: [deep, deep, pale, pale, front, front], dot: new MeshBasicMaterial({ color: '#ffffff' }) };
+    const solid = (hue: string) => [face(tint(hue, '#000000', 0.24)), face(tint(palette.background, hue, 0.3)), face(new Color(hue))].flatMap((m) => [m, m]);
+    return { gray: [side, side, ground, ground, ground, ground], blue: solid(palette.blue), pink: solid(palette.pink), dot: new MeshBasicMaterial({ color: '#ffffff' }) };
   }, [palette]);
   const shapes = useMemo(() => ({ box: new BoxGeometry(1, 1, 1), dot: new PlaneGeometry(1, 1) }), []);
   const wires = useMemo(() => {
@@ -196,12 +201,27 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     if (!loop || !loop.awake || loop.still) return;
     const play = loop.end - loop.start;
     const whole = play + loop.back;
+    if (ran.current !== loop.run) {
+      ran.current = loop.run;
+      place.current = play;
+      left.current = whole;
+    }
     let id = 0;
     let last = performance.now();
     const step = (now: number) => {
       const dt = Math.min(100, now - last);
       last = now;
       if (!loop.held.current && dt > 0) {
+        if (dt >= left.current) {
+          left.current = 0;
+          rewind.current = false;
+          aim.current = loop.end;
+          dirty.current = true;
+          invalidate();
+          loop.onEnd();
+          return;
+        }
+        left.current -= dt;
         const from = place.current;
         const to = (from + dt) % whole;
         const k = (to - play) / loop.back;
@@ -226,20 +246,20 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     for (const s of slides.current.values()) if (s.at < 0) s.at = now;
     const f = at(plan, clock.current, rewind.current, [...slides.current].map(([id, s]) => ({ id, share: s.side * shareOf(s, now) })));
     shown.current = { frame: f, time: clock.current };
-    const { gray, blue } = bodies.current;
+    const { gray, blue, pink } = bodies.current;
     const d = dots.current;
-    if (!gray || !blue || !d) return;
-    const meshes = { gray, blue };
-    const used = { gray: 0, blue: 0 };
+    if (!gray || !blue || !pink || !d) return;
+    const meshes = { gray, blue, pink };
+    const used = { gray: 0, blue: 0, pink: 0 };
     for (const w of moving) w.begin();
     for (const s of f.places) wires.dash.path(s.points, tones[s.tone]);
     const lit = (box: Box) => box.id !== null && (box.id === pointing.hover || box.id === pointing.selected);
     const order = [...f.boxes].sort((x, y) => RANK[x.tone] + (lit(x) ? 8 : 0) - RANK[y.tone] - (lit(y) ? 8 : 0));
     for (const box of order) {
-      const kind = box.role === 'lift' || box.role === 'sent' ? 'blue' : 'gray';
+      const kind = box.role === 'lift' || box.role === 'sent' ? 'blue' : box.role === 'ride' ? 'pink' : 'gray';
       put(meshes[kind], used[kind]++, box);
       const c = cornersOf(box);
-      const hue = lit(box) && box.tone !== 'blue' && box.tone !== 'lime' ? tones.full : tones[box.tone];
+      const hue = lit(box) && (box.role === 'sheet' || (box.tone !== 'blue' && box.tone !== 'lime')) ? tones.full : tones[box.tone];
       for (let e = 0; e < EDGES.length; e += 2) {
         if (box.dashed) wires.dash.path([c[EDGES[e]], c[EDGES[e + 1]]], hue);
         else wires.solid.add(c[EDGES[e]], c[EDGES[e + 1]], hue);
@@ -255,7 +275,7 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     });
     for (const kind of KINDS) meshes[kind].count = used[kind];
     d.count = f.dots.length;
-    for (const mesh of [gray, blue, d]) {
+    for (const mesh of [gray, blue, pink, d]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.boundingSphere = null;
     }

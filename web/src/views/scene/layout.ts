@@ -5,7 +5,7 @@ import { itemBytes } from '@core/model.ts';
 import type { Item, Read, RuleBody } from '@/lib/api';
 
 export type V3 = [number, number, number];
-export type Tone = 'soft' | 'mid' | 'line' | 'ink' | 'full' | 'blue' | 'lime';
+export type Tone = 'soft' | 'mid' | 'line' | 'ink' | 'full' | 'pink' | 'blue' | 'lime';
 export type Role = 'plate' | 'ride' | 'sheet' | 'lift' | 'sent' | 'bar';
 
 export interface Box {
@@ -85,6 +85,7 @@ export interface Pace {
 export interface Tale {
   finds: Find[];
   accepted: number;
+  since: number;
   pace: Pace;
 }
 
@@ -167,6 +168,7 @@ export interface Plan {
   span: number;
   pace: Pace;
   bare: boolean;
+  since: number;
   sweeps: Sweep[];
   busy: [number, number][];
 }
@@ -429,6 +431,7 @@ export function plan({ projects, agents, items, reads, aspect, span, tale = null
     span,
     pace,
     bare: !!tale,
+    since: tale?.since ?? Infinity,
     sweeps,
     busy,
   };
@@ -483,8 +486,9 @@ export function at(p: Plan, time: number, rewind = false, slid: Slid[] = []): Fr
       if (lit(s)) count.lit++;
       const by = (slid.find((v) => v.id === s.item.id)?.share ?? 0) * SLIDE * SHEET[2];
       count.out = Math.max(count.out, Math.round((Math.abs(by) / SHEET[2]) * 100));
-      boxes.push({ key: s.item.id, id: s.item.id, role: 'sheet', at: by ? [s.at[0], s.at[1], s.at[2] + by] : s.at, size: full, yaw: 0, tone: blue ? 'blue' : lit(s) ? 'full' : 'mid', dashed: false, ...(by ? { slid: by } : {}) });
+      boxes.push({ key: s.item.id, id: s.item.id, role: 'sheet', at: by ? [s.at[0], s.at[1], s.at[2] + by] : s.at, size: full, yaw: 0, tone: blue || lit(s) ? 'blue' : 'mid', dashed: false, ...(by ? { slid: by } : {}) });
       say(s.due - land, s.due + hold, s.item.id, [s.at[0], s.at[1] + s.h, s.at[2]]);
+      if (s.due >= p.since) strokes.push({ tone: 'pink', points: p.tracks[s.track].points });
       continue;
     }
     const track = p.tracks[s.track];
@@ -498,18 +502,21 @@ export function at(p: Plan, time: number, rewind = false, slid: Slid[] = []): Fr
       const size = blend(SLAB, full, lay);
       count.slabs++;
       count.rides++;
-      boxes.push({ key: s.item.id, id: s.item.id, role: 'ride', at: where, size, yaw: 0, tone: 'line', dashed: false });
+      boxes.push({ key: s.item.id, id: s.item.id, role: 'ride', at: where, size, yaw: 0, tone: 'pink', dashed: false });
+      strokes.push({ tone: 'pink', points: track.points });
       say(s.due - land, s.due + hold, s.item.id, [where[0], where[1] + size[1], where[2]]);
     } else if (p.bare || time > s.due - land - window) {
       const k = unit((time - (s.due - land - window)) / window);
       const big = p.bare ? 1 : out(unit(k / 0.07));
-      const spot = pointAt(track, p.bare ? rest + (1 - rest) * glide(k) : k);
+      const share = p.bare ? rest + (1 - rest) * glide(k) : k;
+      const spot = pointAt(track, share);
       count.slabs++;
       count.rides++;
-      boxes.push({ key: s.item.id, id: s.item.id, role: 'ride', at: [spot.at[0], s.pile * SLAB[1] * big, spot.at[2]], size: [SLAB[0] * big, SLAB[1] * big, SLAB[2] * big], yaw: spot.yaw, tone: 'line', dashed: false });
+      boxes.push({ key: s.item.id, id: s.item.id, role: 'ride', at: [spot.at[0], s.pile * SLAB[1] * big, spot.at[2]], size: [SLAB[0] * big, SLAB[1] * big, SLAB[2] * big], yaw: spot.yaw, tone: 'pink', dashed: false });
+      if (share > 0) strokes.push({ tone: 'pink', points: cut(track, share) });
     }
   }
-  for (const i of tops) if (i >= 0 && boxes[i].tone === 'mid') boxes[i] = { ...boxes[i], tone: 'line' };
+  for (const i of tops) if (i >= 0 && boxes[i].tone === 'mid') boxes[i] = { ...boxes[i], tone: 'pink' };
   const lead = tops.map((i) => (i >= 0 ? (boxes[i].slid ?? 0) : 0));
   const [w, d] = [SHEET[0] / 2, SHEET[2] / 2];
   const places: Stroke[] = p.stacks.filter((_, j) => tops[j] < 0).map((s) => ({ tone: 'mid', points: [[s.x - w, PLATE, s.z - d], [s.x + w, PLATE, s.z - d], [s.x + w, PLATE, s.z + d], [s.x - w, PLATE, s.z + d], [s.x - w, PLATE, s.z - d]] }));
@@ -559,7 +566,7 @@ export function at(p: Plan, time: number, rewind = false, slid: Slid[] = []): Fr
     if (time < s.due) continue;
     const age = time - s.due;
     const side = Math.min(CELL.x, CELL.z) * (0.3 + 0.5 * (p.bare ? s.fresh : Math.exp(-age / (span * 0.3)))) * out(unit(age / (p.bare ? land * 0.5 : span * 0.012)));
-    const tone: Tone = time >= s.blueFrom ? 'blue' : lit(s) ? 'full' : 'line';
+    const tone: Tone = time >= s.blueFrom || lit(s) ? 'blue' : boxes[tops[s.stack]].key === s.item.id ? 'pink' : 'line';
     const stack = p.stacks[s.stack];
     for (let n = s.first; n < s.first + s.dots; n++)
       dots.push({ at: [stack.x - SHEET[0] / 2 + GRID.edge + ((n % GRID.cols) + 0.5) * CELL.x, level[s.stack] + 0.004, stack.z + lead[s.stack] - SHEET[2] / 2 + GRID.edge + (Math.floor(n / GRID.cols) + 0.5) * CELL.z], side, tone });
@@ -727,6 +734,7 @@ export interface Palette {
   dark: boolean;
   background: string;
   foreground: string;
+  pink: string;
   blue: string;
   lime: string;
 }
@@ -736,7 +744,7 @@ const DARK = '(prefers-color-scheme: dark)';
 function readPalette(): Palette {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
-  return { dark: window.matchMedia?.(DARK).matches ?? false, background: v('--background'), foreground: v('--foreground'), blue: v('--agent-1'), lime: v('--rule') };
+  return { dark: window.matchMedia?.(DARK).matches ?? false, background: v('--background'), foreground: v('--foreground'), pink: v('--save'), blue: v('--agent-1'), lime: v('--rule') };
 }
 
 export function usePalette(): Palette {

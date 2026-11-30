@@ -59,8 +59,9 @@
   --field: #f0f0f0;
   --ring: #1b7a3c;
   --live: #1b7a3c;
-  --agent-1: #477fc5;
-  --rule: #738a00;
+  --save: #d6187a;
+  --agent-1: #1668e3;
+  --rule: #617a00;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -86,7 +87,8 @@
     --field: #1c1c1c;
     --ring: #7ccf93;
     --live: #7ccf93;
-    --agent-1: #5b86d2;
+    --save: #ff4fa3;
+    --agent-1: #4f9dff;
     --rule: #d4f434;
   }
 }

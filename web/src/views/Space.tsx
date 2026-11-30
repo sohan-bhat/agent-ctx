@@ -48,6 +48,7 @@ export interface SpaceProps {
   actions?: Actions;
   notice?: ReactNode;
   aside?: ReactNode;
+  under?: ReactNode;
   label: string;
   onTime?: (t: number) => void;
   onHold?: (holding: boolean) => void;
@@ -59,7 +60,7 @@ export interface SpaceProps {
   play?: Play | null;
 }
 
-export function Space({ projects, agents, items, reads, queue, start, end, time, clockOnly = false, actions, notice, aside, label, onTime, onHold, onPanel, prefer = null, segments = true, wait = false, onReady, play = null }: SpaceProps) {
+export function Space({ projects, agents, items, reads, queue, start, end, time, clockOnly = false, actions, notice, aside, under, label, onTime, onHold, onPanel, prefer = null, segments = true, wait = false, onReady, play = null }: SpaceProps) {
   const narrow = useNarrow();
   const webgl = useMemo(hasWebGL, []);
   const [focus, setFocus] = useState<string | null>(null);
@@ -168,6 +169,7 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
                 )}
               </Suspense>
             </Fallback>
+            {under}
             {list(false)}
           </>
         ) : (
