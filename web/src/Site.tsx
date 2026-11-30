@@ -300,6 +300,10 @@ const FAQ = [
     "One memory is shared by all of your coding agents, so work started in one agent is continued in the next agent without a new explanation.",
   ],
   [
+    "Does the memory fill the context window of an agent?",
+    "A new session gets one small block of at most 3,000 characters, about 750 tokens, with the last handoff, the accepted rules and the most recent work, however large the memory is. Everything else stays in the memory file until the agent asks for a topic, and each such answer is capped at 2,400 characters, about 600 tokens.",
+  ],
+  [
     "Which agents work with agent-ctx?",
     "Claude Code, Antigravity, Cursor, OpenCode, Kiro, GitHub Copilot, goose and Mistral Vibe were tested with the real programs on 2026-11-29, and the table above has the counts. In Mistral Vibe the memory did not reach the agent in that test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.",
   ],
@@ -335,12 +339,12 @@ const FAQ = [
 
 const ROWS = RELEASED
   ? [
-      ...FAQ.slice(0, 2),
+      ...FAQ.slice(0, 3),
       [
         "Can I install without an agent?",
         "Run `curl -fsSL https://sohanbhat.me/agent-ctx/install.sh | sh` in a terminal on macOS or Linux. On another system run `npx -y github:sohan-bhat/agent-ctx` with Node 22.16 or newer.",
       ],
-      ...FAQ.slice(2),
+      ...FAQ.slice(3),
     ]
   : FAQ;
 

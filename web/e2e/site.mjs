@@ -156,6 +156,8 @@ const HEADING = 'Jobs carried on right in the next agent';
 const HEADS = ['with agent-ctx', 'without'];
 const CAPTION = 'Small jobs of two steps that were carried on right in the next agent, with agent-ctx and without';
 const ASKED = 'Which agents work with agent-ctx?';
+const ROOM_ASKED = 'Does the memory fill the context window of an agent?';
+const ROOM_ANSWER = 'A new session gets one small block of at most 3,000 characters, about 750 tokens, with the last handoff, the accepted rules and the most recent work, however large the memory is. Everything else stays in the memory file until the agent asks for a topic, and each such answer is capped at 2,400 characters, about 600 tokens.';
 const ANSWER = 'Claude Code, Antigravity, Cursor, OpenCode, Kiro, GitHub Copilot, goose and Mistral Vibe were tested with the real programs on 2026-11-29, and the table above has the counts. In Mistral Vibe the memory did not reach the agent in that test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.';
 
 const results = [];
@@ -1068,8 +1070,8 @@ async function walk(b, site, w, h, scheme) {
     check(`${tag} the page has exactly one h1 and two h2, the heading of the table and then FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.join(' | ') === `${HEADING} | FAQ`, `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
     const sentences = (a) => (a.match(/[.!?](?=\s|$)/g) ?? []).length;
     const weak = s.items.filter((i) => !i.q.endsWith('?') || i.a.length < 20 || sentences(i.a) < 1 || sentences(i.a) > (i.q === ASKED ? 4 : 2));
-    check(`${tag} nine questions exist and each has an answer of one or two sentences, apart from the answer about the agents with four`, s.items.length === 9 && !weak.length && sentences(s.items.find((i) => i.q === ASKED)?.a ?? '') === 4, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
-    const rowed = s.rows.length === 9;
+    check(`${tag} ten questions exist and each has an answer of one or two sentences, apart from the answer about the agents with four`, s.items.length === 10 && !weak.length && sentences(s.items.find((i) => i.q === ASKED)?.a ?? '') === 4, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
+    const rowed = s.rows.length === 10;
     const honest = s.items.find((v) => v.q === 'Is agent-ctx made by one of these companies?');
     check(`${tag} one FAQ row says that agent-ctx is independent of every company named on the page and that Junie and the Junie logo belong to JetBrains, with one link to www.jetbrains.com in the style of the other links`, honest?.a === 'agent-ctx is an independent open source project and is not affiliated with, endorsed by or sponsored by any company named on this page. Every product name and logo belongs to the company that owns that product, and Junie and the Junie logo belong to JetBrains.' && honest.links.length === 1 && honest.links[0][0] === 'JetBrains' && honest.links[0][1] === 'https://www.jetbrains.com/' && s.kin.length > 1 && s.kin.every((v) => v === honest.links[0][2]), `${honest?.a ?? 'missing'} with the links ${honest?.links.map((v) => `${v[0]} to ${v[1]} in ${v[2]}`).join(', ') || 'none'} against ${[...new Set(s.kin)].join(' or ')}`);
     const listed = [...new Set(fs.readFileSync(SETUP, 'utf8').split('\n').map((l) => /^\| ([^|`]+?) \| /.exec(l)?.[1]).filter((v) => v && !/^(?:For|The program|The memory)\b/.test(v)).map((v) => v.replace(/^The /, '').replace(/ (?:after the (?:curl|npx) line|on macOS and Linux|on macOS|on Linux|on Windows)$/, '')))];
@@ -1092,13 +1094,21 @@ async function walk(b, site, w, h, scheme) {
       s.pills.length === 2 && s.pills[0].join() === ['View on GitHub', HOME, 'default'].join() && s.pills[1].join() === ['Read the FAQ', '#faq', 'outline'].join() && /first release is being tested/.test(s.status),
       s.pills.map((p) => p[0]).join(' and '),
     );
-    check(`${tag} no bar and no drawing stands in the FAQ`, s.items.length === 9 && s.bars === 0, `${s.bars} found`);
+    const caps = Object.fromEntries([...fs.readFileSync(path.join(web, '..', 'core', 'src', 'model.ts'), 'utf8').matchAll(/export const (FIRST_CHARS|CALL_CHARS) = (\d+);/g)].map((m) => [m[1], Number(m[2])]));
+    const sized = (n) => `${n.toLocaleString('en-US')} characters, about ${Math.round(n / 4)} tokens`;
+    const room = s.items[1] ?? { q: '', a: '' };
+    check(
+      `${tag} the second question of the FAQ asks whether the memory fills the context window, and the answer names the cap of the first block and the cap of one later answer as the code has them, in characters and in tokens at four characters per token`,
+      room.q === ROOM_ASKED && room.a === ROOM_ANSWER && caps.FIRST_CHARS > 0 && caps.CALL_CHARS > 0 && room.a.includes(`at most ${sized(caps.FIRST_CHARS)}`) && room.a.includes(`capped at ${sized(caps.CALL_CHARS)}`),
+      `${room.q} ${room.a.slice(0, 90)}, caps ${caps.FIRST_CHARS} and ${caps.CALL_CHARS} in core/src/model.ts`,
+    );
+    check(`${tag} no bar and no drawing stands in the FAQ`, s.items.length === 10 && s.bars === 0, `${s.bars} found`);
     check(`${tag} the footer holds the licence, the repository link and the cookie sentence${wide ? ' in one line' : ''}`, !!s.foot && /\bMIT\b/.test(s.foot.text) && s.foot.links.includes(HOME) && /No cookie is set/.test(s.foot.text) && /another host/.test(s.foot.text) && (!wide || new Set(s.foot.tops).size === 1), s.foot ? `${new Set(s.foot.tops).size} lines` : 'missing');
 
     const t = await texts(page);
     const bad = faults(t.out);
     check(`${tag} the wording rules hold in every text node`, t.out.length > 40 && !bad.length, bad.slice(0, 4).join(' | '));
-    check(`${tag} a question mark stands only on the nine questions`, !t.asked.length, t.asked.slice(0, 3).join(' | '));
+    check(`${tag} a question mark stands only on the ten questions`, !t.asked.length, t.asked.slice(0, 3).join(' | '));
     check(`${tag} no setup prompt is shown`, !t.out.join('\n').includes('setup.md') && !(await page.locator('[data-site=install]').count()));
 
     await waitFor(() => page.evaluate(() => window.__typed.shown.every((v) => v.length >= 2)), 15000);
@@ -1471,7 +1481,7 @@ async function released(b, site, w, h) {
     const readme = fs.readFileSync(path.join(web, '..', 'README.md'), 'utf8');
     const lines = [/\n {4}(curl -fsSL \S+ \| sh)\n/.exec(readme)?.[1] ?? 'no curl line', /\n {4}(npx -y \S+)\n/.exec(readme)?.[1] ?? 'no npx line'];
     const hand = s.items.find((i) => /without an agent/.test(i.q));
-    check(`${tag} the FAQ has ten rows and one of them holds the two install lines of the README for a setup without an agent`, s.items.length === 10 && !!hand && lines.every((l) => hand.a.includes(l)), hand ? hand.a : `${s.items.length} rows and no such row`);
+    check(`${tag} the FAQ has eleven rows and one of them holds the two install lines of the README for a setup without an agent`, s.items.length === 11 && !!hand && lines.every((l) => hand.a.includes(l)), hand ? hand.a : `${s.items.length} rows and no such row`);
     const boxes = await page.evaluate(() => {
       const ground = getComputedStyle(document.body).backgroundColor;
       const edge = document.querySelector('[data-site=faq]')?.getBoundingClientRect();
@@ -3077,7 +3087,7 @@ async function tabled(b, site, w, h, scheme) {
       const tiny = document.querySelector('[data-site=demo] [data-label]');
       const caption = table.querySelector('caption');
       const all = [part, ...part.querySelectorAll('*')];
-      const second = faq.querySelectorAll('h3')[1];
+      const second = faq.querySelectorAll('h3')[2];
       return {
         order: [...document.querySelector('main').children].map((e) => e.dataset.site ?? e.tagName),
         part: at(part),
@@ -3212,7 +3222,7 @@ async function tabled(b, site, w, h, scheme) {
       () => want.length > 0 && t.seen.rows === want.length && t.seen.early === 0 && t.seen.tall.length === 1 && t.marks === due,
       () => `${t.seen.rows} rows and ${t.seen.early} marks while the intro lasts, ${t.marks} of ${due} marks at rest, table heights of ${t.seen.tall.join(' and ')} px`,
     );
-    say('the second answer of the FAQ is the text of 2026-11-29 about the tested agents', () => t.answer[0] === ASKED && t.answer[1] === ANSWER, () => `${t.answer[0]} ${t.answer[1].slice(0, 80)}`);
+    say('the third answer of the FAQ is the text of 2026-11-29 about the tested agents', () => t.answer[0] === ASKED && t.answer[1] === ANSWER, () => `${t.answer[0]} ${t.answer[1].slice(0, 80)}`);
     const axe = await new AxeBuilder({ page }).analyze();
     const hits = axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`));
     say('the page with the table has no accessibility violation', () => want.length > 0 && t.rows.length === want.length && !hits.length, () => hits.slice(0, 4).join(' | '));
