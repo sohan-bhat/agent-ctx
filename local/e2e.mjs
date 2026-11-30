@@ -142,7 +142,7 @@ async function install() {
   const want = PROGRAM ? `mcp add --scope user agent-ctx -- ${join(app, 'agent-ctx')} mcp --agent claude-code` : 'plugin install agent-ctx --marketplace sohan-bhat/agent-ctx';
   const pass = first.code === 0 && second.code === 0 && same && inApp && bare && noted && calls.length === 1 && calls[0] === want && second.out.includes('already connected, so nothing was changed.');
   const form = PROGRAM ? `with one program of ${statSync(PROGRAM).size.toLocaleString('en-US')} bytes and no node on PATH, every written command is free of node and of script files ${bare}. ` : '';
-  return { pass, evidence: `${form}the stub got "claude ${calls.join(' | ')}", ${written.length} files were written for ${PROGRAM ? 'Claude Code, ' : ''}Cursor, Codex, Gemini CLI, Antigravity, Grok Build, Muse Code, GitHub Copilot, Devin, Kiro, Junie, OpenCode, Zed, Cline, Warp, goose, Amp, Droid and Mistral Vibe, all ${paths.length} program paths lie in ${relative(TMP, app)}, every comment line of the Zed and OpenCode files is still there ${noted}, and the second run printed "${second.out.trim().split('\n').pop()}" with every file unchanged ${same}` };
+  return { pass, evidence: `${form}the stub got "claude ${calls.join(' | ')}", ${written.length} files were written for ${PROGRAM ? 'Claude Code, ' : ''}the Grok Build desktop app, Codex, Gemini CLI, Antigravity, the Grok Build terminal app, Muse Code, GitHub Copilot, Devin, Kiro, Junie, OpenCode, Zed, Cline, Warp, goose, Amp, Droid and Mistral Vibe, all ${paths.length} program paths lie in ${relative(TMP, app)}, every comment line of the Zed and OpenCode files is still there ${noted}, and the second run printed "${second.out.trim().split('\n').pop()}" with every file unchanged ${same}` };
 }
 
 async function removal() {
@@ -179,7 +179,7 @@ async function proceed() {
   const first = recall ? recall.answer.split('\n').filter((l) => /^(?:HANDOFF|> (?:goal|done|the person wrote to that session|reply of that session|still open):)/.test(l)).join(' / ').slice(0, 330) : `no recall with a handoff, and the calls were ${b.calls.map((c) => c.tool).join(', ') || 'none'}`;
   return {
     pass,
-    evidence: `both sides are Claude Code with haiku under two labels, each with the plugin server as the only server ${alone}. A as claude-code wrote ${afterA.join(', ') || 'nothing'} and stopped, and ${handoffs.length} handoff was stored through the Stop hook of A, via ${handoffs[0]?.via}. B as cursor got only the word continue and called ${b.calls.map((c) => c.tool).join(', ') || 'no tool'}, and the recall answer was "${first}". Nothing was printed by the hooks of B ${silent}, since the label cursor is heard only inside Cursor. steps.txt is now ${afterB.join(', ') || 'missing'}, and cursor is listed in the memory as a reader of that handoff ${read}`,
+    evidence: `both sides are Claude Code with haiku under two labels, each with the plugin server as the only server ${alone}. A as claude-code wrote ${afterA.join(', ') || 'nothing'} and stopped, and ${handoffs.length} handoff was stored through the Stop hook of A, via ${handoffs[0]?.via}. B as cursor got only the word continue and called ${b.calls.map((c) => c.tool).join(', ') || 'no tool'}, and the recall answer was "${first}". Nothing was printed by the hooks of B ${silent}, since the label cursor is heard only inside the Grok Build desktop app. steps.txt is now ${afterB.join(', ') || 'missing'}, and cursor is listed in the memory as a reader of that handoff ${read}`,
   };
 }
 

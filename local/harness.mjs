@@ -92,7 +92,7 @@ export const AGENTS = {
     args: (o) => ['chat', '--no-interactive', '--trust-all-tools', '--trust-workspace', '--require-mcp-startup', '--output-format', 'stream-json', o.prompt],
   },
   cursor: {
-    name: 'Cursor',
+    name: 'Grok Build',
     bin: join(homedir(), '.local', 'bin', 'agent'),
     how: 'server and hooks in .cursor of the project',
     list: ['mcp', 'list'],
