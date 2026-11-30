@@ -30,8 +30,8 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: 'cursor',
-    label: 'Cursor',
-    path: [{ type: 'open', label: 'Add to Cursor', copy: false, href: (a) => `cursor://anysphere.cursor-deeplink/mcp/install?name=agent-ctx&config=${encodeURIComponent(btoa(JSON.stringify({ url: a })))}` }],
+    label: 'Grok Build',
+    path: [{ type: 'open', label: 'Add to Grok Build', copy: false, href: (a) => `cursor://anysphere.cursor-deeplink/mcp/install?name=agent-ctx&config=${encodeURIComponent(btoa(JSON.stringify({ url: a })))}` }],
   },
   {
     id: 'vscode',

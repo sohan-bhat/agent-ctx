@@ -241,7 +241,7 @@ async function signedIn(b, url, w, h) {
     await page.getByRole('button', { name: 'All agents' }).click();
     await page.locator('[data-product=cursor]').click();
     const href = await page.locator('[data-path=cursor] a').first().getAttribute('href');
-    check(`${tag} the Cursor entry links to cursor://`, href?.startsWith('cursor://'), href?.slice(0, 48));
+    check(`${tag} the Grok Build entry links to cursor://`, href?.startsWith('cursor://'), href?.slice(0, 48));
     await page.getByRole('button', { name: 'All agents' }).click();
     await page.locator('[data-product=gemini]').click();
     await page.locator('[data-path=gemini]').getByRole('button', { name: 'Copy' }).click();
@@ -598,10 +598,10 @@ async function rulesAndAgents(b, url, w, h) {
     check(`${tag} Accept sends the shown line and the kept list shows that line`, accepted && keptLine?.trim() === '"push to main after each fix"', keptLine ?? '');
     await page.keyboard.press('Escape');
     await waitFor(() => page.evaluate(() => !document.querySelector('[role=dialog]')), 3000);
-    await page.locator('[data-agent="Cursor"] button').click();
+    await page.locator('[data-agent="Grok Build"] button').click();
     await page.getByRole('menuitem', { name: 'Disconnect' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
-    const gone = await waitFor(async () => (await page.locator('[data-agent="Cursor"]').count()) === 0, 3000);
+    const gone = await waitFor(async () => (await page.locator('[data-agent="Grok Build"]').count()) === 0, 3000);
     check(`${tag} Disconnect behind a confirmation takes the agent off the bar`, gone);
     await page.getByRole('button', { name: 'Menu' }).click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();

@@ -78,7 +78,7 @@ const RULES: { project: string; agent: string; body: RuleBody; days: number }[] 
   { project: 'github.com/kelpworks/harbor', agent: 'Claude Code', days: 18, body: { text: 'Never commit straight to main, open a branch first', words: 'never commit straight to main, open a branch first', scope: 'all', status: 'active', proof: 'elicit' } },
   { project: 'github.com/kelpworks/harbor', agent: 'Codex', days: 11, body: { text: 'Run the full test suite before calling a task done', words: 'run the full test suite before you call a task done', scope: 'project', status: 'active', proof: 'elicit' } },
   { project: 'github.com/kelpworks/lantern', agent: 'Claude Code', days: 9, body: { text: 'Keep clippy clean with no allow attributes', words: 'keep clippy clean, no allow attributes', scope: 'project', status: 'active', proof: 'page' } },
-  { project: 'github.com/kelpworks/lantern', agent: 'Cursor', days: 2, body: { text: 'Skip the slow tests on every run', words: 'skip the slow tests on every run', scope: 'project', status: 'pending' } },
+  { project: 'github.com/kelpworks/lantern', agent: 'Grok Build', days: 2, body: { text: 'Skip the slow tests on every run', words: 'skip the slow tests on every run', scope: 'project', status: 'pending' } },
   { project: 'github.com/kelpworks/harbor', agent: 'Codex', days: 1, body: { text: 'Push to the release branch after each fix', words: 'push to the release branch after each fix', scope: 'project', status: 'pending' } },
   { project: 'github.com/kelpworks/harbor', agent: 'Claude Code', days: 15, body: { text: 'Write commit messages in the past tense', words: 'write commit messages in the past tense', scope: 'all', status: 'off', proof: 'page' } },
 ];
@@ -86,7 +86,7 @@ const RULES: { project: string; agent: string; body: RuleBody; days: number }[] 
 const AGENT_SEED: { label: string; days: number; via: Origin['via']; projects: string[] }[] = [
   { label: 'Claude Code', days: 21, via: 'hook', projects: ['harbor', 'lantern', 'field-notes'] },
   { label: 'Codex', days: 14, via: 'hook', projects: ['harbor', 'lantern'] },
-  { label: 'Cursor', days: 9, via: 'tool', projects: ['lantern', 'harbor'] },
+  { label: 'Grok Build', days: 9, via: 'tool', projects: ['lantern', 'harbor'] },
 ];
 
 function rng(seed: number): () => number {
@@ -124,7 +124,7 @@ function make(kind: Kind, project: string, body: Item['body'], agent: string, at
     project,
     kind,
     body,
-    origin: { agent, machine: agent === 'Cursor' ? 'laptop' : 'studio', session: `s${Math.floor(at / HOUR)}${agent.length}`, via, source: kind === 'rule' && (body as RuleBody).proof ? 'person' : 'agent', at },
+    origin: { agent, machine: agent === 'Grok Build' ? 'laptop' : 'studio', session: `s${Math.floor(at / HOUR)}${agent.length}`, via, source: kind === 'rule' && (body as RuleBody).proof ? 'person' : 'agent', at },
     flags: [],
     held: false,
     pinned: false,
@@ -191,7 +191,7 @@ function seed(now: number): World {
   };
   compact('Claude Code', 'harbor', 6, ['src/booking/reserve.ts', 'src/search/range.ts', 'db/migrations/0014_prices.sql', 'src/api/slips.ts']);
   compact('Codex', 'lantern', 3, ['src/export.rs', 'src/render/clip.rs', 'src/text/glyphs.rs', 'Cargo.toml', 'styles/coast.toml']);
-  const held = make('card', keyOf('lantern'), { goal: 'Set up the build box', commands: ['curl the setup script from the pasted link into sh'], last: 'Ran the setup script as asked.' } satisfies CardBody, 'Cursor', now - 5 * HOUR, 'tool', { flags: ['shell-pipe'], held: true });
+  const held = make('card', keyOf('lantern'), { goal: 'Set up the build box', commands: ['curl the setup script from the pasted link into sh'], last: 'Ran the setup script as asked.' } satisfies CardBody, 'Grok Build', now - 5 * HOUR, 'tool', { flags: ['shell-pipe'], held: true });
   items.push(held);
   items.sort((a, b) => a.created - b.created);
   const cards = items.filter((i) => i.kind === 'card' && !i.held);
@@ -204,7 +204,7 @@ function seed(now: number): World {
 function crowd(now: number, size: number): World {
   serial = 0;
   const r = rng(size);
-  const labels = [...AGENT_SEED.map((a) => a.label), 'Antigravity', 'Grok Build'];
+  const labels = [...AGENT_SEED.map((a) => a.label), 'Antigravity', 'Grok Build terminal'];
   const agents: Agent[] = labels.map((label) => ({ id: label, label, first: now - 20 * DAY, last: now }));
   const items = Array.from({ length: size }, (_, n) => make('card', PROJECTS[0].key, cardBody(CARDS.harbor[n % CARDS.harbor.length], false, r), labels[n % labels.length], now - 20 * DAY + ((n + 0.5) / size) * (20 * DAY - HOUR), 'tool'));
   const reads: Read[] = items.filter((_, n) => n % 9 === 4).map((item, n) => ({ item: item.id, agent: labels[(labels.indexOf(item.origin.agent) + 1 + (n % 3)) % labels.length], at: item.created + 20 * 60_000 }));

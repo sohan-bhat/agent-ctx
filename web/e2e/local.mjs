@@ -221,7 +221,7 @@ async function run(b, w, h) {
     const stamp = ((await page.locator('[data-readout]').textContent().catch(() => '')) ?? '').trim();
     check(`${tag} the memory page keeps the time slider and the clock`, (await page.locator('[data-slot=slider]').count()) === 1 && /\d\d:\d\d$/.test(stamp), stamp);
     const names = await page.locator('[data-agent]').evaluateAll((list) => list.map((e) => e.getAttribute('data-agent')));
-    check(`${tag} the agents of the memory show by product name`, names.join() === 'Claude Code,Cursor', names.join());
+    check(`${tag} the agents of the memory show by product name`, names.join() === 'Claude Code,Grok Build desktop', names.join());
 
     const card = page.locator('[data-list] button', { hasText: GOALS.search }).first();
     await card.focus();
@@ -289,7 +289,7 @@ async function run(b, w, h) {
     await note();
     const wide = await overflow(page);
     const past = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('[role=dialog], [role=dialog] li')].map((e) => e.scrollWidth - e.clientWidth)));
-    check(`${tag} Connect for Cursor shows the plain lines and writes nothing yet`, JSON.stringify(plan) === JSON.stringify(wanted) && readFileSync(mcp, 'utf8') === original && !existsSync(hooks) && !existsSync(app), plan.join(' | '));
+    check(`${tag} Connect for Grok Build desktop shows the plain lines and writes nothing yet`, JSON.stringify(plan) === JSON.stringify(wanted) && readFileSync(mcp, 'utf8') === original && !existsSync(hooks) && !existsSync(app), plan.join(' | '));
     check(`${tag} the lines with long paths stay inside the screen and inside the dialog`, wide.scroll <= 0 && !wide.wide.length && past <= 0, `${JSON.stringify(wide)}, ${past} px past the dialog`);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `plan-${tag}-light.png`) });
     await page.locator('[data-plan=cursor]').getByRole('button', { name: 'Connect' }).click();
@@ -298,7 +298,7 @@ async function run(b, w, h) {
     await note();
     const doc = JSON.parse(readFileSync(mcp, 'utf8'));
     const wrote = Object.keys(doc.mcpServers).join() === 'files,agent-ctx' && doc.mcpServers['agent-ctx'].args[0] === path.join(app, 'agent-ctx.mjs') && existsSync(hooks) && readFileSync(hooks, 'utf8').includes(`${path.join(app, 'hook.mjs')} --agent cursor`) && existsSync(path.join(app, 'hook.mjs'));
-    check(`${tag} the second press writes the two files and the row turns to Disconnect`, on && wrote && told === 'Open a new session in Cursor so the memory is loaded.' && (await row('cursor').locator('button').textContent()) === 'Disconnect', told);
+    check(`${tag} the second press writes the two files and the row turns to Disconnect`, on && wrote && told === 'Open a new session in Grok Build desktop so the memory is loaded.' && (await row('cursor').locator('button').textContent()) === 'Disconnect', told);
     await row('cursor').getByRole('button', { name: 'Disconnect' }).click();
     await page.locator('[data-plan=cursor] [data-lines]').waitFor();
     const undo = await page.locator('[data-plan=cursor] [data-lines] li').allTextContents();
