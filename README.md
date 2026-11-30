@@ -51,7 +51,7 @@ Every number below was measured on 2026-11-28 with version 0.3.1 on a laptop wit
 
 | What | Result | Command |
 |---|---|---|
-| A second session of Claude Code that got only the word continue | did step 2 of a job of 3 steps, from 1 stored handoff | `node local/e2e.mjs 2` |
+| A second session of Claude Code that got only the word continue | did step 2 of a task of 3 steps, from 1 stored handoff | `node local/e2e.mjs 2` |
 | A rule proposed by an agent | changed nothing while pending, and was followed after `rules accept` at a terminal | `node local/e2e.mjs 3` |
 | Notes written by 3 hook lanes and 2 open servers at the same moment | 150 of 150 stored | `node local/e2e.mjs 5` |
 | Memory file with 500 notes | 416 KB | `node local/e2e.mjs speed` |
@@ -81,7 +81,7 @@ Without agent-ctx the default name, format or next step was used in place of the
 
 ### Another agent as the next session
 
-A second test on 2026-11-29 measured the hand over across vendors, in details and in tokens. Each of three small jobs in Python, TypeScript and shell has two steps. A first session in Claude Code with haiku got step 1 together with six rules for step 2 that the project does not show, such as a file name, a sort order, an error type or the last line of the output. A second session then ran in the real program of another agent, on a free plan or with a free model, and got a plain request such as "Pick up where my last chat stopped and finish step 2 the way I wanted." Each pair ran once with agent-ctx and once without, and the rules that the files of step 2 follow were counted by a script.
+A second test on 2026-11-29 measured the hand over across vendors, in details and in tokens. Each of three small tasks in Python, TypeScript and shell has two steps. A first session in Claude Code with haiku got step 1 together with six rules for step 2 that the project does not show, such as a file name, a sort order, an error type or the last line of the output. A second session then ran in the real program of another agent, on a free plan or with a free model, and got a plain request such as "Pick up where my last chat stopped and finish step 2 the way I wanted." Each pair ran once with agent-ctx and once without, and the rules that the files of step 2 follow were counted by a script.
 
 | The second session ran in | Model | Rules followed with agent-ctx | without |
 |---|---|---|---|
@@ -93,7 +93,7 @@ A second test on 2026-11-29 measured the hand over across vendors, in details an
 | Mistral Vibe | zai-glm-5-3-flash-vibe-free | 18 of 18 | 0 of 18 |
 | goose | nemotron-3-ultra-550b-a55b free | 18 of 18 | 0 of 18 |
 
-The memory handed to the next agent held all 18 rules in the words of the person, in about 1,940 tokens over the three jobs at four characters per token, out of about 3,490 tokens of prompts, replies and tool traffic in the first sessions. Without agent-ctx no token of the first session reached the next agent. The desktop app of Grok Build, then named Cursor, was not part of this test, so the page shows for Grok Build an estimate with a tilde and with round dots in place of squares, and in a first test on the same day with the word continue alone 3 of 3 jobs were carried on right in that app and 0 of 3 without. Three fixes came out of these tests. Mistral Vibe gets the memory through four hooks, since the tools of a server lie behind a tool search there. The memory of a project folder now reaches an agent with no hook in the first message of the server, and that folder is read when an agent names a wrong place. A request of up to 1,200 characters is handed on whole. Each row belongs to the named model as much as to the program, so the rows are no ranking of the programs. The 9 Claude Code sessions cost 0.037 dollars by the cost field, and the cost fields of the other programs add up to 0 dollars.
+The memory handed to the next agent held all 18 rules in the words of the person, in about 1,940 tokens over the course of the three tasks at four characters per token, out of about 3,490 tokens of prompts, replies and tool traffic in the first sessions. Without agent-ctx no token of the first session reached the next agent. The desktop app of Grok Build, then named Cursor, was not part of this test, so the page shows for Grok Build an estimate with a tilde and with round dots in place of squares, and in a first test on the same day with the word continue alone 3 of 3 jobs were carried on right in that app and 0 of 3 without. Three fixes came out of these tests. Mistral Vibe gets the memory through four hooks, since the tools of a server lie behind a tool search there. The memory of a project folder now reaches an agent with no hook in the first message of the server, and that folder is read when an agent names a wrong place. A request of up to 1,200 characters is handed on whole. Each row belongs to the named model as much as to the program, so the rows are no ranking of the programs. The 9 Claude Code sessions cost 0.037 dollars by the cost field, and the cost fields of the other programs add up to 0 dollars.
 
 
     node local/bench.mjs haiku FILE.json         the twelve projects with haiku, about 0.65 dollars
@@ -103,7 +103,7 @@ The memory handed to the next agent held all 18 rules in the words of the person
     node local/bench.mjs cross dry               the test with seven more agent programs, with stubs in place of the programs
     node local/bench.mjs cross FILE.json         three projects with the real programs of seven more agents
     node local/bench.mjs context check           the scoring of the six rules, with no agent program
-    node local/bench.mjs context FILE.json       the three jobs of six rules with the real programs
+    node local/bench.mjs context FILE.json       the three tasks of six rules with the real programs
     node local/bench.mjs context table FILE.json the table from the rows in FILE.json
 
 Each run starts the real Claude Code program with your own sign in and spends from your own plan. In a cross run each of the other programs is started with the sign in kept by that program, on a free plan or with a free model, and no key is passed to any program.

@@ -466,6 +466,7 @@
 
 .site-tested caption {
   padding-bottom: 0.75rem;
+  text-wrap: balance;
   color: var(--muted-foreground);
   font-size: clamp(0.6875rem, 3.35cqi, 0.75rem);
   text-align: left;

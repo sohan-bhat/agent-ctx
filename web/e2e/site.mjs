@@ -155,7 +155,7 @@ const TABLED = [[1440, 900], [390, 664], [360, 640]];
 const SQUARED = 384;
 const HEADING = 'Memory carried over to the next agent';
 const HEADS = ['with agent-ctx', 'without'];
-const CAPTION = `Memory in context was ${TABLE[0]?.tokens?.[0]?.toLocaleString('en-US')} tokens over ${MEASURED.jobs} jobs`;
+const CAPTION = `Memory in context was ${TABLE[0]?.tokens?.[0]?.toLocaleString('en-US')} tokens over the course of ${MEASURED.jobs} tasks`;
 const share = ([right, all]) => `${Math.round((right / all) * 100)}%`;
 const tok = (n) => `${n.toLocaleString('en-US')} tokens`;
 const parts = (r, k) => [`${r.guess ? '~' : ''}${share(k ? r.without : r.with)}`, `${r.guess && r.tokens[k] ? '~' : ''}${tok(r.tokens[k])}`];
@@ -3182,9 +3182,9 @@ async function tabled(b, site, w, h, scheme) {
     );
     const o = await across(page, w);
     say(
-      'no part of the table is cut or wider than the column, every name and every head is on one line and the page has no side scroll',
-      () => o.ok && t.rows.length > 0 && t.table.width <= t.part.width + 0.5 && t.inks.every((v) => v.left >= t.part.left - 0.5 && v.right <= t.part.right + 0.5 && (v.said === HEADING || v.lines === 1)) && t.heads.every((v) => !v.cut && (!v.seen || v.edge.lines === 1)) && t.rows.every((r) => !r.cut && r.label.lines === 1 && r.cells.every((c) => !c.cut) && r.label.right + 6 <= (bare || !r.cells[0].start ? r.cells[0].edge.left : r.cells[0].start)),
-      () => `table ${px(t.table.width)} px in ${px(t.part.width)} px, ${t.inks.filter((v) => v.said !== HEADING && v.lines !== 1).length} texts on two lines, ${[...t.heads, ...t.rows, ...t.rows.flatMap((r) => r.cells)].filter((v) => v.cut).length} cut cells, at least ${px(Math.min(...t.rows.map((r) => (bare || !r.cells[0].start ? r.cells[0].edge.left : r.cells[0].start) - r.label.right)))} px from a name to the first count, ${o.text}`,
+      'no part of the table is cut or wider than the column, the caption is on at most two lines, every name and every head is on one line and the page has no side scroll',
+      () => o.ok && t.rows.length > 0 && t.table.width <= t.part.width + 0.5 && t.inks.every((v) => v.left >= t.part.left - 0.5 && v.right <= t.part.right + 0.5 && (v.said === HEADING || (v.said === CAPTION ? v.lines <= 2 : v.lines === 1))) && t.heads.every((v) => !v.cut && (!v.seen || v.edge.lines === 1)) && t.rows.every((r) => !r.cut && r.label.lines === 1 && r.cells.every((c) => !c.cut) && r.label.right + 6 <= (bare || !r.cells[0].start ? r.cells[0].edge.left : r.cells[0].start)),
+      () => `table ${px(t.table.width)} px in ${px(t.part.width)} px, ${t.inks.filter((v) => v.said !== HEADING && v.lines !== 1).map((v) => `${v.said} on ${v.lines} lines`).join(', ') || 'no text on two lines'}, ${[...t.heads, ...t.rows, ...t.rows.flatMap((r) => r.cells)].filter((v) => v.cut).length} cut cells, at least ${px(Math.min(...t.rows.map((r) => (bare || !r.cells[0].start ? r.cells[0].edge.left : r.cells[0].start) - r.label.right)))} px from a name to the first count, ${o.text}`,
     );
     const lum = (text) => {
       const [r, g, b] = text.match(/[\d.]+/g).slice(0, 3).map((v) => Number(v) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -3294,7 +3294,7 @@ function built(dir) {
   const asks = (rel) => [...html.matchAll(/<link ([^>]+)>/g)].map((m) => m[1]).filter((v) => v.includes(`rel="${rel}"`) && /\scrossorigin[\s=>]|\scrossorigin$/.test(v)).map((v) => /href="([^"]+)"/.exec(v)?.[1] ?? '');
   const head = [...asks('preload').filter((v) => /-latin-wght-normal-[\w-]+\.woff2$/.test(v)), ...asks('modulepreload').filter((v) => /\/Scene-[\w-]+\.js$/.test(v))];
   check('the head of the built page asks early for the two fonts of the first screen and for the scene chunk', head.length === 3 && head.every((v) => v.startsWith(BASE) && fs.existsSync(path.join(dir, v.slice(BASE.length)))), head.map((v) => path.basename(v)).join(' ') || 'no early request');
-  check('the favicon link ends in a versioned SVG that holds the mark for a light and a dark tab', /favicon-[\w-]{6,}\.svg$|\.svg\?v=\w+$/.test(icon) && tile.includes(`d="${MARK}"`) && /prefers-color-scheme:\s*dark/.test(tile), icon);
+  check('the favicon link ends in a versioned SVG that holds the light mark on the dark tile in every theme', /favicon-[\w-]{6,}\.svg$|\.svg\?v=\w+$/.test(icon) && tile.includes(`d="${MARK}"`) && /<rect[^>]*fill="#171717"/.test(tile) && /<path[^>]*fill="#fafafa"/.test(tile) && !/prefers-color-scheme|<style/.test(tile), icon);
   check('the built page holds no setup prompt without VITE_RELEASED', !holds.length, holds.map((f) => path.basename(f)).join(' '));
   const sound = all.filter((f) => /\.(?:m4a|mp3|ogg|wav|webm|mp4)$/.test(f) || (/\.js$/.test(f) && /narration/i.test(fs.readFileSync(f, 'utf8'))));
   check('the built page holds no narration, no audio file and no sound button', !sound.length, sound.map((f) => path.basename(f)).join(' '));

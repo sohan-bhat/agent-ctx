@@ -123,7 +123,7 @@ With `uninstall`, a file comes back byte for byte from the backup when the file,
 
 ### GitHub Copilot
 
-A type of `stdio` written by Visual Studio Code stays as found, since both spellings are named for the same file. For a later job, a hook is one own file `~/.copilot/hooks/agent-ctx.json` with `"version": 1` and a `hooks` object, in which a command hook has `type`, `bash` and `timeoutSec`. With an event name in camel case, the input on stdin has `sessionId`, `timestamp`, `cwd` and `source`, and `userPromptSubmitted` has `prompt`. Text for the model is taken on `sessionStart` alone, as `{ "additionalContext": "TEXT" }`, so stored memory can arrive once per session and never with a later prompt. The prompt can be stored on `userPromptSubmitted`. No field of the last reply and no variable of a session is documented.
+A type of `stdio` written by Visual Studio Code stays as found, since both spellings are named for the same file. For a later version, a hook is one own file `~/.copilot/hooks/agent-ctx.json` with `"version": 1` and a `hooks` object, in which a command hook has `type`, `bash` and `timeoutSec`. With an event name in camel case, the input on stdin has `sessionId`, `timestamp`, `cwd` and `source`, and `userPromptSubmitted` has `prompt`. Text for the model is taken on `sessionStart` alone, as `{ "additionalContext": "TEXT" }`, so stored memory can arrive once per session and never with a later prompt. The prompt can be stored on `userPromptSubmitted`. No field of the last reply and no variable of a session is documented.
 
 ### Devin
 
@@ -143,11 +143,11 @@ By default, MCP servers and hooks from the Claude Code files `~/.claude.json` an
 
 ### Kiro
 
-For a later job, a hook is one own file `~/.kiro/hooks/agent-ctx.json` with `"version": "v1"` and a list `hooks`, each with `name`, `trigger` and an `action` with `type` and `command`. Global hook files are documented for Kiro CLI V3 alone, and the IDE is documented for hooks inside a project. On `SessionStart` and `UserPromptSubmit`, the stdout of a hook with exit 0 is added to the context. The stdin has `hook_event_name`, `cwd` and `session_id`, and the prompt is in the variable `USER_PROMPT`. The example of the prompt input is empty on the page read, so a second look at that input comes first. `USER_PROMPT` is not on the list of session signs, since the name is too general.
+For a later version, a hook is one own file `~/.kiro/hooks/agent-ctx.json` with `"version": "v1"` and a list `hooks`, each with `name`, `trigger` and an `action` with `type` and `command`. Global hook files are documented for Kiro CLI V3 alone, and the IDE is documented for hooks inside a project. On `SessionStart` and `UserPromptSubmit`, the stdout of a hook with exit 0 is added to the context. The stdin has `hook_event_name`, `cwd` and `session_id`, and the prompt is in the variable `USER_PROMPT`. The example of the prompt input is empty on the page read, so a second look at that input comes first. `USER_PROMPT` is not on the list of session signs, since the name is too general.
 
 ### Junie
 
-Hooks are part of the Early Access Program, so no hook is written. For a later job, the place of a hook is the `hooks` object in `~/.junie/config.json` in the nested form of Claude Code, with `UserPromptSubmit`, `PostToolUse` and `Stop`. The stdin has `hook_event_name`, `session_id`, `cwd` and `project_path`, and the prompt hook has `prompt`. On `UserPromptSubmit`, `additionalContext` or plain stdout is put in front of the prompt. Servers in `~/.jetbrains/mcp/mcp.json` are shared with the agents of JetBrains Air, and that file is not written.
+Hooks are part of the Early Access Program, so no hook is written. For a later version, the place of a hook is the `hooks` object in `~/.junie/config.json` in the nested form of Claude Code, with `UserPromptSubmit`, `PostToolUse` and `Stop`. The stdin has `hook_event_name`, `session_id`, `cwd` and `project_path`, and the prompt hook has `prompt`. On `UserPromptSubmit`, `additionalContext` or plain stdout is put in front of the prompt. Servers in `~/.jetbrains/mcp/mcp.json` are shared with the agents of JetBrains Air, and that file is not written.
 
 ### OpenCode
 

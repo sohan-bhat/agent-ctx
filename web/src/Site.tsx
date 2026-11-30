@@ -1106,7 +1106,7 @@ function Tested() {
       <table>
         <caption className="num">
           {whole(
-            `Memory in context was ${TESTED.rows[0].tokens[0].toLocaleString("en-US")} tokens over ${TESTED.jobs} jobs`,
+            `Memory in context was ${TESTED.rows[0].tokens[0].toLocaleString("en-US")} tokens over the course of ${TESTED.jobs} tasks`,
           )}
         </caption>
         <thead>
