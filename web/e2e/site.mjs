@@ -284,7 +284,7 @@ async function whole(page, file, h) {
 
 async function paint(page, dpr = 1) {
   const box = await page.locator('[aria-roledescription=space]').boundingBox();
-  const [tone, rule] = await page.evaluate(() => ['--agent-1', '--rule'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
+  const [tone, rule, save] = await page.evaluate(() => ['--agent-1', '--rule', '--save'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
   const hide = await page.addStyleTag({ content: '[data-label], [data-told], [data-site=moment], [data-site=watch] { visibility: hidden !important; }' });
   const { w, h, n, px } = decode(await page.screenshot({ clip: box }));
   await hide.evaluate((el) => el.remove());
@@ -295,7 +295,9 @@ async function paint(page, dpr = 1) {
   };
   const accent = hueOf(...[1, 3, 5].map((i) => parseInt(tone.slice(i, i + 2), 16)));
   const limed = hueOf(...[1, 3, 5].map((i) => parseInt(rule.slice(i, i + 2), 16)));
+  const saved = hueOf(...[1, 3, 5].map((i) => parseInt(save.slice(i, i + 2), 16)));
   let lime = 0;
+  let pink = 0;
   const mask = new Uint8Array(w * h);
   const seen = new Map();
   let light = 0;
@@ -309,8 +311,10 @@ async function paint(page, dpr = 1) {
     if (Math.max(r, g, b) - Math.min(r, g, b) <= 20) continue;
     const off = Math.abs(hueOf(r, g, b) - accent);
     const far = Math.abs(hueOf(r, g, b) - limed);
+    const warm = Math.abs(hueOf(r, g, b) - saved);
     if (Math.min(off, 360 - off) > 24) {
       if (Math.min(far, 360 - far) <= 14) lime++;
+      else if (Math.min(warm, 360 - warm) <= 16) pink++;
       else odd++;
     } else if (Math.max(r, g, b) - Math.min(r, g, b) > 24) {
       blue++;
@@ -332,11 +336,24 @@ async function paint(page, dpr = 1) {
   found.sort((a, z) => z.weight - a.weight);
   const spots = [];
   for (const f of found) if (spots.every((s) => Math.hypot(s.x - f.x, s.y - f.y) > 12)) spots.push(f);
-  return { box, blue, odd, lime, limed, inked, share: inked / (w * h), light: light / (w * h), spots };
+  return { box, blue, odd, lime, pink, limed, inked, share: inked / (w * h), light: light / (w * h), spots };
 }
 
 const readout = async (page) => Number(await page.locator('[data-site=demo]').getAttribute('data-time'));
 const phase = (page) => page.locator('[data-site=demo]').getAttribute('data-moment');
+const hex = (rgb) => `#${(rgb.match(/\d+/g) ?? []).slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
+const keys = (page) =>
+  page.evaluate(() => {
+    const token = (name) => {
+      const probe = document.body.appendChild(document.createElement('span'));
+      probe.style.color = `var(${name})`;
+      const v = getComputedStyle(probe).color;
+      probe.remove();
+      return v;
+    };
+    const line = document.querySelector('[data-site=moment]');
+    return { line: line.textContent, words: [...line.querySelectorAll('[data-act]')].map((e) => [e.textContent, e.dataset.act, getComputedStyle(e).color]), tokens: { save: token('--save'), read: token('--agent-1'), rule: token('--rule') } };
+  });
 const knob = (page) => page.locator('[data-site=watch]');
 const worded = async (page) => ((await knob(page).textContent({ timeout: 1500 }).catch(() => '')) ?? '').trim();
 const pressed = async (page, touch) => {
@@ -964,8 +981,15 @@ async function walk(b, site, w, h, scheme) {
     };
     const { drawn, covered, forced, home } = await rested(page, async () => ({ drawn: await paint(page), covered: await under(), forced: await flip(), home: await flip() }));
     check(`${tag} the scene draws real pixels`, drawn.share > 0.02 && drawn.blue > 400, `${drawn.inked} pixels off the ground, ${(drawn.share * 100).toFixed(1)} percent of the scene, ${drawn.blue} in the accent`);
-    check(`${tag} every colour of the scene is a gray of the page, the one blue or the lime of the rule, apart from at most 40 pixels where a lime line crosses a blue line`, drawn.blue > 400 && drawn.odd <= 40, `${drawn.odd} pixels of another hue`);
+    check(`${tag} every colour of the scene is a gray of the page, the pink of a save, the one blue or the lime of the rule, apart from at most 60 pixels where two coloured lines cross`, drawn.blue > 400 && drawn.pink > 40 && drawn.odd <= 60, `${drawn.odd} pixels of another hue beside ${drawn.pink} pink, ${drawn.blue} blue and ${drawn.lime} lime pixels`);
     const token = await page.evaluate(() => ['--rule', '--background'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
+    const acts = await keys(page);
+    const least = Math.min(...Object.values(acts.tokens).map((v) => apart(hex(v), token[1])));
+    check(
+      `${tag} the pink of a save, the blue of a read and the lime of a rule each have a contrast of at least 4.5 to 1 against the ground, and in the still line the words Notes are there are blue and the words one rule are lime`,
+      least >= 4.5 && acts.words.map((v) => v.slice(0, 2).join(' as ')).join(', ') === 'Notes are there as read, one rule as rule' && acts.words.every((v) => v[2] === acts.tokens[v[1]]) && new Set(Object.values(acts.tokens)).size === 3,
+      `${Object.entries(acts.tokens).map(([k, v]) => `${k} ${hex(v)} at ${apart(hex(v), token[1]).toFixed(1)} to 1`).join(', ')}, words ${acts.words.map((v) => `${v[0]} in ${v[2]}`).join(' and ') || 'none'}`,
+    );
     check(
       `${tag} the frame of the rule is drawn in the lime token of a hue between 62 and 80 degrees with a contrast of at least 3 to 1 against the ground, in both themes, and no lime is drawn before the rule`,
       drawn.limed >= 62 && drawn.limed <= 80 && apart(token[0], token[1]) >= 3 && drawn.lime > 150 && forced.lime > 150 && early?.lime === 0,
@@ -1204,7 +1228,10 @@ async function layered(b, site, w, h, played) {
     }
     const { layers, run, top } = got;
     const other = run.filter((v) => v.id !== top?.id);
-    const aim = run[Math.floor(run.length / 2)];
+    const mine = played ? run : run.filter((v) => v.id === top?.id);
+    const aim = mine[Math.floor(mine.length / 2)];
+    const notes = new Set(other.map((v) => v.id)).size;
+    const free = played ? !other.length : mine.length >= 12 && notes <= 3;
     const band = async () => {
       const hide = await page.addStyleTag({ content: '[data-label], [data-told], [data-site=moment] { visibility: hidden !important; }' });
       const shot = decode(await page.screenshot({ clip: { x: scene.x + aim.x - 2, y: scene.y, width: 5, height: scene.height } }));
@@ -1238,9 +1265,9 @@ async function layered(b, site, w, h, played) {
     const back = await waitFor(async () => (await out()) === 0 && !(await panel(page)), 2500, 30);
     await page.mouse.move(2, 2);
     check(
-      played ? `${tag} with a real pointer on the top face of the stack the top layer is lit at every point, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape` : `${tag} in the still state a real pointer on the top face of the stack lights the top layer at every point, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape`,
-      calm && layers.length >= (played ? 4 : 10) && run.length >= 12 && !other.length && above > 0 && below > 0 && opened === top.id && share >= 35 && rest >= 35 && rest <= 45 && back && !errors.length,
-      `${layers.length} layers, the card of the top layer at ${run.length - other.length} of ${run.length} points of the top face, ${above} lit rows above the pointer and ${below} below, out by ${rest} percent after the click on ${opened === top?.id ? 'the top layer' : 'another part'}, ${back ? 'back' : 'not back'} after Escape${calm ? '' : ', the story did not stand still'}${errors.length ? `, ${errors[0]}` : ''}`,
+      played ? `${tag} with a real pointer on the top face of the stack the top layer is lit at every point, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape` : `${tag} in the still state a real pointer on the top face of the stack lights the top layer at every point that none of the three other read notes above the stack covers, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape`,
+      calm && layers.length >= (played ? 4 : 10) && run.length >= 12 && free && above > 0 && below > 0 && opened === top.id && share >= 35 && rest >= 35 && rest <= 45 && back && !errors.length,
+      `${layers.length} layers, the card of the top layer at ${run.length - other.length} of ${run.length} points of the top face${notes ? ` and the cards of ${notes} other notes at the rest` : ''}, ${above} lit rows above the pointer and ${below} below, out by ${rest} percent after the click on ${opened === top?.id ? 'the top layer' : 'another part'}, ${back ? 'back' : 'not back'} after Escape${calm ? '' : ', the story did not stand still'}${errors.length ? `, ${errors[0]}` : ''}`,
     );
   } finally {
     await ctx.close();
@@ -1358,6 +1385,43 @@ async function watched(b, site, w, h) {
       `${tag} a press on Stop in the second moment brings the still state within 1 second`,
       mid.time > 6840 && mid.time < 13680 && mid.sheets === 10 && mid.frames === 0 && stop.at > 0 && stop.draws > 0 && stop.last <= 1000 && calm.time === STORY && calm.moment === 'still' && calm.word === 'Watch demo' && calm.sheets === 10 && calm.blue === 4 && calm.slabs === 8 && calm.frames === 1 && !errors.length,
       `stopped at ${secs(mid.time)} with ${mid.blue} blue sheets and ${mid.frames} frames, the last of ${stop.draws} drawn frames ${Math.round(stop.last)} ms after the press, then ${secs(calm.time)} in the moment ${calm.moment} with ${calm.blue} blue sheets, ${calm.slabs} slabs and ${calm.frames} frame, and the button says ${calm.word || 'nothing'}${errors.length ? `, ${errors[0]}` : ''}`,
+    );
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function coloured(b, site, w, h) {
+  const tag = `dark ${w}x${h}`;
+  const { ctx, page, errors, touch } = await context(b, { w, h, scheme: 'dark' });
+  try {
+    await page.goto(site.url);
+    await ready(page);
+    await centre(page);
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(800);
+    const seen = { still: { key: await keys(page), shot: await paint(page), ...(await space(page)) } };
+    await pressed(page, touch).catch(() => {});
+    for (const [name, after] of [['save', 2400], ['carry on', 2600], ['find', 4200], ['rule', 4200]]) {
+      await waitFor(async () => (await phase(page)) === name, 20000, 30);
+      await page.waitForTimeout(after);
+      seen[name] = { key: await keys(page), shot: await paint(page), ...(await space(page)) };
+    }
+    const want = { save: 'saves a note as save', 'carry on': 'already there as read', find: 'found as read', rule: 'rule as rule', still: 'Notes are there as read, one rule as rule' };
+    const worded = Object.entries(want).filter(([name, words]) => {
+      const key = seen[name].key;
+      return key.words.map((v) => v.slice(0, 2).join(' as ')).join(', ') !== words || !key.words.every((v) => v[2] === key.tokens[v[1]] && key.line.includes(v[0]));
+    });
+    const count = (name) => `${seen[name].shot.pink} pink, ${seen[name].shot.blue} blue and ${seen[name].shot.lime} lime pixels in ${name}`;
+    check(
+      `${tag} the pink is drawn while a note is saved, the blue while notes are read and found, and the lime with the rule, the still picture holds all three, and no moment draws another hue`,
+      seen.save.shot.pink > 150 && seen.save.slabs === 1 && seen.save.sheets === 9 && seen.save.shot.blue === 0 && seen.save.shot.lime === 0 && seen['carry on'].shot.blue > 400 && seen.find.shot.blue > 400 && seen.find.shot.lime === 0 && seen.rule.shot.lime > 150 && seen.still.shot.pink > 40 && seen.still.shot.blue > 400 && seen.still.shot.lime > 150 && Object.values(seen).every((v) => v.shot.odd <= 60) && !errors.length,
+      `${Object.keys(seen).map(count).join(', ')}, ${seen.save.slabs} note on the way beside ${seen.save.sheets} sheets in save, at most ${Math.max(...Object.values(seen).map((v) => v.shot.odd))} pixels of another hue${errors.length ? `, ${errors[0]}` : ''}`,
+    );
+    check(
+      `${tag} in each line the words that name the act have the colour of that act, saves a note in pink, already there and found in blue and rule in lime`,
+      !worded.length,
+      worded.length ? worded.map(([name]) => `${name} has ${seen[name].key.words.map((v) => `${v[0]} as ${v[1]} in ${v[2]}`).join(' and ') || 'no coloured word'}`).join(', ') : Object.keys(want).map((name) => `${name} with ${seen[name].key.words.map((v) => v[0]).join(' and ')}`).join(', '),
     );
   } finally {
     await ctx.close();
@@ -3259,6 +3323,9 @@ try {
   for (const [w, h] of sizes) await run(`released ${w}x${h} walk`, () => released(b, later, w, h));
   await run('watch walk', async () => {
     for (const [w, h] of sizes) await watched(b, plain, w, h);
+  });
+  await run('colour walk', async () => {
+    for (const [w, h] of sizes) await coloured(b, plain, w, h);
   });
   await run('layer walk', async () => {
     for (const [w, h] of sizes) for (const played of [true, false]) await layered(b, plain, w, h, played);
