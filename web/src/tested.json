@@ -9,6 +9,6 @@
     { "name": "OpenCode", "with": [18, 18], "without": [0, 18], "tokens": [1940, 0] },
     { "name": "Mistral Vibe", "with": [18, 18], "without": [0, 18], "tokens": [1940, 0] },
     { "name": "goose", "with": [18, 18], "without": [0, 18], "tokens": [1940, 0] },
-    { "name": "Cursor", "tokens": [1940, 0], "guess": true }
+    { "name": "Grok Build", "with": [18, 18], "without": [0, 18], "tokens": [1940, 0], "guess": true }
   ]
 }

@@ -510,7 +510,7 @@
 
 .site-tested td .num {
   display: inline-block;
-  min-width: 4ch;
+  min-width: 5ch;
   font-size: 0.8125em;
   text-align: right;
 }
@@ -539,6 +539,10 @@
 .site-jobs [data-right] {
   border-color: var(--foreground);
   background: var(--foreground);
+}
+
+.site-jobs[data-guess] span {
+  border-radius: 50%;
 }
 
 @container tested (max-width: 22rem) {

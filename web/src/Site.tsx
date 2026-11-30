@@ -39,7 +39,6 @@ import castoro from "./faces/castoro.woff2";
 import figtree from "./faces/figtree.woff2";
 import geist from "./faces/geist.woff2";
 import flex from "./faces/google-sans-flex.woff2";
-import hedvig from "./faces/hedvig-letters-sans.woff2";
 import jetbrains from "./faces/jetbrains-mono-subset.woff2";
 import nunito from "./faces/nunito-sans.woff2";
 import roboto from "./faces/roboto-mono.woff2";
@@ -62,8 +61,6 @@ import githubOnDark from "./marks/github-on-dark.svg";
 import githubOnLight from "./marks/github-on-light.svg";
 import gooseOnDark from "./marks/goose-on-dark.png";
 import gooseOnLight from "./marks/goose-on-light.svg";
-import grokOnDark from "./marks/grok-on-dark.svg";
-import grokOnLight from "./marks/grok-on-light.svg";
 import junie from "./marks/junie.svg";
 import kiro from "./marks/kiro.svg";
 import meta from "./marks/meta.svg";
@@ -131,18 +128,13 @@ const sign = (files: string[], size: number[], box: number[]) => ({
 const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
   { name: "Claude Code", mark: SPARK, face: SERIF },
   {
-    name: "Cursor",
+    name: "Grok Build",
     mark: {
       files: [cursorOnDark, cursorOnLight],
       size: [466.73, 532.09],
       box: [0, 0, 466.73, 532.09],
     },
-    face: {
-      family: "Hedvig Letters Sans",
-      weight: 400,
-      size: 0.957,
-      file: hedvig,
-    },
+    face: TIKTOK,
   },
   {
     name: "Codex",
@@ -161,15 +153,6 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
       box: [22.5, 28.13, 156.88, 151.88],
     },
     face: FLEX,
-  },
-  {
-    name: "Grok Build",
-    mark: {
-      files: [grokOnDark, grokOnLight],
-      size: [1024, 1024],
-      box: [0, 0, 1024, 987.31],
-    },
-    face: TIKTOK,
   },
   {
     name: "Muse Code",
@@ -307,7 +290,7 @@ const FAQ = [
   ],
   [
     "Which agents work with agent-ctx?",
-    "Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe, goose, Cursor, Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app, on macOS and Linux.",
+    "Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe, goose, Grok Build, Codex, Gemini CLI, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app, on macOS and Linux.",
   ],
   [
     "Is agent-ctx made by one of these companies?",
@@ -1079,11 +1062,13 @@ function Jobs({
   tokens: number;
   guess?: boolean;
 }) {
+  const about = <span className="sr-only">about </span>;
+  const tilde = <span aria-hidden>~</span>;
   return (
     <>
       {counts ? (
         <span data-site="share">
-          <span className="site-jobs" aria-hidden>
+          <span className="site-jobs" data-guess={guess || undefined} aria-hidden>
             {Array.from({ length: counts[1] }, (_, job) => (
               <span
                 key={job}
@@ -1092,14 +1077,18 @@ function Jobs({
               />
             ))}
           </span>
-          <span className="num">{`${Math.round((counts[0] / counts[1]) * 100)}%`}</span>
+          {guess ? about : null}
+          <span className="num">
+            {guess ? tilde : null}
+            {`${Math.round((counts[0] / counts[1]) * 100)}%`}
+          </span>
         </span>
       ) : null}
       <span className="num site-tokens" data-site="tokens">
-        {guess ? (
+        {guess && tokens ? (
           <>
-            <span aria-hidden>~</span>
-            <span className="sr-only">about </span>
+            {tilde}
+            {about}
           </>
         ) : null}
         {`${tokens.toLocaleString("en-US")} tokens`}
@@ -1113,11 +1102,11 @@ function Tested() {
   const there = useSyncExternalStore(watchDrawn, isLanded);
   return (
     <section className="site-column site-tested" data-site="tested">
-      <h2>Context carried over to the next agent</h2>
+      <h2>Memory carried over to the next agent</h2>
       <table>
         <caption className="num">
           {whole(
-            `${TESTED.jobs} jobs with ${TESTED.rows[0].with?.[1]} details and ${TESTED.tokens.toLocaleString("en-US")} tokens`,
+            `Memory in context was ${TESTED.rows[0].tokens[0].toLocaleString("en-US")} tokens over ${TESTED.jobs} jobs`,
           )}
         </caption>
         <thead>
@@ -1148,7 +1137,7 @@ function Tested() {
                   <Jobs counts={row.with} tokens={row.tokens[0]} guess={row.guess} />
                 </td>
                 <td>
-                  <Jobs counts={row.without} tokens={row.tokens[1]} />
+                  <Jobs counts={row.without} tokens={row.tokens[1]} guess={row.guess} />
                 </td>
               </tr>
             );
