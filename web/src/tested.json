@@ -1,10 +1,13 @@
-[
-  { "name": "Claude Code", "with": [3, 3], "without": [0, 3] },
-  { "name": "Antigravity", "with": [3, 3], "without": [0, 3] },
-  { "name": "Cursor", "with": [3, 3], "without": [0, 3] },
-  { "name": "OpenCode", "with": [3, 3], "without": [0, 3] },
-  { "name": "Kiro", "with": [3, 3], "without": [0, 3] },
-  { "name": "GitHub Copilot", "with": [2, 3], "without": [0, 3] },
-  { "name": "goose", "with": [1, 2], "without": [0, 2] },
-  { "name": "Mistral Vibe", "with": [0, 3], "without": [0, 3] }
-]
+{
+  "jobs": 3,
+  "tokens": 650,
+  "rows": [
+    { "name": "Claude Code", "with": [18, 18], "without": [1, 18] },
+    { "name": "Antigravity", "with": [18, 18], "without": [0, 18] },
+    { "name": "GitHub Copilot", "with": [18, 18], "without": [3, 18] },
+    { "name": "Kiro", "with": [18, 18], "without": [0, 18] },
+    { "name": "OpenCode", "with": [18, 18], "without": [0, 18] },
+    { "name": "Mistral Vibe", "with": [18, 18], "without": [0, 18] },
+    { "name": "goose", "with": [18, 18], "without": [0, 18] }
+  ]
+}

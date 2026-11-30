@@ -149,16 +149,18 @@ const GROUND = { light: 'rgb(250, 250, 250)', dark: 'rgb(20, 20, 20)' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 
 const TESTED = path.join(web, 'src', 'tested.json');
-const TABLE = fs.existsSync(TESTED) ? JSON.parse(fs.readFileSync(TESTED, 'utf8')) : [];
+const MEASURED = fs.existsSync(TESTED) ? JSON.parse(fs.readFileSync(TESTED, 'utf8')) : { rows: [] };
+const TABLE = MEASURED.rows ?? [];
 const TABLED = [[1440, 900], [390, 664], [360, 640]];
 const SQUARED = 384;
-const HEADING = 'Jobs carried on right in the next agent';
+const HEADING = 'Details carried over to the next agent';
 const HEADS = ['with agent-ctx', 'without'];
-const CAPTION = 'Small jobs of two steps that were carried on right in the next agent, with agent-ctx and without';
+const CAPTION = `${TABLE[0]?.with[1]} details in ${MEASURED.jobs} jobs, about ${MEASURED.tokens} tokens of memory`;
+const share = ([right, all]) => `${Math.round((right / all) * 100)}%`;
 const ASKED = 'Which agents work with agent-ctx?';
 const ROOM_ASKED = 'Does the memory fill the context window of an agent?';
 const ROOM_ANSWER = 'A new session gets one small block of at most 3,000 characters, about 750 tokens, with the last handoff, the accepted rules and the most recent work, however large the memory is. Everything else stays in the memory file until the agent asks for a topic, and each such answer is capped at 2,400 characters, about 600 tokens.';
-const ANSWER = 'Claude Code, Antigravity, Cursor, OpenCode, Kiro, GitHub Copilot, goose and Mistral Vibe were tested with the real programs on 2026-11-29, and the table above has the counts. In Mistral Vibe the memory did not reach the agent in that test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.';
+const ANSWER = 'Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe and goose were tested with the real programs on 2026-11-29, and the table above has the share of the rules of each job that reached the next agent. In a first test that day 3 of 3 jobs were carried on right in Cursor, and Cursor has no row yet, since the free plan of Cursor was used up before the second test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.';
 
 const results = [];
 
@@ -2965,7 +2967,7 @@ async function intro(b, site, away) {
 function counted() {
   const names = TABLE.map((r) => r.name);
   const pair = (v) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n)) && v[0] >= 0 && v[1] >= 1 && v[0] <= v[1];
-  check('every row of web/src/tested.json has a typed name once and two counts with no more right jobs than jobs', TABLE.length > 0 && names.every((n) => NAMES.includes(n)) && new Set(names).size === names.length && TABLE.every((r) => Object.keys(r).sort().join() === 'name,with,without' && pair(r.with) && pair(r.without)), `${TABLE.length} rows${names.length ? `, ${names.join(', ')}` : ''}`);
+  check('web/src/tested.json has the count of jobs, the tokens of the memory and one row per agent with a typed name once and two counts of details, each out of six details per job and with no more right details than details', Object.keys(MEASURED).sort().join() === 'jobs,rows,tokens' && Number.isInteger(MEASURED.jobs) && MEASURED.jobs > 0 && Number.isInteger(MEASURED.tokens) && MEASURED.tokens > 0 && MEASURED.tokens < 1000 && TABLE.length > 0 && names.every((n) => NAMES.includes(n)) && new Set(names).size === names.length && TABLE.every((r) => Object.keys(r).sort().join() === 'name,with,without' && pair(r.with) && pair(r.without) && r.with[1] === 6 * MEASURED.jobs && r.without[1] === 6 * MEASURED.jobs), `${TABLE.length} rows${names.length ? `, ${names.join(', ')}` : ''}`);
 }
 
 async function tabled(b, site, w, h, scheme) {
@@ -3124,7 +3126,7 @@ async function tabled(b, site, w, h, scheme) {
     const say = (name, ok, detail) => check(`${tag} ${name}`, !!t && ok(), t ? detail() : 'no section with a table');
     const even = (a, z) => Math.abs(a - z) <= 0.5;
     const px = (v) => `${Math.round(v * 10) / 10}`;
-    const want = TABLE.map((r) => [r.name, `${r.with[0]} of ${r.with[1]}`, `${r.without[0]} of ${r.without[1]}`]);
+    const want = TABLE.map((r) => [r.name, share(r.with), share(r.without)]);
     say(
       'the section of the table stands after the demo and before the FAQ, in the column of the FAQ with the same width and the same air above',
       () => t.order.join() === 'column,demo,tested,faq' && t.part.top >= t.demo.bottom - 0.5 && t.faq.top >= t.part.bottom - 0.5 && even(t.part.left, t.faq.left) && even(t.part.width, t.faq.width) && t.air[0] === t.air[1] && t.level && t.heading === HEADING && even(t.gap[0], t.gap[1]),
@@ -3158,11 +3160,11 @@ async function tabled(b, site, w, h, scheme) {
       () => marks.map((m) => `${m.name} ${m.file ? `${m.file} with ${m.ink} drawn pixels, ${m.off.map(px).join(' and ')} px off the capital height and the baseline` : 'with no mark'}`).join(', ') || 'no row',
     );
     const squares = (t?.rows ?? []).flatMap((r, i) => r.cells.map((c, k) => ({ ...c, due: (k ? TABLE[i]?.without : TABLE[i]?.with) ?? [-1, -1] })));
-    if (bare) say('no square is shown at this width and every count stays', () => squares.length === 2 * TABLE.length && squares.length > 0 && squares.every((c) => c.filled + c.outlined + c.odd === 0 && c.text === `${c.due[0]} of ${c.due[1]}`), () => `${squares.reduce((a, c) => a + c.filled + c.outlined + c.odd, 0)} squares in ${squares.length} cells, counts ${squares.map((c) => c.text).join(', ')}`);
+    if (bare) say('no square is shown at this width and every count stays', () => squares.length === 2 * TABLE.length && squares.length > 0 && squares.every((c) => c.filled + c.outlined + c.odd === 0 && c.text === share(c.due)), () => `${squares.reduce((a, c) => a + c.filled + c.outlined + c.odd, 0)} squares in ${squares.length} cells, counts ${squares.map((c) => c.text).join(', ')}`);
     else say('the filled squares and the outlined squares of each cell equal the numbers of the file and are hidden from screen readers', () => squares.length === 2 * TABLE.length && squares.length > 0 && squares.every((c) => c.filled === c.due[0] && c.outlined === c.due[1] - c.due[0] && c.odd === 0 && c.hushed), () => squares.map((c) => `${c.filled} filled and ${c.outlined} outlined${c.odd ? ` and ${c.odd} of another form` : ''} for ${c.text}`).join(', ') || 'no cell');
     say(
-      'the visible words of the section are the heading, the two heads, the names and the counts, and nothing else',
-      () => want.length > 0 && t.words.join('|') === [HEADING, ...HEADS, ...want.flat()].join('|') && t.quiet.join('|') === [CAPTION, 'Agent'].join('|'),
+      'the visible words of the section are the heading, the one line with the details and the tokens, the two heads, the names and the shares, and nothing else',
+      () => want.length > 0 && t.words.join('|') === [HEADING, CAPTION, ...HEADS, ...want.flat()].join('|') && t.quiet.join('|') === 'Agent',
       () => `visible ${t.words.join(' | ')}, hidden ${t.quiet.join(' | ')}`,
     );
     const o = await across(page, w);
@@ -3180,13 +3182,13 @@ async function tabled(b, site, w, h, scheme) {
     const named = (c) => Object.keys(t.tokens).find((k) => t.tokens[k] === c);
     say(
       'each text of the table has a contrast of at least 4.5 to 1 and every colour of the section is a token of the page',
-      () => want.length > 0 && t.words.length === 3 + 3 * want.length && t.inks.length >= t.words.length && low >= 4.5 && t.used.length > 1 && t.used.every(named),
+      () => want.length > 0 && t.words.length === 4 + 3 * want.length && t.inks.length >= t.words.length && low >= 4.5 && t.used.length > 1 && t.used.every(named),
       () => `${t.words.length} texts, the lowest at ${low.toFixed(1)} to 1, colours ${t.used.map((c) => named(c) ?? c).join(', ')}`,
     );
     say(
-      'the table has the caption for screen readers, a head row with a hidden head for the names and one row head per row',
-      () => want.length > 0 && t.caption === CAPTION && t.hidden && t.heads.length === 3 && t.heads.every((v) => v.tag === 'TH' && v.scope === 'col') && t.heads[0].text === 'Agent' && !t.heads[0].seen && t.heads.slice(1).every((v, i) => v.seen && v.text === HEADS[i]) && t.rows.length === want.length && t.rows.every((r) => r.name && r.cells.length === 2),
-      () => `caption ${t.caption || 'missing'}${t.hidden ? '' : ' in view'}, heads ${t.heads.map((v) => `${v.text}${v.seen ? '' : ' hidden'}`).join(', ')}, ${t.rows.filter((r) => r.name).length} row heads`,
+      'the table has a caption in view with the details and the tokens, a head row with a hidden head for the names and one row head per row',
+      () => want.length > 0 && t.caption === CAPTION && !t.hidden && t.heads.length === 3 && t.heads.every((v) => v.tag === 'TH' && v.scope === 'col') && t.heads[0].text === 'Agent' && !t.heads[0].seen && t.heads.slice(1).every((v, i) => v.seen && v.text === HEADS[i]) && t.rows.length === want.length && t.rows.every((r) => r.name && r.cells.length === 2),
+      () => `caption ${t.caption || 'missing'}${t.hidden ? ' hidden' : ''}, heads ${t.heads.map((v) => `${v.text}${v.seen ? '' : ' hidden'}`).join(', ')}, ${t.rows.filter((r) => r.name).length} row heads`,
     );
     say(
       'each row is one line with a top line of 1 px in the border colour as in the FAQ, the last row has the same line below, and the table has no box and no fill',

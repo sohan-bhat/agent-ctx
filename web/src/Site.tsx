@@ -305,7 +305,7 @@ const FAQ = [
   ],
   [
     "Which agents work with agent-ctx?",
-    "Claude Code, Antigravity, Cursor, OpenCode, Kiro, GitHub Copilot, goose and Mistral Vibe were tested with the real programs on 2026-11-29, and the table above has the counts. In Mistral Vibe the memory did not reach the agent in that test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.",
+    "Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe and goose were tested with the real programs on 2026-11-29, and the table above has the share of the rules of each job that reached the next agent. In a first test that day 3 of 3 jobs were carried on right in Cursor, and Cursor has no row yet, since the free plan of Cursor was used up before the second test. Codex, Gemini CLI, Grok Build, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app are built from the documents of each vendor and are not yet tested with the real programs. All 20 agents are listed in the setup document of the repository, and macOS and Linux are supported today.",
   ],
   [
     "Is agent-ctx made by one of these companies?",
@@ -1056,10 +1056,6 @@ function Demo() {
   );
 }
 
-const MOST = Math.max(
-  ...TESTED.flatMap((row) => [row.with[1], row.without[1]]),
-);
-
 function Jobs({ right, of }: { right: number; of: number }) {
   return (
     <>
@@ -1072,7 +1068,7 @@ function Jobs({ right, of }: { right: number; of: number }) {
           />
         ))}
       </span>
-      <span className="num">{`${right} of ${of}`}</span>
+      <span className="num">{`${Math.round((right / of) * 100)}%`}</span>
     </>
   );
 }
@@ -1082,11 +1078,12 @@ function Tested() {
   const there = useSyncExternalStore(watchDrawn, isLanded);
   return (
     <section className="site-column site-tested" data-site="tested">
-      <h2>Jobs carried on right in the next agent</h2>
-      <table style={{ "--jobs": MOST } as CSSProperties}>
-        <caption className="sr-only">
-          Small jobs of two steps that were carried on right in the next agent,
-          with agent-ctx and without
+      <h2>Details carried over to the next agent</h2>
+      <table>
+        <caption className="num">
+          {whole(
+            `${TESTED.rows[0].with[1]} details in ${TESTED.jobs} jobs, about ${TESTED.tokens} tokens of memory`,
+          )}
         </caption>
         <thead>
           <tr>
@@ -1102,7 +1099,7 @@ function Tested() {
           </tr>
         </thead>
         <tbody>
-          {TESTED.map((row) => {
+          {TESTED.rows.map((row) => {
             const mark = TYPED.find((agent) => agent.name === row.name)?.mark;
             return (
               <tr key={row.name}>
