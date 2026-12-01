@@ -34,6 +34,8 @@ jobs:
         working-directory: service
       - run: npm run typecheck
       - run: npm test
+      - run: cp .dev.vars.example .dev.vars
+        working-directory: service
       - run: npm run typecheck
         working-directory: service
       - run: npm test

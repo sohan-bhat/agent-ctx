@@ -457,7 +457,7 @@ test('two packs of the same files give identical bytes with fixed dates', () => 
   const listed = spawnSync('tar', ['-tvzf', a.path], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', TZ: 'UTC' } });
   assert.equal(listed.status, 0, listed.stderr);
   assert.equal(listed.stdout.trim().split('\n').length, 4);
-  for (const row of listed.stdout.trim().split('\n')) assert.match(row, /^-rw-r--r--\s.*\bJan\s+1\s+1970\b/, row);
+  for (const row of listed.stdout.trim().split('\n')) assert.match(row, /^-rw-r--r--\s.*(?:\bJan\s+1\s+1970\b|\b1970-01-01\b)/, row);
 });
 
 test('a wrong hash, a missing file and an entry that points outside the folder each end in one plain line and change nothing', async () => {
