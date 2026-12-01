@@ -3304,7 +3304,7 @@ function built(dir) {
   const all = files(dir);
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   const css = all.filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
-  const refs = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]).concat([...css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => m[1]));
+  const refs = [...html.replace(/<link rel="canonical"[^>]*>/g, '').matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]).concat([...css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => m[1]));
   const off = refs.filter((r) => !r.startsWith(BASE));
   const far = [...`${html}\n${css}`.matchAll(/(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"')]*/gi)].map((m) => m[0]);
   check(`every asset address in the built page starts with ${BASE}`, refs.length >= 4 && !off.length && !far.length, `${refs.length} addresses${off.length || far.length ? `, off ${[...off, ...far].slice(0, 3).join(' ')}` : ''}`);
@@ -3330,6 +3330,9 @@ function built(dir) {
   const head = [...asks('preload').filter((v) => /-latin-wght-normal-[\w-]+\.woff2$/.test(v)), ...asks('modulepreload').filter((v) => /\/Scene-[\w-]+\.js$/.test(v))];
   check('the head of the built page asks early for the two fonts of the first screen and for the scene chunk', head.length === 3 && head.every((v) => v.startsWith(BASE) && fs.existsSync(path.join(dir, v.slice(BASE.length)))), head.map((v) => path.basename(v)).join(' ') || 'no early request');
   check('the favicon link ends in a versioned SVG that holds the light mark on the dark tile in every theme', /favicon-[\w-]{6,}\.svg$|\.svg\?v=\w+$/.test(icon) && tile.includes(`d="${MARK}"`) && /<rect[^>]*fill="#171717"/.test(tile) && /<path[^>]*fill="#fafafa"/.test(tile) && !/prefers-color-scheme|<style/.test(tile), icon);
+  const metas = Object.fromEntries([...html.matchAll(/<meta (?:property|name)="([^"]+)" content="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  const home = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1] ?? '';
+  check('the head of the built page has the title, the description and the address of the page for a shared link, a summary card and one canonical address', metas['og:type'] === 'website' && metas['og:title'] === 'agent-ctx' && metas['og:description'] === metas.description && metas.description.length > 20 && metas['og:url'] === `https://sohanbhat.me${BASE}` && home === metas['og:url'] && metas['twitter:card'] === 'summary', `${metas['og:title']} | ${metas['og:description']} | ${metas['og:url']} | ${metas['twitter:card']} | ${home}`);
   check('the built page holds no setup prompt without VITE_RELEASED', !holds.length, holds.map((f) => path.basename(f)).join(' '));
   const sound = all.filter((f) => /\.(?:m4a|mp3|ogg|wav|webm|mp4)$/.test(f) || (/\.js$/.test(f) && /narration/i.test(fs.readFileSync(f, 'utf8'))));
   check('the built page holds no narration, no audio file and no sound button', !sound.length, sound.map((f) => path.basename(f)).join(' '));
