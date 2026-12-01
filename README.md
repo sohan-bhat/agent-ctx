@@ -123,3 +123,7 @@ The public page is set in Atkinson Hyperlegible Next and JetBrains Mono. Each ag
     node local/e2e.mjs 1 5 6 speed
     npm --prefix service ci
     npm --prefix service test
+
+## Security
+
+Report a security problem in private through the Security tab of this repository.
