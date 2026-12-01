@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BoxGeometry, Color, DoubleSide, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3, type InstancedMesh, type OrthographicCamera } from 'three';
+import { BoxGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3, type InstancedMesh, type OrthographicCamera } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -45,7 +45,7 @@ const RANK = { soft: 0, mid: 1, line: 2, ink: 3, full: 4, pink: 5, blue: 6, lime
 const KINDS = ['gray', 'blue', 'pink'] as const;
 const UP = new Vector3(0, 1, 0);
 const PANE = 0.72;
-const FLAT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
+const SHADES = [0.5, 0.5, 1, 0.3, 0.74, 0.74];
 const UPRIGHT = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
 const M = new Matrix4();
 const Q = new Quaternion();
@@ -137,18 +137,30 @@ class Wire {
   }
 }
 
-function put(mesh: InstancedMesh, i: number, b: Box) {
-  Q.setFromAxisAngle(UP, b.yaw);
-  P.set(b.at[0], b.at[1] + b.size[1] / 2, b.at[2]);
-  S.set(Math.max(b.size[0], 1e-4), Math.max(b.size[1], 1e-4), Math.max(b.size[2], 1e-4));
+function put(mesh: InstancedMesh, i: number, at: V3, size: V3, yaw = 0) {
+  Q.setFromAxisAngle(UP, yaw);
+  P.set(at[0], at[1] + size[1] / 2, at[2]);
+  S.set(Math.max(size[0], 1e-4), Math.max(size[1], 1e-4), Math.max(size[2], 1e-4));
   mesh.setMatrixAt(i, M.compose(P, Q, S));
+}
+
+function shaded(): BoxGeometry {
+  const box = new BoxGeometry(1, 1, 1);
+  const hue = new Color();
+  const out: number[] = [];
+  for (const k of SHADES) {
+    hue.setScalar(k).convertSRGBToLinear();
+    for (let v = 0; v < 4; v++) out.push(hue.r, hue.g, hue.b);
+  }
+  box.setAttribute('color', new Float32BufferAttribute(out, 3));
+  return box;
 }
 
 export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, onFrame, onSlid }: { plan: Plan; time: number; palette: Palette; pointing: Pointing; reduced: boolean; shown: RefObject<Shown>; loop: Loop | null; onFrame: (frame: Frame) => void; onSlid: (id: string) => void }) {
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera) as OrthographicCamera;
   const bodies = useRef<Record<(typeof KINDS)[number], InstancedMesh | null>>({ gray: null, blue: null, pink: null });
-  const dots = useRef<InstancedMesh>(null);
+  const cells = useRef<InstancedMesh>(null);
   const panes = useRef<InstancedMesh>(null);
   const glassAt = useRef<Frame['panes']>([]);
   const first = loop ? (loop.still ? loop.end : loop.start) : time;
@@ -174,9 +186,9 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     const ground = face(new Color(palette.background));
     const side = face(tint(palette.background, palette.foreground, 0.07));
     const solid = (hue: string) => [face(tint(hue, '#000000', 0.24)), face(tint(palette.background, hue, 0.3)), face(new Color(hue))].flatMap((m) => [m, m]);
-    return { gray: [side, side, ground, ground, ground, ground], blue: solid(palette.blue), pink: solid(palette.pink), dot: new MeshBasicMaterial({ color: '#ffffff' }), pane: new MeshBasicMaterial({ color: palette.background, transparent: true, opacity: PANE, depthWrite: false, side: DoubleSide }) };
+    return { gray: [side, side, ground, ground, ground, ground], blue: solid(palette.blue), pink: solid(palette.pink), cell: new MeshBasicMaterial({ vertexColors: true }), pane: new MeshBasicMaterial({ color: palette.background, transparent: true, opacity: PANE, depthWrite: false, side: DoubleSide }) };
   }, [palette]);
-  const shapes = useMemo(() => ({ box: new BoxGeometry(1, 1, 1), dot: new PlaneGeometry(1, 1) }), []);
+  const shapes = useMemo(() => ({ box: new BoxGeometry(1, 1, 1), cell: shaded(), pane: new PlaneGeometry(1, 1) }), []);
   const wires = useMemo(() => {
     const make = (dash?: [number, number]) => new Wire(new LineMaterial({ linewidth: WIDTH, vertexColors: true, alphaToCoverage: true, ...(dash ? { dashed: true, dashSize: dash[0], gapSize: dash[1] } : {}) }));
     const still = make();
@@ -251,7 +263,7 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     const f = at(plan, clock.current, rewind.current, [...slides.current].map(([id, s]) => ({ id, share: s.side * shareOf(s, now) })));
     shown.current = { frame: f, time: clock.current };
     const { gray, blue, pink } = bodies.current;
-    const d = dots.current;
+    const d = cells.current;
     const glass = panes.current;
     if (!gray || !blue || !pink || !d || !glass) return;
     const meshes = { gray, blue, pink };
@@ -262,7 +274,7 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     const order = [...f.boxes].sort((x, y) => RANK[x.tone] + (lit(x) ? 8 : 0) - RANK[y.tone] - (lit(y) ? 8 : 0));
     for (const box of order) {
       const kind = box.role === 'lift' || box.role === 'sent' ? 'blue' : box.role === 'ride' ? 'pink' : 'gray';
-      put(meshes[kind], used[kind]++, box);
+      put(meshes[kind], used[kind]++, box.at, box.size, box.yaw);
       const c = cornersOf(box);
       const hue = lit(box) && box.tone !== 'lime' ? tones.full : tones[box.tone];
       for (let e = 0; e < EDGES.length; e += 2) {
@@ -272,15 +284,13 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     }
     for (const s of f.strokes) wires.solid.path(s.points, tones[s.tone]);
     for (const s of f.leaders) wires.lead.path(s.points, tones[s.tone]);
-    f.dots.forEach((dot, i) => {
-      P.set(dot.at[0], dot.at[1], dot.at[2]);
-      S.set(dot.side, dot.side, 1);
-      d.setMatrixAt(i, M.compose(P, FLAT, S));
-      d.setColorAt(i, tones[dot.tone]);
+    f.cells.forEach((cell, i) => {
+      put(d, i, cell.at, cell.size);
+      d.setColorAt(i, tones[cell.tone]);
     });
     glassAt.current = f.panes;
     for (const kind of KINDS) meshes[kind].count = used[kind];
-    d.count = f.dots.length;
+    d.count = f.cells.length;
     for (const mesh of [gray, blue, pink, d]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.boundingSphere = null;
@@ -340,8 +350,8 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
           frustumCulled={false}
         />
       ))}
-      <instancedMesh key={`d${plan.cells}`} ref={dots} args={[shapes.dot, faces.dot, Math.max(1, plan.cells)]} frustumCulled={false} />
-      <instancedMesh key={`g${plan.gates.length}`} ref={panes} args={[shapes.dot, faces.pane, Math.max(1, plan.gates.length)]} frustumCulled={false} />
+      <instancedMesh key={`c${plan.cells}`} ref={cells} args={[shapes.cell, faces.cell, Math.max(1, plan.cells)]} frustumCulled={false} />
+      <instancedMesh key={`g${plan.gates.length}`} ref={panes} args={[shapes.pane, faces.pane, Math.max(1, plan.gates.length)]} frustumCulled={false} />
       <primitive object={wires.still.object} />
       <primitive object={wires.solid.object} />
       <primitive object={wires.lead.object} />
