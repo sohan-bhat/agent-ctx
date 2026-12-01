@@ -30,11 +30,9 @@ export interface Stroke {
   tone: Tone;
 }
 
-export interface Cell {
-  id: string;
+export interface Dot {
   at: V3;
-  size: V3;
-  slot: [number, number];
+  side: number;
   tone: Tone;
 }
 
@@ -52,7 +50,7 @@ export interface Frame {
   leaders: Stroke[];
   places: Stroke[];
   panes: { at: V3; size: [number, number]; thick: number }[];
-  cells: Cell[];
+  dots: Dot[];
   live: { id: string; at: V3 } | null;
   sheets: number;
   blue: number;
@@ -103,14 +101,6 @@ interface Path {
   total: number;
 }
 
-interface Block {
-  col: number;
-  row: number;
-  w: number;
-  d: number;
-  jit: number;
-}
-
 interface Sheet {
   item: Item;
   stack: number;
@@ -121,8 +111,7 @@ interface Sheet {
   pile: number;
   blueFrom: number;
   first: number;
-  squares: number;
-  blocks: Block[];
+  dots: number;
   fresh: number;
   lit: [number, number] | null;
 }
@@ -209,9 +198,7 @@ const HAIR = 0.012;
 const GATE = { away: 3, high: 2.1, step: 1, wide: 1 };
 const HOVER = 0.8;
 const DROP = 0.5;
-const GRID = { cols: 24, rows: 16, edge: 0.26, gap: 0.05 };
-const STEP = 0.04;
-const LEVELS = 5;
+const GRID = { cols: 24, rows: 16, edge: 0.26 };
 const SPOTS: [number, number][] = [
   [-0.3, -0.24],
   [0.16, 0.2],
@@ -238,29 +225,6 @@ const glide = (t: number) => (t < RAMP ? (t * t) / (2 * RAMP * (1 - RAMP)) : t >
 const unit = (t: number) => Math.min(1, Math.max(0, t));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const blend = (a: V3, b: V3, k: number): V3 => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
-
-function hash(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
-  return (h >>> 0) / 4294967296;
-}
-
-function tile(s: Sheet): Block[] {
-  const used = new Uint8Array(s.squares);
-  const mine = (n: number) => n < s.first + s.squares && !used[n - s.first];
-  const blocks: Block[] = [];
-  for (let n = s.first; n < s.first + s.squares; n++) {
-    if (used[n - s.first]) continue;
-    const col = n % GRID.cols;
-    const roll = hash(`${s.item.id}:${n}`);
-    const right = col + 1 < GRID.cols && mine(n + 1);
-    const below = mine(n + GRID.cols);
-    const [w, d] = roll < 0.24 && right && below && mine(n + GRID.cols + 1) ? [2, 2] : roll < 0.5 && right ? [2, 1] : roll < 0.64 && below ? [1, 2] : [1, 1];
-    for (let x = 0; x < w; x++) for (let z = 0; z < d; z++) used[n + x + z * GRID.cols - s.first] = 1;
-    blocks.push({ col, row: Math.floor(n / GRID.cols), w, d, jit: hash(`${s.item.id}^${n}`) });
-  }
-  return blocks;
-}
 
 function bend(a: V3, b: V3, steps = 44): V3[] {
   const k = (b[0] - a[0]) * 0.5;
@@ -384,7 +348,7 @@ export function plan({ projects, agents, items, reads, aspect, span, tale = null
     const pile = before && item.created - before.due < space ? before.pile + 1 : 0;
     last.set(item.origin.agent, { due: item.created, pile });
     const h = thick(item) * Math.min(1, TALL / whole[stack]);
-    sheets.push({ item, stack, track: trackOf.get(`${names.indexOf(item.origin.agent)}:${stack}`)!, at: [stacks[stack].x, high[stack], stacks[stack].z], h, due: item.created, pile, blueFrom: Infinity, first: 0, squares: 0, blocks: [], fresh: 0, lit: null });
+    sheets.push({ item, stack, track: trackOf.get(`${names.indexOf(item.origin.agent)}:${stack}`)!, at: [stacks[stack].x, high[stack], stacks[stack].z], h, due: item.created, pile, blueFrom: Infinity, first: 0, dots: 0, fresh: 0, lit: null });
     high[stack] += h;
   }
   const cells = GRID.cols * GRID.rows;
@@ -393,9 +357,8 @@ export function plan({ projects, agents, items, reads, aspect, span, tale = null
   const filled = stacks.map(() => 0);
   for (const s of sheets) {
     s.first = filled[s.stack];
-    s.squares = Math.max(0, Math.min(cells - s.first, Math.max(1, Math.round(itemBytes(s.item) / per))));
-    s.blocks = tile(s);
-    filled[s.stack] += s.squares;
+    s.dots = Math.max(0, Math.min(cells - s.first, Math.max(1, Math.round(itemBytes(s.item) / per))));
+    filled[s.stack] += s.dots;
   }
   const above = stacks.map(() => 0);
   for (const s of [...sheets].reverse()) s.fresh = Math.exp(-above[s.stack]++ / 3);
@@ -462,7 +425,7 @@ export function plan({ projects, agents, items, reads, aspect, span, tale = null
     gateZ: lean,
     deep,
     limit: 1 + sheets.length + pulls.length * 2 + (gates.length + 1) * 4,
-    cells: sheets.reduce((sum, s) => sum + s.blocks.length, 0),
+    cells: cells * stacks.length,
     streams,
     lanes: names.length,
     through: names.filter((_, a) => Math.abs(laneZ(a) - lean) <= deep).length,
@@ -498,7 +461,7 @@ export function at(p: Plan, time: number, rewind = false, slid: Slid[] = []): Fr
   const boxes: Box[] = [p.plate];
   const strokes: Stroke[] = [];
   const leaders: Stroke[] = [];
-  const cells: Cell[] = [];
+  const dots: Dot[] = [];
   const tops = p.stacks.map(() => -1);
   const level = p.stacks.map(() => PLATE);
   const count = { sheets: 0, blue: 0, slabs: 0, frames: 0, held: 0, pins: 0, rides: 0, flying: 0, sweep: 0, lit: 0, out: 0 };
@@ -585,7 +548,7 @@ export function at(p: Plan, time: number, rewind = false, slid: Slid[] = []): Fr
     if (rewind || time < sweep.from || time >= sweep.until) continue;
     const stack = p.stacks[sweep.stack];
     const x = stack.x - SHEET[0] / 2 + SHEET[0] * glide((time - sweep.from) / (sweep.until - sweep.from));
-    const top = level[sweep.stack] + STEP * LEVELS + 0.006;
+    const top = level[sweep.stack] + 0.006;
     count.sweep++;
     strokes.push({ tone: 'blue', points: [[x, top, stack.z - SHEET[2] / 2], [x, top, stack.z + SHEET[2] / 2], [x, PLATE, stack.z + SHEET[2] / 2]] });
   }
@@ -606,24 +569,17 @@ export function at(p: Plan, time: number, rewind = false, slid: Slid[] = []): Fr
   for (const s of p.sheets) {
     if (time < s.due) continue;
     const age = time - s.due;
-    const fresh = p.bare ? s.fresh : Math.exp(-age / (span * 0.3));
-    const grow = out(unit(age / (p.bare ? land * 0.5 : span * 0.012)));
-    const foot = grow * (0.6 + 0.4 * fresh);
+    const side = Math.min(CELL.x, CELL.z) * (0.3 + 0.5 * (p.bare ? s.fresh : Math.exp(-age / (span * 0.3)))) * out(unit(age / (p.bare ? land * 0.5 : span * 0.012)));
     const tone: Tone = time >= s.blueFrom || lit(s) ? 'blue' : boxes[tops[s.stack]].key === s.item.id ? 'pink' : 'line';
     const stack = p.stacks[s.stack];
-    const x0 = stack.x - SHEET[0] / 2 + GRID.edge;
-    const z0 = stack.z + lead[s.stack] - SHEET[2] / 2 + GRID.edge;
-    for (const b of s.blocks) {
-      const tall = 1 + Math.round(unit(fresh * 0.75 + (b.jit - 0.5) * 0.5) * (LEVELS - 1));
-      const slot: [number, number] = [b.w * CELL.x, b.d * CELL.z];
-      cells.push({ id: s.item.id, at: [x0 + b.col * CELL.x + slot[0] / 2, level[s.stack], z0 + b.row * CELL.z + slot[1] / 2], size: [(slot[0] - GRID.gap) * foot, tall * STEP * grow, (slot[1] - GRID.gap) * foot], slot, tone });
-    }
+    for (let n = s.first; n < s.first + s.dots; n++)
+      dots.push({ at: [stack.x - SHEET[0] / 2 + GRID.edge + ((n % GRID.cols) + 0.5) * CELL.x, level[s.stack] + 0.004, stack.z + lead[s.stack] - SHEET[2] / 2 + GRID.edge + (Math.floor(n / GRID.cols) + 0.5) * CELL.z], side, tone });
   }
 
-  return { boxes, strokes, leaders, places, panes, cells, live, ...count };
+  return { boxes, strokes, leaders, places, panes, dots, live, ...count };
 }
 
-function enter(b: { at: V3; size: V3; yaw: number }, from: V3, along: V3, pad: V3): number | null {
+function enter(b: Box, from: V3, along: V3, pad: V3): number | null {
   const c = Math.cos(b.yaw);
   const s = Math.sin(b.yaw);
   const rel = [from[0] - b.at[0], from[1] - b.at[1] - b.size[1] / 2, from[2] - b.at[2]];
@@ -655,12 +611,6 @@ export function pick(p: Plan, f: Frame, from: V3, along: V3, zoom: number): Hit 
     const t = enter(box, from, along, [pad(0), pad(1), pad(2)]);
     if (t !== null && (!best || t < best.t)) best = { t, box };
   }
-  let near: { t: number; id: string } | null = null;
-  for (const cell of f.cells) {
-    const t = enter({ at: cell.at, size: [cell.slot[0], cell.size[1], cell.slot[1]], yaw: 0 }, from, along, [0, 0, 0]);
-    if (t !== null && (!near || t < near.t)) near = { t, id: cell.id };
-  }
-  if (near && (!best || near.t < best.t)) return { id: near.id, stack: null };
   if (!best) return { id: null, stack: null };
   if (best.box.role !== 'plate') return { id: best.box.id, stack: null };
   const z = from[2] + along[2] * best.t;

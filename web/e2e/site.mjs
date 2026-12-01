@@ -1241,20 +1241,11 @@ async function layered(b, site, w, h, played) {
       got = { layers, run, top, calm: (played ? (await readout(page)) < 4300 : (await phase(page)) === 'still') && (await space(page)).sheets === layers.length };
     }
     const { layers, run, top } = got;
-    const known = new Set(layers.map((v) => v.id));
-    const stray = run.filter((v) => !known.has(v.id));
-    const mine = run.filter((v) => v.id === top?.id);
-    const lower = run.filter((v) => v.id !== top?.id && known.has(v.id));
+    const other = run.filter((v) => v.id !== top?.id);
+    const mine = played ? run : run.filter((v) => v.id === top?.id);
     const aim = mine[Math.floor(mine.length / 2)];
-    const notes = new Set(lower.map((v) => v.id)).size;
-    const free = !stray.length && run[0]?.id === top?.id && mine.length >= 8 && notes >= 2;
-    const rows = [];
-    for (const v of run) {
-      if (rows.at(-1)?.[0].id === v.id) rows.at(-1).push(v);
-      else rows.push([v]);
-    }
-    const longest = rows.filter((r) => r[0].id !== top?.id && known.has(r[0].id)).sort((a, z) => z.length - a.length)[0];
-    const cell = played ? longest?.[Math.floor(longest.length / 2)] : null;
+    const notes = new Set(other.map((v) => v.id)).size;
+    const free = played ? !other.length : mine.length >= 12 && notes <= 3;
     const band = async () => {
       const hide = await page.addStyleTag({ content: '[data-label], [data-told], [data-site=moment] { visibility: hidden !important; }' });
       const shot = decode(await page.screenshot({ clip: { x: scene.x + aim.x - 2, y: scene.y, width: 5, height: scene.height } }));
@@ -1285,38 +1276,12 @@ async function layered(b, site, w, h, played) {
     await page.waitForTimeout(700);
     const rest = await out();
     await page.keyboard.press('Escape');
-    if (cell) await page.mouse.move(scene.x + cell.x + 0.3, scene.y + cell.y);
     const back = await waitFor(async () => (await out()) === 0 && !(await panel(page)), 2500, 30);
-    check(
-      played
-        ? `${tag} with a real pointer on the top face of the stack the card of a layer of that stack is shown at every point, the card of the top layer from the near edge on and the cards of lower notes over the cells of those notes, the top layer is lit, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape`
-        : `${tag} in the still state with a real pointer on the top face of the stack the card of a layer of that stack is shown at every point, the card of the top layer from the near edge on and the cards of at least two lower notes further in, the top layer is lit, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape`,
-      calm && layers.length >= (played ? 4 : 10) && run.length >= 12 && free && above > 0 && below > 0 && opened === top.id && share >= 35 && rest >= 35 && rest <= 45 && back && !errors.length,
-      `${layers.length} layers, the card of the top layer at ${mine.length} of ${run.length} points of the top face, at the first point ${run[0]?.id === top?.id ? 'too' : 'not'}, the cards of ${notes} lower notes at ${lower.length} points and of ${new Set(stray.map((v) => v.id)).size} notes from outside the stack at ${stray.length}, ${above} lit rows above the pointer and ${below} below, out by ${rest} percent after the click on ${opened === top?.id ? 'the top layer' : 'another part'}, ${back ? 'back' : 'not back'} after Escape${calm ? '' : ', the story did not stand still'}${errors.length ? `, ${errors[0]}` : ''}`,
-    );
-    if (!played) {
-      await page.mouse.move(2, 2);
-      return;
-    }
-    let said = false;
-    for (let n = 0; cell && !said && n < 30; n++) {
-      await page.mouse.move(scene.x + cell.x + 0.3, scene.y + cell.y);
-      await page.mouse.move(scene.x + cell.x, scene.y + cell.y);
-      said = !!(await twice((v) => v.id === cell.id && Math.abs(v.x - cell.x) < 0.6 && Math.abs(v.y - cell.y) < 0.6, 80));
-    }
-    const held = (await readout(page)) < 4300;
-    if (cell) await press(page, touch, scene.x + cell.x, scene.y + cell.y);
-    const chosen = cell ? await waitFor(() => panel(page), 3000) : null;
-    await waitFor(async () => (await out()) >= 35, 2500, 30);
-    await page.waitForTimeout(700);
-    const far = await out();
-    await page.keyboard.press('Escape');
-    const home = await waitFor(async () => (await out()) === 0 && !(await panel(page)), 2500, 30);
     await page.mouse.move(2, 2);
     check(
-      `${tag} with a real pointer over a cell of a lower note on the top face the card of that note is shown, and after a real click there the card of that note is open with a layer out by 35 to 45 percent of the side and back after Escape`,
-      !!cell && said && held && chosen === cell.id && far >= 35 && far <= 45 && home && !errors.length,
-      cell ? `the card of a lower note at a row of ${longest.length} points, ${said ? 'shown again' : 'not shown again'} at the middle of that row before the click, out by ${far} percent after the click with the card of ${chosen === cell.id ? 'that note' : (chosen ?? 'no note')}, ${home ? 'back' : 'not back'} after Escape${held ? '' : ', the story did not stand still'}${errors.length ? `, ${errors[0]}` : ''}` : 'no point of the top face with the card of a lower note',
+      played ? `${tag} with a real pointer on the top face of the stack the top layer is lit at every point, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape` : `${tag} in the still state a real pointer on the top face of the stack lights the top layer at every point that none of the three other read notes above the stack covers, and after a real click that layer is out by 35 to 45 percent of the side and back after Escape`,
+      calm && layers.length >= (played ? 4 : 10) && run.length >= 12 && free && above > 0 && below > 0 && opened === top.id && share >= 35 && rest >= 35 && rest <= 45 && back && !errors.length,
+      `${layers.length} layers, the card of the top layer at ${run.length - other.length} of ${run.length} points of the top face${notes ? ` and the cards of ${notes} other notes at the rest` : ''}, ${above} lit rows above the pointer and ${below} below, out by ${rest} percent after the click on ${opened === top?.id ? 'the top layer' : 'another part'}, ${back ? 'back' : 'not back'} after Escape${calm ? '' : ', the story did not stand still'}${errors.length ? `, ${errors[0]}` : ''}`,
     );
   } finally {
     await ctx.close();

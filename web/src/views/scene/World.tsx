@@ -32,7 +32,7 @@ export interface WorldApi {
 }
 
 export interface Probe {
-  drawn: () => { time: number; zoom: number; bodies: { id: string | null; role: Role; tone: Tone; x: number; y: number; at: V3; size: V3 }[]; cells: { id: string; tone: Tone; x: number; y: number; at: V3; size: V3; slot: [number, number] }[] };
+  drawn: () => { time: number; zoom: number; bodies: { id: string | null; role: Role; tone: Tone; x: number; y: number; at: V3; size: V3 }[] };
   place: (v: V3) => [number, number];
   extent: () => { x0: number; y0: number; x1: number; y1: number; w: number; h: number };
   info: () => { calls: number; frames: number; geometries: number };
@@ -268,10 +268,6 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
               bodies: shown.current.frame.boxes.map((b) => {
                 const [x, y] = screen(topOf(b));
                 return { id: b.id, role: b.role, tone: b.tone, x, y, at: b.at, size: b.size };
-              }),
-              cells: shown.current.frame.cells.map((c) => {
-                const [x, y] = screen([c.at[0], c.at[1] + c.size[1], c.at[2]]);
-                return { id: c.id, tone: c.tone, x, y, at: c.at, size: c.size, slot: c.slot };
               }),
             }),
             place: (v) => screen(v),
