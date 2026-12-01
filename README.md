@@ -100,13 +100,13 @@ The memory handed to the next agent held all 18 rules in the words of the person
     node local/bench.mjs haiku FILE.json held    the six held back projects with haiku, about 0.31 dollars
     node local/bench.mjs sonnet FILE.json        the twelve projects with sonnet, about 2.54 dollars
     node local/bench.mjs table FILE.json         the table from the rows in FILE.json
-    node local/bench.mjs cross dry               the test with seven more agent programs, with stubs in place of the programs
-    node local/bench.mjs cross FILE.json         three projects with the real programs of seven more agents
+    node local/bench.mjs cross dry               the test with twelve more agent programs, with stubs in place of the programs
+    node local/bench.mjs cross FILE.json         three projects with the real programs of eleven more agents
     node local/bench.mjs context check           the scoring of the six rules, with no agent program
     node local/bench.mjs context FILE.json       the three tasks of six rules with the real programs
     node local/bench.mjs context table FILE.json the table from the rows in FILE.json
 
-Each run starts the real Claude Code program with your own sign in and spends from your own plan. In a cross run each of the other programs is started with the sign in kept by that program, on a free plan or with a free model, and no key is passed to any program.
+Each run starts the real Claude Code program with your own sign in and spends from your own plan. In a cross run each of the other programs is started with the sign in kept by that program, on a free plan or with a free model, and no key is passed to any program. Gemini CLI and the Warp terminal agent are never started in a cross run.
 
 ## Hosted mode
 
