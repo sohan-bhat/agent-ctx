@@ -1,4 +1,4 @@
-export type Host = 'claude-code' | 'codex' | 'cursor' | 'gemini' | 'antigravity' | 'devin' | 'droid' | 'vibe';
+export type Host = 'claude-code' | 'codex' | 'cursor' | 'gemini' | 'antigravity' | 'devin' | 'droid' | 'vibe' | 'copilot' | 'kiro';
 
 export interface EventArgs { host?: string; event?: string; session?: string; cwd?: string; prompt?: string; tool?: string; file?: string; command?: string; message?: string; summary?: string; reason?: string; source?: string; model?: string }
 
@@ -14,6 +14,9 @@ const BROKE: Case = { as: 'StopFailure', take: { reason: 'status' } };
 const PLACED: Case = { take: { file: 'toolCall.args.TargetFile' } };
 const TYPED: Case = { take: { command: 'toolCall.args.CommandLine' } };
 const NAMED = 'toolCall.name';
+const SHELL: Case = { take: { command: 'toolArgs.command' } };
+const PATHED: Case = { take: { file: 'tool_input.path' } };
+const BY_FLAG = new Set<Host>(['antigravity', 'copilot']);
 const KEPT: Record<string, Case> = { Write: FILE, Edit: FILE, MultiEdit: FILE, NotebookEdit: BOOK, Bash: RUN };
 const PROMPT: Rule = { as: 'UserPromptSubmit', take: { prompt: 'prompt' } };
 const STOP: Rule = { as: 'Stop', take: { message: 'last_assistant_message' } };
@@ -29,6 +32,8 @@ const BASE: Record<Host, Take> = {
   devin: SESSION,
   droid: SESSION,
   vibe: SESSION,
+  copilot: { session: 'sessionId', cwd: 'cwd' },
+  kiro: SESSION,
 };
 
 const RULES: Record<Host, Record<string, Rule>> = {
@@ -81,6 +86,16 @@ const RULES: Record<Host, Record<string, Rule>> = {
     post_tool: tools({ 'file_system.write_file': FILE, 'file_system.edit': FILE, 'file_system.search_replace': FILE, 'file_system.bash': RUN, 'file_system.process_start': RUN }),
     post_agent: { as: 'Stop', take: { message: 'response_text' } },
   },
+  copilot: {
+    userPromptSubmitted: PROMPT,
+    postToolUse: { ...tools({ bash: SHELL, powershell: SHELL }, 'PostToolUse', 'toolName'), open: true },
+    agentStop: { as: 'Stop' },
+  },
+  kiro: {
+    UserPromptSubmit: PROMPT,
+    PostToolUse: tools({ fs_write: PATHED, fs_append: PATHED, str_replace: PATHED }),
+    Stop: { as: 'Stop' },
+  },
 };
 
 const HEARD: Record<Host, readonly string[]> = {
@@ -92,6 +107,8 @@ const HEARD: Record<Host, readonly string[]> = {
   devin: ['UserPromptSubmit'],
   droid: ['UserPromptSubmit'],
   vibe: ['UserPromptSubmit'],
+  copilot: ['PostToolUse'],
+  kiro: ['UserPromptSubmit'],
 };
 
 const SIGNS: Record<string, readonly string[]> = {
@@ -104,7 +121,7 @@ const SIGNS: Record<string, readonly string[]> = {
 
 const ROOTS: Partial<Record<Host, string>> = { devin: 'DEVIN_PROJECT_DIR' };
 
-export const LIMIT: Record<Host, number> = { 'claude-code': 10000, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500, vibe: 7500 };
+export const LIMIT: Record<Host, number> = { 'claude-code': 10000, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500, vibe: 7500, copilot: 7500, kiro: 7500 };
 
 function own<T>(table: Record<string, T>, key: string | undefined): T | undefined {
   return key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined;
@@ -147,9 +164,19 @@ export function blank(host: string | undefined): string {
 }
 
 function called(host: Host, from: unknown, event: string | undefined): string | undefined {
-  if (host !== 'antigravity') return at(from, 'hook_event_name');
+  if (!BY_FLAG.has(host)) return at(from, 'hook_event_name');
   if (typeof from !== 'object' || from === null || Array.isArray(from)) return undefined;
-  return event && at(from, 'error') ? `${event}Failure` : event;
+  return host === 'antigravity' && event && at(from, 'error') ? `${event}Failure` : event;
+}
+
+function unpack(from: unknown): unknown {
+  const args = typeof from === 'object' && from !== null ? (from as Record<string, unknown>).toolArgs : undefined;
+  if (typeof args !== 'string') return from;
+  try {
+    return { ...(from as Record<string, unknown>), toolArgs: JSON.parse(args) as unknown };
+  } catch {
+    return from;
+  }
 }
 
 export function read(host: Host, stdin: string, event?: string): EventArgs | null {
@@ -159,6 +186,7 @@ export function read(host: Host, stdin: string, event?: string): EventArgs | nul
   } catch {
     return null;
   }
+  if (host === 'copilot') from = unpack(from);
   const rule = own(own(RULES, host) ?? {}, called(host, from, event));
   if (!rule || (host === 'vibe' && at(from, 'tool_status') === 'failure')) return null;
   const pick = rule.by ? own(rule.cases ?? {}, at(from, rule.by)) : undefined;
@@ -190,6 +218,7 @@ export function write(host: Host, event: string, text: string): string {
   const bare = body.trim();
   if (!bare) return '';
   if (host === 'cursor') return JSON.stringify({ additional_context: body });
+  if (host === 'copilot') return JSON.stringify({ additionalContext: body });
   if (host === 'vibe') return JSON.stringify({ hook_specific_output: { additional_context: body } });
   if (host === 'antigravity') return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: body } }] });
   const native = Object.keys(rules).find((key) => rules[key]?.as === name) ?? name;

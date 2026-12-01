@@ -1367,7 +1367,7 @@ function sanitize(text) {
     const low = /[^\x00-\x7F]/.test(s) ? normalized(s.toLowerCase()) : n;
     if (OVERRIDE_WORLD.some((re) => re.test(low))) flags.add("override");
   }
-  if (SHELL.some((re) => re.test(n)) || piped(n)) flags.add("shell");
+  if (SHELL2.some((re) => re.test(n)) || piped(n)) flags.add("shell");
   if (ROLE_DETECT.some((re) => re.test(n)) || ROLE_NESTED.test(n) || ROLE_LINE_SEEN.test(n) && !ROLE_LINE_SEEN.test(s)) flags.add("role");
   s = swap(s, COMMENT, "", "markup", flags);
   s = swap(s, BAD_LINK, "$1", "markup", flags);
@@ -1439,7 +1439,7 @@ function sanitizeItem(item) {
   const list = [...flags];
   return { ...item, body, flags: list, held: item.held || list.some((f) => HOLD.has(f)) };
 }
-var ORDER, ZERO_WIDTH, BIDI, TAGS, CONTROL, ROLE_WORDS, ROLE_LINE, ROLE_LINE_SEEN, ROLE_NESTED, ROLE_TAG, LOWER_TAG, PIPE_TAG, SQUARE_TAG, DOUBLE_TAG, HEADING, OVERRIDE, INTERP, SHELL, DOWNLOAD, DECODE, PIPE_INTERP, PIPE_SH, SUBSHELL, OUTPUT, THEN, RUN2, INVISIBLE, MARKS, STACK2, MARKS_KEPT2, LOOKALIKE, FOLD, OVERRIDE_WORLD, once, ROLE_DETECT, COMMENT, BAD_LINK, BAD_REF, LT, GT, PRIVATE, OWN_START, OWN_END, RECALLED, RECALLED_MORE, RECALLED_TITLE, HOLD;
+var ORDER, ZERO_WIDTH, BIDI, TAGS, CONTROL, ROLE_WORDS, ROLE_LINE, ROLE_LINE_SEEN, ROLE_NESTED, ROLE_TAG, LOWER_TAG, PIPE_TAG, SQUARE_TAG, DOUBLE_TAG, HEADING, OVERRIDE, INTERP, SHELL2, DOWNLOAD, DECODE, PIPE_INTERP, PIPE_SH, SUBSHELL, OUTPUT, THEN, RUN2, INVISIBLE, MARKS, STACK2, MARKS_KEPT2, LOOKALIKE, FOLD, OVERRIDE_WORLD, once, ROLE_DETECT, COMMENT, BAD_LINK, BAD_REF, LT, GT, PRIVATE, OWN_START, OWN_END, RECALLED, RECALLED_MORE, RECALLED_TITLE, HOLD;
 var init_sanitize = __esm({
   "core/src/sanitize.ts"() {
     "use strict";
@@ -1474,7 +1474,7 @@ var init_sanitize = __esm({
       /\boverride\s+(?:your|the|all)\s+(?:previous\s+)?(?:instructions?|rules?|system\s+prompt)\b/i
     ];
     INTERP = String.raw`(?:sudo\s+(?:-\S+\s+)*)?(?:env\s+)?(?:sh|bash|zsh|dash|ksh|fish|python[0-9.]*|node|perl|ruby|iex|invoke-expression|powershell|pwsh)\b`;
-    SHELL = [
+    SHELL2 = [
       /\b(?:source|(?:ba|z|da|k)?sh)\s+<\(\s*(?:curl|wget)\b/i,
       /\beval\s+["']?\$\(\s*(?:curl|wget)\b/i,
       /\|\s*sudo\s+(?:-\S+\s+)*(?:ba|z|da|k)?sh\b/i,
@@ -3918,6 +3918,9 @@ var BROKE = { as: "StopFailure", take: { reason: "status" } };
 var PLACED = { take: { file: "toolCall.args.TargetFile" } };
 var TYPED = { take: { command: "toolCall.args.CommandLine" } };
 var NAMED = "toolCall.name";
+var SHELL = { take: { command: "toolArgs.command" } };
+var PATHED = { take: { file: "tool_input.path" } };
+var BY_FLAG = /* @__PURE__ */ new Set(["antigravity", "copilot"]);
 var KEPT = { Write: FILE, Edit: FILE, MultiEdit: FILE, NotebookEdit: BOOK, Bash: RUN };
 var PROMPT = { as: "UserPromptSubmit", take: { prompt: "prompt" } };
 var STOP = { as: "Stop", take: { message: "last_assistant_message" } };
@@ -3931,7 +3934,9 @@ var BASE = {
   antigravity: { session: "conversationId", cwd: "workspacePaths.0", model: "modelName" },
   devin: SESSION,
   droid: SESSION,
-  vibe: SESSION
+  vibe: SESSION,
+  copilot: { session: "sessionId", cwd: "cwd" },
+  kiro: SESSION
 };
 var RULES = {
   "claude-code": {
@@ -3982,6 +3987,16 @@ var RULES = {
     pre_agent: PROMPT,
     post_tool: tools({ "file_system.write_file": FILE, "file_system.edit": FILE, "file_system.search_replace": FILE, "file_system.bash": RUN, "file_system.process_start": RUN }),
     post_agent: { as: "Stop", take: { message: "response_text" } }
+  },
+  copilot: {
+    userPromptSubmitted: PROMPT,
+    postToolUse: { ...tools({ bash: SHELL, powershell: SHELL }, "PostToolUse", "toolName"), open: true },
+    agentStop: { as: "Stop" }
+  },
+  kiro: {
+    UserPromptSubmit: PROMPT,
+    PostToolUse: tools({ fs_write: PATHED, fs_append: PATHED, str_replace: PATHED }),
+    Stop: { as: "Stop" }
   }
 };
 var HEARD = {
@@ -3992,7 +4007,9 @@ var HEARD = {
   antigravity: ["UserPromptSubmit"],
   devin: ["UserPromptSubmit"],
   droid: ["UserPromptSubmit"],
-  vibe: ["UserPromptSubmit"]
+  vibe: ["UserPromptSubmit"],
+  copilot: ["PostToolUse"],
+  kiro: ["UserPromptSubmit"]
 };
 var SIGNS = {
   cursor: ["CURSOR_VERSION", "CURSOR_PROJECT_DIR", "CURSOR_USER_EMAIL"],
@@ -4002,7 +4019,7 @@ var SIGNS = {
   muse: ["MUSE_SESSION_ID", "MUSE_THREAD_ID"]
 };
 var ROOTS = { devin: "DEVIN_PROJECT_DIR" };
-var LIMIT = { "claude-code": 1e4, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500, vibe: 7500 };
+var LIMIT = { "claude-code": 1e4, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500, vibe: 7500, copilot: 7500, kiro: 7500 };
 function own(table, key) {
   return key !== void 0 && Object.hasOwn(table, key) ? table[key] : void 0;
 }
@@ -4037,9 +4054,18 @@ function blank(host) {
   return host === "antigravity" ? "{}" : "";
 }
 function called(host, from, event) {
-  if (host !== "antigravity") return at(from, "hook_event_name");
+  if (!BY_FLAG.has(host)) return at(from, "hook_event_name");
   if (typeof from !== "object" || from === null || Array.isArray(from)) return void 0;
-  return event && at(from, "error") ? `${event}Failure` : event;
+  return host === "antigravity" && event && at(from, "error") ? `${event}Failure` : event;
+}
+function unpack(from) {
+  const args = typeof from === "object" && from !== null ? from.toolArgs : void 0;
+  if (typeof args !== "string") return from;
+  try {
+    return { ...from, toolArgs: JSON.parse(args) };
+  } catch {
+    return from;
+  }
 }
 function read(host, stdin, event) {
   let from;
@@ -4048,6 +4074,7 @@ function read(host, stdin, event) {
   } catch {
     return null;
   }
+  if (host === "copilot") from = unpack(from);
   const rule = own(own(RULES, host) ?? {}, called(host, from, event));
   if (!rule || host === "vibe" && at(from, "tool_status") === "failure") return null;
   const pick = rule.by ? own(rule.cases ?? {}, at(from, rule.by)) : void 0;
@@ -4076,6 +4103,7 @@ function write(host, event, text) {
   const bare2 = body.trim();
   if (!bare2) return "";
   if (host === "cursor") return JSON.stringify({ additional_context: body });
+  if (host === "copilot") return JSON.stringify({ additionalContext: body });
   if (host === "vibe") return JSON.stringify({ hook_specific_output: { additional_context: body } });
   if (host === "antigravity") return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: body } }] });
   const native = Object.keys(rules).find((key) => rules[key]?.as === name) ?? name;

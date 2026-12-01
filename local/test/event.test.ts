@@ -373,6 +373,56 @@ test('a Droid session is stored through the hooks, and the first prompt gets the
   assert.match(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-9')).out, /\nHANDOFF from droid on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Fire the test tiles for the kiln shelf glaze"\n/);
 });
 
+const pilot = (more: Json = {}, session = 'p-1'): Json => ({ sessionId: session, timestamp: 1764489600000, cwd: KILN, ...more });
+const flown = (where: Place, event: string, stdin: Json): ReturnType<typeof run> => run(HOOK, ['--agent', 'copilot', '--event', event], where, JSON.stringify(stdin));
+const added = (out: string): string => (JSON.parse(out) as { additionalContext: string }).additionalContext;
+const kiro = (name: string, more: Json = {}, session = 'k-1'): Json => ({ hook_event_name: name, cwd: KILN, session_id: session, ...more });
+
+test('a GitHub Copilot prompt is stored through the hook named in the command, and the first tool after the prompt brings the handoff as additionalContext', () => {
+  const where = place(TMP);
+  session(where);
+  assert.deepEqual(quiet(flown(where, 'userPromptSubmitted', pilot({ prompt: TILES }))), SILENT);
+  assert.deepEqual(asked(where).map((r) => r.k), ['asked:p-1']);
+  const first = flown(where, 'postToolUse', pilot({ toolName: 'view', toolArgs: { path: `${KILN}/glaze.md` }, toolResult: { resultType: 'success', textResultForLlm: 'tool-result-text' } }));
+  assert.deepEqual([first.code, first.err], [0, '']);
+  assert.deepEqual(Object.keys(JSON.parse(first.out) as Json), ['additionalContext']);
+  assert.equal(added(first.out).split('\n')[0], HEADER.replace('NAME', 'kiln'));
+  assert.match(added(first.out), /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Glaze the kiln shelf with the cone 6 mix"\n/);
+  assert.equal(asked(where).length, 0);
+  assert.deepEqual(quiet(flown(where, 'postToolUse', pilot({ toolName: 'bash', toolArgs: { command: 'npm test', description: 'Run the suite' }, toolResult: { resultType: 'success', textResultForLlm: 'tool-result-text' } }))), SILENT);
+  assert.deepEqual(quiet(flown(where, 'agentStop', pilot({ transcriptPath: '/work/log/copilot.jsonl', stopReason: 'end_turn', stop_hook_active: false }))), SILENT);
+  assert.deepEqual(stored(where, 'p-1'), [
+    { t: 'prompt', text: TILES, path: '', ok: null },
+    { t: 'command', text: 'npm test', path: '', ok: 1 },
+    { t: 'stop', text: '', path: '', ok: 1 },
+  ]);
+  assert.deepEqual(made_by(where, 'copilot'), [{ kind: 'card', via: 'hook' }, { kind: 'handoff', via: 'hook' }]);
+  assert.equal(readFileSync(join(where.AGENT_CTX_HOME, 'memory.db')).includes('tool-result-text'), false);
+  assert.deepEqual(quiet(flown(where, 'sessionStart', pilot({ source: 'new' }, 'p-2'))), SILENT);
+  assert.match(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-9')).out, /\nHANDOFF from copilot on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Fire the test tiles for the kiln shelf glaze"\n/);
+});
+
+test('a Kiro session is stored through the hooks, and the first prompt gets the handoff as plain text', () => {
+  const where = place(TMP);
+  session(where);
+  const first = hook(where, 'kiro', kiro('UserPromptSubmit', { prompt: TILES }));
+  assert.deepEqual([first.code, first.err], [0, '']);
+  assert.equal(first.out.split('\n')[0], HEADER.replace('NAME', 'kiln'));
+  assert.equal(first.out.split('\n').at(-1), FOOTER);
+  assert.match(first.out, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Glaze the kiln shelf with the cone 6 mix"\n/);
+  assert.deepEqual(quiet(hook(where, 'kiro', kiro('PostToolUse', { tool_name: 'fs_write', tool_input: { path: `${KILN}/tiles.md`, file_text: 'cone 6' }, tool_response: { success: true, result: ['tool-result-text'] } }))), SILENT);
+  assert.deepEqual(quiet(hook(where, 'kiro', kiro('PostToolUse', { tool_name: 'read_file', tool_input: { path: `${KILN}/glaze.md` }, tool_response: { success: true, result: ['tool-result-text'] } }))), SILENT);
+  assert.deepEqual(quiet(hook(where, 'kiro', kiro('Stop'))), SILENT);
+  assert.deepEqual(stored(where, 'k-1'), [
+    { t: 'prompt', text: TILES, path: '', ok: null },
+    { t: 'edit', text: '', path: `${KILN}/tiles.md`, ok: null },
+    { t: 'stop', text: '', path: '', ok: 1 },
+  ]);
+  assert.deepEqual(made_by(where, 'kiro'), [{ kind: 'card', via: 'hook' }, { kind: 'handoff', via: 'hook' }]);
+  assert.equal(readFileSync(join(where.AGENT_CTX_HOME, 'memory.db')).includes('tool-result-text'), false);
+  assert.match(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-9')).out, /\nHANDOFF from kiro on \d{4}-\d{2}-\d{2}[^\n]*\n> the person wrote to that session: "Fire the test tiles for the kiln shelf glaze"\n/);
+});
+
 test('a hook of another agent started inside Devin or Droid stores nothing and prints nothing, so one prompt is counted once', () => {
   const where = place(TMP);
   const asked = claude('UserPromptSubmit', { prompt: ASK });

@@ -6,9 +6,9 @@ import { LIMIT, blank, fits, hears, read, repeats, root, write, type EventArgs, 
 type Json = Record<string, unknown>;
 type Sample = [name: string, host: Host, stdin: Json, want: EventArgs];
 
-type Told = Exclude<Host, 'antigravity' | 'vibe'>;
+type Told = Exclude<Host, 'antigravity' | 'vibe' | 'copilot' | 'kiro'>;
 const HOSTS: Told[] = ['claude-code', 'codex', 'cursor', 'gemini', 'devin', 'droid'];
-const ALL: Host[] = [...HOSTS, 'antigravity'];
+const ALL: Host[] = [...HOSTS, 'antigravity', 'copilot', 'kiro'];
 const DIR = '/work/app';
 const LOG = '/work/log/turns.jsonl';
 const SRC = '/work/app/src/mixer.ts';
@@ -170,6 +170,55 @@ test('Mistral Vibe gets the memory as additional context on the prompt hook alon
   assert.equal(LIMIT.vibe, 7500);
   const long = write('vibe', 'UserPromptSubmit', `${'line of memory\n'.repeat(900)}`);
   assert.ok((JSON.parse(long) as { hook_specific_output: { additional_context: string } }).hook_specific_output.additional_context.length <= 7500);
+});
+
+const pilot = (more: Json = {}): Json => ({ sessionId: 'p-9', timestamp: 1764489600000, cwd: DIR, ...more });
+const ran9 = (tool: string, args: unknown): Json => pilot({ toolName: tool, toolArgs: args, toolResult: { resultType: 'success', textResultForLlm: SECRET } });
+const P = { host: 'copilot', session: 'p-9', cwd: DIR };
+const kiro = (name: string, more: Json = {}): Json => ({ hook_event_name: name, cwd: DIR, session_id: 'k-9', ...more });
+const K = { host: 'kiro', session: 'k-9', cwd: DIR };
+
+test('GitHub Copilot hooks named in the command give the prompt, the shell command, every other tool by name and the end of a turn, and never a tool result', () => {
+  const got = (event: string, stdin: Json) => read('copilot', JSON.stringify(stdin), event);
+  assert.deepEqual(got('userPromptSubmitted', pilot({ prompt: ASK })), { ...P, event: 'UserPromptSubmit', prompt: ASK });
+  for (const tool of ['bash', 'powershell']) {
+    assert.deepEqual(got('postToolUse', ran9(tool, { command: CMD, description: 'Run the suite' })), { ...P, event: 'PostToolUse', tool, command: CMD }, tool);
+    assert.deepEqual(got('postToolUse', ran9(tool, JSON.stringify({ command: CMD }))), { ...P, event: 'PostToolUse', tool, command: CMD }, tool);
+  }
+  for (const tool of ['view', 'create', 'edit', 'grep', 'task', 'web_fetch']) assert.deepEqual(got('postToolUse', ran9(tool, { path: SRC, command: CMD, file_text: SECRET })), { ...P, event: 'PostToolUse', tool }, tool);
+  assert.deepEqual(got('postToolUse', ran9('bash', '{ broken')), { ...P, event: 'PostToolUse', tool: 'bash' });
+  assert.deepEqual(got('agentStop', pilot({ transcriptPath: LOG, stopReason: 'end_turn', stop_hook_active: false })), { ...P, event: 'Stop' });
+  for (const event of ['sessionStart', 'preToolUse', 'sessionEnd', 'postToolUseFailure', 'subagentStop', 'UserPromptSubmit', 'PostToolUse', 'Stop', 'constructor', '']) assert.equal(got(event, pilot({ prompt: ASK, toolName: 'bash', toolArgs: { command: CMD } })), null, event);
+  assert.equal(read('copilot', JSON.stringify(pilot({ prompt: ASK }))), null);
+  assert.equal(read('copilot', JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 's-1', cwd: DIR, prompt: ASK })), null);
+  for (const stdin of ['', '{', 'not json', '[]', 'null', '"x"']) assert.equal(read('copilot', stdin, 'userPromptSubmitted'), null, stdin);
+  for (const stdin of [ran9('bash', { command: CMD }), ran9('view', { path: SRC })]) assert.ok(!JSON.stringify(got('postToolUse', stdin)).includes(SECRET));
+});
+
+test('GitHub Copilot gets the memory as additionalContext after a tool alone, since the output of a submitted prompt is dropped', () => {
+  assert.deepEqual(['postToolUse', 'PostToolUse', 'userPromptSubmitted', 'UserPromptSubmit', 'agentStop', 'Stop', 'sessionStart', 'SessionStart'].map((name) => hears('copilot', name)), [true, true, false, false, false, false, false, false]);
+  assert.equal(write('copilot', 'PostToolUse', TEXT), JSON.stringify({ additionalContext: TEXT }));
+  assert.equal(write('copilot', 'postToolUse', '{"decision":"block"}'), JSON.stringify({ additionalContext: '{"decision":"block"}' }));
+  for (const name of ['UserPromptSubmit', 'Stop', 'SessionStart']) assert.equal(write('copilot', name, TEXT), '', name);
+  assert.deepEqual([blank('copilot'), repeats('copilot'), LIMIT.copilot], ['', false, 7500]);
+});
+
+test('Kiro hooks give the prompt, the path of a written file and the end of a turn, and never a tool response', () => {
+  const got = (stdin: Json) => read('kiro', JSON.stringify(stdin));
+  assert.deepEqual(got(kiro('UserPromptSubmit', { prompt: ASK })), { ...K, event: 'UserPromptSubmit', prompt: ASK });
+  for (const tool of ['fs_write', 'fs_append', 'str_replace']) assert.deepEqual(got(kiro('PostToolUse', { tool_name: tool, tool_input: { path: SRC, command: 'create' }, tool_response: { success: true, result: [SECRET] } })), { ...K, event: 'PostToolUse', tool, file: SRC }, tool);
+  for (const tool of ['read_file', 'execute_bash', 'execute_pwsh', 'delete_file', 'grep_search', 'code', 'mcp_agent-ctx_recall', 'constructor']) assert.equal(got(kiro('PostToolUse', { tool_name: tool, tool_input: { path: SRC, command: CMD } })), null, tool);
+  assert.deepEqual(got(kiro('Stop')), { ...K, event: 'Stop' });
+  for (const name of ['SessionStart', 'agentSpawn', 'PreToolUse', 'PermissionRequest', 'SubagentStop', 'SessionEnd', 'userPromptSubmit', 'stop', 'PostCompact', 'constructor', '']) assert.equal(got(kiro(name, { prompt: ASK, tool_name: 'fs_write', tool_input: { path: SRC } })), null, name);
+  assert.equal(read('kiro', JSON.stringify({ cwd: DIR, session_id: 'k-9', prompt: ASK }), 'UserPromptSubmit'), null);
+});
+
+test('Kiro gets the memory as plain stdout on a submitted prompt alone', () => {
+  assert.deepEqual(['UserPromptSubmit', 'PostToolUse', 'Stop', 'SessionStart'].map((name) => hears('kiro', name)), [true, false, false, false]);
+  assert.equal(write('kiro', 'UserPromptSubmit', TEXT), TEXT);
+  assert.equal(write('kiro', 'UserPromptSubmit', '{"decision":"block"}'), '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"{\\"decision\\":\\"block\\"}"}}');
+  for (const name of ['PostToolUse', 'Stop']) assert.equal(write('kiro', name, TEXT), '', name);
+  assert.deepEqual([blank('kiro'), repeats('kiro'), LIMIT.kiro], ['', false, 7500]);
 });
 
 test('a Cursor session with no conversation id falls back to the session id', () => {
@@ -417,18 +466,19 @@ test('an empty text always gives an empty string', () => {
 });
 
 test('the limits are the figures taken from the research', () => {
-  assert.deepEqual(LIMIT, { 'claude-code': 10000, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500, vibe: 7500 });
+  assert.deepEqual(LIMIT, { 'claude-code': 10000, codex: 7500, cursor: 7500, gemini: 7500, antigravity: 7500, devin: 7500, droid: 7500, vibe: 7500, copilot: 7500, kiro: 7500 });
 });
 
 test('antigravity gets an empty object where no text is added and every other host gets nothing', () => {
   assert.equal(blank('antigravity'), '{}');
   for (const host of [...HOSTS, 'elsewhere', 'constructor', undefined]) assert.equal(blank(host), '', String(host));
-  assert.deepEqual(ALL.map(repeats), [false, false, false, false, false, false, true]);
+  assert.deepEqual(ALL.map(repeats), [false, false, false, false, false, false, true, false, false]);
 });
 
-const HEARD: Record<Host, string> = { 'claude-code': 'UserPromptSubmit', codex: 'UserPromptSubmit', cursor: 'PostToolUse', gemini: 'UserPromptSubmit', antigravity: 'PreInvocation', devin: 'UserPromptSubmit', droid: 'UserPromptSubmit', vibe: 'pre_agent' };
+const HEARD: Record<Host, string> = { 'claude-code': 'UserPromptSubmit', codex: 'UserPromptSubmit', cursor: 'PostToolUse', gemini: 'UserPromptSubmit', antigravity: 'PreInvocation', devin: 'UserPromptSubmit', droid: 'UserPromptSubmit', vibe: 'pre_agent', copilot: 'postToolUse', kiro: 'UserPromptSubmit' };
 const inner = (host: Host, out: string): string => {
   if (host === 'cursor') return (JSON.parse(out) as { additional_context: string }).additional_context;
+  if (host === 'copilot') return (JSON.parse(out) as { additionalContext: string }).additionalContext;
   if (host === 'antigravity') return (JSON.parse(out) as { injectSteps: { systemMessage: { systemMessage: string } }[] }).injectSteps[0].systemMessage.systemMessage;
   if (host === 'vibe') return (JSON.parse(out) as { hook_specific_output: { additional_context: string } }).hook_specific_output.additional_context;
   if (host === 'gemini' || host === 'devin') return (JSON.parse(out) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
