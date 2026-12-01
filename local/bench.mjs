@@ -1749,7 +1749,7 @@ async function proven(ws, id, o = {}) {
   const stored = ws.stored(ctx, id);
   const of = (...kinds) => got.filter((row) => kinds.includes(row.t));
   const shown = (rows, none) => (rows.length ? rows.map((row) => (row.t === 'edit' ? `the edited file ${relative(cwd, row.path) || row.path}` : row.t === 'command' ? `the command ${JSON.stringify(row.text)}` : JSON.stringify(row.text ?? ''))).join(' and ') : none);
-  const faults = `${run.err}\n${run.out}`.split('\n').filter((row) => /hook/i.test(row) && FAULT.test(row)).map((row) => row.trim().slice(0, 300));
+  const faults = `${run.err}\n${run.out}`.split('\n').filter((row) => /hook/i.test(row) && FAULT.test(row) && !/"exitCode":0\b/.test(row)).map((row) => row.trim().slice(0, 300));
   const state = verdict(run);
   const lines = [
     `${got.length ? `PASS ${got.length} ${got.length === 1 ? 'record' : 'records'} of ${stored.sessions} ${name} ${stored.sessions === 1 ? 'session' : 'sessions'} arrived through the hook file ${PLACED[id].join('/')}` : `FAIL no record of ${name} arrived through a hook`}, and the program ended with ${state ?? 'exit 0'} after ${(run.ms / 1000).toFixed(0)} s.`,
