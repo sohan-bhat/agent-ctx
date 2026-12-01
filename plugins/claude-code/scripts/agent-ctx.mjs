@@ -5356,9 +5356,9 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
           let i = 0;
           while (i < fullpath.length) {
             const el = fullpath[i];
-            const terminal = i === fullpath.length - 1;
+            const terminal2 = i === fullpath.length - 1;
             if (el === "_errors") {
-              if (terminal)
+              if (terminal2)
                 curr._errors.push(mapper(issue2));
               i++;
               continue;
@@ -5372,7 +5372,7 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
               });
             }
             const node3 = curr[el];
-            if (terminal) {
+            if (terminal2) {
               node3._errors.push(mapper(issue2));
             }
             curr = node3;
@@ -5406,7 +5406,7 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
         let i = 0;
         while (i < fullpath.length) {
           const el = fullpath[i];
-          const terminal = i === fullpath.length - 1;
+          const terminal2 = i === fullpath.length - 1;
           if (typeof el === "string") {
             curr.properties ?? (curr.properties = {});
             if (!Object.prototype.hasOwnProperty.call(curr.properties, el)) {
@@ -5423,7 +5423,7 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
             (_a4 = curr.items)[el] ?? (_a4[el] = { errors: [] });
             curr = curr.items[el];
           }
-          if (terminal) {
+          if (terminal2) {
             curr.errors.push(mapper(issue2));
           }
           i++;
@@ -41672,6 +41672,38 @@ function dig(value, ...keys) {
 function roaming(p) {
   return process.env.APPDATA || join3(p.home, "AppData", "Roaming");
 }
+function near(p) {
+  return process.env.LOCALAPPDATA || join3(p.home, "AppData", "Local");
+}
+function seek(p, name, more = [], kinds = [".exe", ".cmd"]) {
+  const win = p.platform === "win32";
+  const names = win ? kinds.map((kind2) => name + kind2) : [name];
+  for (const dir of [...(p.path ?? "").split(win ? ";" : ":"), ...more].filter((one) => isAbsolute2(one))) {
+    for (const one of names) {
+      const file3 = join3(dir, one);
+      try {
+        fs.accessSync(file3, fs.constants.X_OK);
+        if (fs.statSync(file3).isFile()) return file3;
+      } catch {
+        continue;
+      }
+    }
+  }
+  return null;
+}
+function terminal(p) {
+  const marks = p.platform === "win32" ? [join3(near(p), "Warp", TUI)] : [join3(p.home, ".warp", TUI), p.platform === "darwin" ? join3(p.home, ".warp_cli") : join3(p.home, ".config", "warp-terminal", "cli")];
+  return marks.find((mark2) => fs.existsSync(mark2)) ?? seek(p, "warp");
+}
+function windowed(p) {
+  const data = p.platform === "darwin" ? [join3(p.home, "Library", "Group Containers", "2BBY89MBSN.dev.warp")] : p.platform === "linux" ? [join3(p.home, ".local", "state", "warp-terminal"), join3(p.home, ".local", "share", "warp-terminal")] : [join3(near(p), "warp", "Warp"), join3(roaming(p), "warp", "Warp")];
+  if (data.some((folder2) => fs.existsSync(folder2))) return true;
+  try {
+    return !same3(fs.readdirSync(join3(p.home, ".warp")), [TUI]);
+  } catch {
+    return false;
+  }
+}
 function desktop(p) {
   const base = p.platform === "darwin" ? join3(p.home, "Library", "Application Support") : p.platform === "linux" ? join3(p.home, ".config") : roaming(p);
   return join3(base, "Claude", "claude_desktop_config.json");
@@ -42290,6 +42322,15 @@ function tidy(folder2, edits, p) {
   if (!record2 || dig(record2.all[folder2], "folder") !== true || !gone.length || !fs.existsSync(folder2) || fs.readdirSync(folder2).some((name) => !gone.includes(join3(folder2, name)))) return [];
   return [{ file: folder2, what: `The folder ${folder2} is removed, because no file is left in the folder.`, before: "", after: null, folder: true, note: { record: record2.file } }];
 }
+function cleared(file3, edits, p, on) {
+  const out = [...edits];
+  for (let dir = dirname(file3); !on && dir !== p.home && dir !== dirname(dir); dir = dirname(dir)) {
+    const empty = tidy(dir, out, p);
+    if (!empty.length) break;
+    out.push(...empty);
+  }
+  return out;
+}
 function plugin(p, on) {
   const record2 = dig(loose(load(join3(p.home, ".claude", "plugins", "installed_plugins.json"), p)), "plugins");
   const known3 = isObj(record2) ? Object.keys(record2).some((name) => name.split("@")[0] === NAME) : null;
@@ -42326,16 +42367,7 @@ function claude(p, on) {
   return [{ file: "", what: `The plugin ${NAME} is already installed in Claude Code and stays the one connection.`, before: null, after: null }, ...direct(p, false, true)];
 }
 function major(p) {
-  const win = p.platform === "win32";
-  const name = win ? "opencode.exe" : "opencode";
-  const found = [...(p.path ?? "").split(win ? ";" : ":"), join3(p.home, ".opencode", "bin")].filter((dir) => isAbsolute2(dir)).map((dir) => join3(dir, name)).find((file3) => {
-    try {
-      fs.accessSync(file3, fs.constants.X_OK);
-      return fs.statSync(file3).isFile();
-    } catch {
-      return false;
-    }
-  });
+  const found = seek(p, "opencode", [join3(p.home, ".opencode", "bin")], [".exe"]);
   if (!found) return null;
   const done = spawnSync(found, ["--version"], { encoding: "utf8", timeout: WAITED, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, maxBuffer: 65536 });
   const row = (done.stdout ?? "").split(/\r?\n/).map((one) => one.trim()).find((one) => SHOWN.test(one));
@@ -42353,7 +42385,7 @@ function opencode(folder2, p, on, run4) {
     const [one, two] = [dig(doc, "mcp", NAME) !== void 0, dig(doc, "mcp", "servers", NAME) !== void 0];
     return one && two ? both(craft(1), craft(2)) : craft(one ? 1 : 2);
   };
-  if (!on) return there.flatMap((file4) => fit2(file4, p, false, either, pick2(relaxed(load(file4, p)))));
+  if (!on) return cleared(files2[0], there.flatMap((file4) => fit2(file4, p, false, either, pick2(relaxed(load(file4, p))))), p, false);
   const version2 = major(p);
   const hand = version2 === 1 ? `add ${shape2(1)}` : version2 === 2 ? `type opencode mcp add ${NAME} --global -- ${run4.map((part) => word2(part, p)).join(" ")} in a terminal` : either;
   if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, hand)];
@@ -42383,13 +42415,25 @@ function kiro(p) {
   const doc = { version: "v1", hooks: [hook(NAME, TURN[0]), hook(`${NAME}-tool`, TURN[1], { matcher: "write" }), hook(`${NAME}-stop`, TURN[2])] };
   return [doc, TURN, (one) => dig(one, HOOKS)];
 }
+function warp(p, on, server) {
+  const hand = `add "${NAME}": ${JSON.stringify(server)} under ${SERVERS} in the MCP settings file of the terminal agent`;
+  const place3 = (folder2) => cleared(join3(folder2, ".mcp.json"), noted(join3(folder2, ".mcp.json"), [SERVERS], server, server, p, on, { strict: true }), p, on);
+  const [desk, own4] = [join3(p.home, ".warp"), join3(p.home, ".warp_cli")];
+  if (!on) return [...place3(desk), ...place3(own4)];
+  const mark2 = terminal(p);
+  const first = mark2 === null || windowed(p) ? place3(desk) : [];
+  if (mark2 === null) return first;
+  if (p.platform === "darwin") return [...first, ...place3(own4)];
+  return [...first, alone(mark2, null, `is part of the Warp terminal agent, with the MCP settings file for ${p.platform === "linux" ? "Linux" : "Windows"} named on no vendor page,`, true, hand)];
+}
 function later(agent, p, on) {
   const [command2, args2] = launch(p, agent);
   const server = { command: command2, args: args2 };
   const folder2 = folders(p)[agent];
+  if (agent === "warp") return warp(p, on, server);
   if (agent === "zed") return noted(join3(folder2, "settings.json"), ["context_servers"], server, { ...server, env: {} }, p, on);
   if (agent === "goose") return yaml(join3(folder2, "config.yaml"), p, on, command2, args2);
-  if (agent === "vibe") return [...vibe(join3(folder2, "config.toml"), p, on, command2, args2), ...vibeHooks(join3(folder2, "hooks.toml"), p, on)];
+  if (agent === "vibe") return cleared(join3(folder2, "config.toml"), [...vibe(join3(folder2, "config.toml"), p, on, command2, args2), ...vibeHooks(join3(folder2, "hooks.toml"), p, on)], p, on);
   if (agent === "opencode") return opencode(folder2, p, on, [command2, ...args2]);
   if (agent === "amp") {
     const files2 = ["settings.json", "settings.jsonc"].map((name) => join3(folder2, name));
@@ -42402,19 +42446,14 @@ function later(agent, p, on) {
   const { at: at2, lead: lead2, tail } = PLAIN2[agent];
   const file3 = join3(folder2, ...at2);
   const edits = noted(file3, [SERVERS], server, { ...lead2, ...server, ...tail }, p, on, { strict: true });
-  for (let dir = dirname(file3); !on && dir !== folder2; dir = dirname(dir)) {
-    const empty = tidy(dir, edits, p);
-    if (!empty.length) break;
-    edits.push(...empty);
-  }
   const apps = [p.app, ...former(dig(loose(load(file3, p)), SERVERS, NAME))];
   if (agent === "copilot" || agent === "kiro") {
     const target2 = join3(folder2, HOOKS, `${NAME}.json`);
     const [doc, events, items] = agent === "copilot" ? pilot(p) : kiro(p);
     const own4 = fit2(target2, p, on, `add ${JSON.stringify(doc)} as the whole file`, sole(doc, events, items, owned(p, apps)));
-    return [...edits, ...own4, ...on ? [] : tidy(dirname(target2), own4, p)];
+    return cleared(file3, [...edits, ...own4, ...on ? [] : tidy(dirname(target2), own4, p)], p, on);
   }
-  if (agent !== "devin" && agent !== "droid") return edits;
+  if (agent !== "devin" && agent !== "droid") return cleared(file3, edits, p, on);
   const group = { hooks: [{ type: "command", command: line(p, agent) }] };
   const groups = { PostToolUse: [{ matcher: agent === "devin" ? "^exec$" : "Create|Edit|Execute", ...group }] };
   const hooks = { events: TURN, nested: true, version: false, entry: group, groups, root: agent === "droid" };
@@ -42429,7 +42468,7 @@ function later(agent, p, on) {
     const why = !fs.existsSync(target) && fs.existsSync(old) ? `is absent while the older file ${old} is in use` : taken.length ? `has priority over the hooks for ${list2(taken)} in ${set3}` : open3.length && text3 !== null && loose(text3) === void 0 && text3.includes("hooks") ? `lies beside ${set3}, which is not strict JSON` : "";
     if (why) return [...edits, alone(target, load(target, p), why, true, hooked(hooks))];
   }
-  return [...edits, ...fit2(target, p, on, hooked(hooks), turns(hooks, owned(p, apps), false))];
+  return cleared(file3, [...edits, ...fit2(target, p, on, hooked(hooks), turns(hooks, owned(p, apps), false))], p, on);
 }
 function changes(agent, p, on) {
   if (agent === "claude-code") return claude(p, on);
@@ -42477,7 +42516,7 @@ function changes(agent, p, on) {
   const apps = [p.app, ...former(dig(loose(load(file3, p)), SERVERS, NAME))];
   const hooks = { events: ["BeforeAgent", "AfterTool", "AfterAgent"], nested: true, version: false, entry: { hooks: [{ name: NAME, ...run4 }] } };
   const hand = `add "${NAME}": ${JSON.stringify(server)} under ${SERVERS} and ${hooked(hooks)}`;
-  return fit2(file3, p, on, hand, both(entry([SERVERS], server, server, true), turns(hooks, owned(p, apps), true)), true);
+  return cleared(file3, fit2(file3, p, on, hand, both(entry([SERVERS], server, server, true), turns(hooks, owned(p, apps), true)), true), p, on);
 }
 function detect(p) {
   const marks = [
@@ -42491,7 +42530,8 @@ function detect(p) {
     ...Object.entries(folders(p)).map(([agent, folder2]) => [agent, [folder2]]),
     ["claude-desktop", [dirname(desktop(p))]]
   ];
-  return marks.filter(([, files2]) => files2.some((file3) => fs.existsSync(file3))).map(([agent]) => agent);
+  const named2 = (agent) => Object.hasOwn(PROGRAMS, agent) && seek(p, PROGRAMS[agent], agent === "opencode" ? [join3(p.home, ".opencode", "bin")] : []) !== null;
+  return marks.filter(([agent, files2]) => agent === "warp" ? windowed(p) || terminal(p) !== null : files2.some((file3) => fs.existsSync(file3)) || named2(agent)).map(([agent]) => agent);
 }
 function plan(agent, p) {
   return changes(agent, p, true);
@@ -42560,7 +42600,7 @@ function apply(changes2) {
     if (note2) remember(file3, note2);
   }
 }
-var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, SHOWN, WAITED, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, PILOT, NAMED3, STRANGER, WAIT2, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3, HOOKS, TAKEN, VIBE_HOOKS;
+var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, SHOWN, WAITED, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, PILOT, NAMED3, STRANGER, WAIT2, LIMIT2, TUI, PROGRAMS, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3, HOOKS, TAKEN, VIBE_HOOKS;
 var init_install = __esm({
   "local/src/install.ts"() {
     "use strict";
@@ -42595,6 +42635,8 @@ var init_install = __esm({
     STRANGER = "has hooks of another program";
     WAIT2 = 5;
     LIMIT2 = 4 * 1024 * 1024;
+    TUI = "tui";
+    PROGRAMS = { gemini: "gemini", devin: "devin", kiro: "kiro-cli", junie: "junie", opencode: "opencode", cline: "cline", droid: "droid", vibe: "vibe" };
     OLD = { strict: true, legacy: true };
     PLAIN2 = {
       copilot: { at: ["mcp-config.json"], lead: { type: "local" }, tail: { tools: ["*"] } },
@@ -42602,7 +42644,6 @@ var init_install = __esm({
       kiro: { at: ["settings", "mcp.json"], tail: { disabled: false } },
       junie: { at: ["mcp", "mcp.json"] },
       cline: { at: ["data", "settings", "cline_mcp_settings.json"], tail: { disabled: false, autoApprove: [] } },
-      warp: { at: [".mcp.json"] },
       droid: { at: ["mcp.json"], lead: { type: "stdio" }, tail: { disabled: false } }
     };
     same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);

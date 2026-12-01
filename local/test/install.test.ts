@@ -1308,13 +1308,15 @@ const openFirst = (p: Paths): Files => ({ ...openEntry(p), enabled: true });
 const openTyped = (p: Paths): string => `type opencode mcp add agent-ctx --global -- ${p.node} ${p.app} mcp --agent opencode in a terminal`;
 const openBoth = (p: Paths): string => `add "agent-ctx": ${JSON.stringify(openFirst(p))} under mcp for OpenCode 1 or "agent-ctx": ${JSON.stringify(openEntry(p))} under mcp.servers for OpenCode 2`;
 
-function opencodeAt(dir: string, body: string): string {
-  const file = join(dir, 'opencode');
+function programAt(dir: string, name: string, body: string): string {
+  const file = join(dir, name);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(file, `#!/bin/sh\n${body}\n`);
   fs.chmodSync(file, 0o755);
   return file;
 }
+
+const opencodeAt = (dir: string, body: string): string => programAt(dir, 'opencode', body);
 
 describe('opencode', () => {
   test('opencode with no version and no certain entry form is left alone with one line that names the entry of each version and no command', (t) => {
@@ -1469,6 +1471,175 @@ describe('opencode', () => {
   });
 });
 
+describe('programs', () => {
+  const NAMED: [string, Agent][] = [['gemini', 'gemini'], ['devin', 'devin'], ['kiro-cli', 'kiro'], ['junie', 'junie'], ['opencode', 'opencode'], ['cline', 'cline'], ['droid', 'droid'], ['vibe', 'vibe']];
+
+  test('a product with no settings folder is found by the program in an absolute folder of PATH, with an executable file and no start of the program', (t) => {
+    for (const [name, agent] of NAMED) {
+      const base = make(t);
+      const tools = join(base.home, 'tools');
+      const ran = join(base.home, 'ran');
+      const p = { ...base, path: ['relative/bin', join(base.home, 'empty'), tools, '/usr/bin'].join(':') };
+      programAt(tools, name, `touch '${ran}'`);
+      programAt(join(base.home, 'relative', 'bin'), name, `touch '${ran}'`);
+      assert.deepEqual([detect(p), detect(base), detect({ ...base, path: 'tools:relative/bin' })], [[agent], [], []], name);
+      assert.equal(fs.existsSync(ran), false, name);
+      fs.chmodSync(join(tools, name), 0o644);
+      assert.deepEqual(detect(p), [], name);
+      fs.rmSync(join(tools, name));
+      fs.mkdirSync(join(tools, name));
+      assert.deepEqual(detect(p), [], name);
+    }
+    const fresh = make(t);
+    programAt(join(fresh.home, '.opencode', 'bin'), 'opencode', 'exit 0');
+    assert.deepEqual(detect(fresh), ['opencode']);
+  });
+
+  test('a program name shared with another product on PATH is no sign of an agent', (t) => {
+    const base = make(t);
+    const tools = join(base.home, 'tools');
+    for (const name of ['codex', 'amp', 'grok', 'muse', 'agy', 'claude', 'copilot', 'goose', 'zed', 'agent', 'kiro', 'gemini-cli', 'cursor']) programAt(tools, name, 'exit 0');
+    assert.deepEqual(detect({ ...base, path: tools }), []);
+  });
+
+  test('Gemini CLI with a program and no settings file is connected, and Antigravity stays apart under the same folder', (t) => {
+    const base = noting(t, make(t));
+    const tools = join(base.home, 'tools');
+    const p = { ...base, path: tools };
+    programAt(tools, 'gemini', 'exit 0');
+    put(join(p.home, '.gemini/projects.json'), { projects: {} });
+    for (const folder of ['history', 'tmp']) fs.mkdirSync(join(p.home, '.gemini', folder));
+    const before = tree(p.home);
+    assert.deepEqual(detect(p), ['gemini']);
+    assert.equal(connect('gemini', p)[0].what, `${join(p.home, SETTINGS)} is created with the server agent-ctx and the agent-ctx hooks for BeforeAgent, AfterTool and AfterAgent.`);
+    check(p, geminiKit.ours(p));
+    assert.deepEqual([detect(p), detect(base), connected('gemini', p)], [['gemini'], ['gemini'], true]);
+    disconnect('gemini', p);
+    assert.deepEqual([tree(p.home), detect(base), fs.existsSync(join(p.home, '.gemini', 'history'))], [before, [], true]);
+    const q = make(t);
+    programAt(join(q.home, 'tools'), 'agy', 'exit 0');
+    put(join(q.home, '.gemini/antigravity-cli/settings.json'), {});
+    assert.deepEqual(detect({ ...q, path: join(q.home, 'tools') }), ['antigravity']);
+    programAt(join(q.home, 'tools'), 'gemini', 'exit 0');
+    assert.deepEqual(detect({ ...q, path: join(q.home, 'tools') }), ['gemini', 'antigravity']);
+    connect('antigravity', q);
+    assert.deepEqual([detect(q), fs.existsSync(join(q.home, SETTINGS))], [['antigravity'], false]);
+  });
+
+  test('every folder made for a product found by the program alone is removed again at an uninstall', (t) => {
+    const rows: [Agent, string, string][] = [['cline', 'cline', '.cline'], ['gemini', 'gemini', '.gemini'], ['kiro', 'kiro-cli', '.kiro'], ['devin', 'devin', '.config'], ['vibe', 'vibe', '.vibe'], ['junie', 'junie', '.junie'], ['droid', 'droid', '.factory']];
+    for (const [agent, name, folder] of rows) {
+      const base = noting(t, make(t));
+      const p = { ...base, path: join(base.home, 'tools') };
+      programAt(join(p.home, 'tools'), name, 'exit 0');
+      assert.deepEqual(detect(p), [agent], agent);
+      const made = connect(agent, p);
+      assert.equal(made.length > 0 && made.every((change) => change.what.startsWith(`${change.file} is created with `)), true, agent);
+      assert.deepEqual([connected(agent, p), fs.existsSync(join(p.home, folder))], [true, true], agent);
+      disconnect(agent, p);
+      assert.deepEqual([fs.readdirSync(p.home), fs.existsSync(join(p.state as string, 'made.json'))], [['tools'], false], agent);
+    }
+    const kept = noting(t, make(t));
+    fs.mkdirSync(join(kept.home, '.cline'));
+    connect('cline', kept);
+    disconnect('cline', kept);
+    assert.deepEqual(fs.readdirSync(join(kept.home, '.cline')), []);
+  });
+});
+
+describe('warp', () => {
+  const DESK = '.warp/.mcp.json';
+  const CLI = '.warp_cli/.mcp.json';
+  const entry = (p: Paths): Files => ({ mcpServers: { 'agent-ctx': launched('warp', p) } });
+  const written = (p: Paths): string[] => Object.keys(tree(p.home)).filter((file) => file.endsWith('.mcp.json')).sort();
+
+  test('the Warp desktop app and the Warp terminal agent each get the entry in the own file, and only the product that is found', (t) => {
+    const rows: [string, string[], Paths['platform'], string[]][] = [
+      ['the user files of the desktop app', ['.warp/themes/night.yaml'], 'darwin', [DESK]],
+      ['an empty user folder', ['.warp/'], 'darwin', [DESK]],
+      ['the data folder of the desktop app on macOS', ['Library/Group Containers/2BBY89MBSN.dev.warp/Library/'], 'darwin', [DESK]],
+      ['the install folder of the terminal agent', ['.warp/tui/current/'], 'darwin', [CLI]],
+      ['the settings folder of the terminal agent', ['.warp_cli/settings.toml'], 'darwin', [CLI]],
+      ['the program of the terminal agent', ['tools/warp'], 'darwin', [CLI]],
+      ['both products', ['.warp/tui/current/', '.warp/workflows/'], 'darwin', [DESK, CLI]],
+      ['both products by the data folder', ['.warp/tui/current/', 'Library/Group Containers/2BBY89MBSN.dev.warp/'], 'darwin', [DESK, CLI]],
+      ['the data folder of the desktop app on Linux', ['.local/share/warp-terminal/themes/'], 'linux', [DESK]],
+      ['the state folder of the desktop app on Linux', ['.local/state/warp-terminal/'], 'linux', [DESK]],
+      ['the data folder of the desktop app on Windows', ['AppData/Local/warp/Warp/'], 'win32', [DESK]],
+    ];
+    for (const [name, marks, platform, want] of rows) {
+      const base = { ...make(t), platform };
+      const p = { ...base, path: join(base.home, 'tools') };
+      for (const mark of marks) {
+        if (mark.startsWith('tools/')) programAt(join(p.home, 'tools'), 'warp', 'exit 0');
+        else if (mark.endsWith('/')) fs.mkdirSync(join(p.home, mark), { recursive: true });
+        else put(join(p.home, mark), '');
+      }
+      env('APPDATA', undefined, () => env('LOCALAPPDATA', undefined, () => {
+        assert.deepEqual(detect(p), ['warp'], name);
+        const changes = connect('warp', p);
+        assert.deepEqual([written(p), changes.map((change) => change.what)], [[...want].sort(), want.map((file) => `${join(p.home, file)} is created with the server agent-ctx.`)], name);
+        for (const file of want) assert.deepEqual(look(join(p.home, file)), entry(p), name);
+        assert.deepEqual([plan('warp', p), connected('warp', p), holds('warp', p).sort()], [[], true, want.map((file) => join(p.home, file)).sort()], name);
+        disconnect('warp', p);
+        assert.deepEqual([written(p), unplan('warp', p)], [[], []], name);
+      }));
+    }
+    const none = make(t);
+    for (const file of ['.warp-terminal/settings.toml', '.config/warp/settings.toml', 'Library/Application Support/warp/x']) put(join(none.home, file), '');
+    assert.deepEqual(detect(none), []);
+  });
+
+  test('the terminal agent on a system with no file on a vendor page gets no file and one line with the entry to add by hand', (t) => {
+    const rows: [string, Paths['platform'], string, string[]][] = [
+      ['.warp/tui/current/', 'linux', 'Linux', []],
+      ['.config/warp-terminal/cli/settings.toml', 'linux', 'Linux', []],
+      ['AppData/Local/Warp/tui/', 'win32', 'Windows', []],
+      ['.warp/tui/current/', 'linux', 'Linux', ['.local/share/warp-terminal/']],
+    ];
+    for (const [mark, platform, system, more] of rows) {
+      const p = { ...make(t), platform };
+      for (const one of [mark, ...more]) {
+        if (one.endsWith('/')) fs.mkdirSync(join(p.home, one), { recursive: true });
+        else put(join(p.home, one), '');
+      }
+      env('APPDATA', undefined, () => env('LOCALAPPDATA', undefined, () => {
+        const found = join(p.home, mark.split('/').slice(0, mark.includes('.config') ? 3 : mark.startsWith('AppData') ? 4 : 2).join('/'));
+        assert.deepEqual(detect(p), ['warp'], mark);
+        const changes = connect('warp', p);
+        const note = changes.at(-1) as Change;
+        assert.deepEqual([note.file, note.before, note.after, changes.length], [found, null, null, more.length + 1], mark);
+        assert.equal(note.what, `${found} is part of the Warp terminal agent, with the MCP settings file for ${system} named on no vendor page, and was left alone. To connect by hand, add "agent-ctx": ${JSON.stringify(launched('warp', p))} under mcpServers in the MCP settings file of the terminal agent.`);
+        assert.deepEqual([written(p), connected('warp', p), fs.existsSync(join(p.home, '.warp_cli'))], [more.length ? [DESK] : [], false, false], mark);
+      }));
+    }
+  });
+
+  test('an uninstall removes the entry of both products with each folder made by the install, whatever is found by then', (t) => {
+    const p = noting(t, make(t));
+    fs.mkdirSync(join(p.home, '.warp/tui/current'), { recursive: true });
+    fs.mkdirSync(join(p.home, 'Library/Group Containers/2BBY89MBSN.dev.warp'), { recursive: true });
+    connect('warp', p);
+    assert.deepEqual(written(p), [DESK, CLI]);
+    fs.rmSync(join(p.home, '.warp/tui'), { recursive: true });
+    fs.rmSync(join(p.home, 'Library'), { recursive: true });
+    const gone = disconnect('warp', { ...p, platform: 'linux' }).map((change) => change.what);
+    assert.deepEqual(gone, [
+      `${join(p.home, DESK)} contained only agent-ctx entries and is removed.`,
+      `${join(p.home, CLI)} contained only agent-ctx entries and is removed.`,
+      `The folder ${join(p.home, '.warp_cli')} is removed, because no file is left in the folder.`,
+    ]);
+    assert.deepEqual(fs.readdirSync(p.home), ['.warp']);
+    const kept = make(t);
+    put(join(kept.home, CLI), { mcpServers: { files: FILES } });
+    put(join(kept.home, '.warp/tui/note'), '');
+    connect('warp', kept);
+    assert.deepEqual(look(join(kept.home, CLI)), { mcpServers: { files: FILES, 'agent-ctx': launched('warp', kept) } });
+    disconnect('warp', kept);
+    assert.deepEqual([look(join(kept.home, CLI)), fs.existsSync(join(kept.home, DESK))], [{ mcpServers: { files: FILES } }, false]);
+  });
+});
+
 describe('twenty agents', () => {
   const ALL: Agent[] = ['claude-code', 'cursor', 'codex', 'gemini', 'antigravity', 'grok', 'muse', 'copilot', 'devin', 'kiro', 'junie', 'opencode', 'zed', 'cline', 'warp', 'goose', 'amp', 'droid', 'vibe', 'claude-desktop'];
   const KITS = [desktopKit, cursorKit, geminiKit, codexKit, antigravityKit, grokKit, museKit, ...LATER];
@@ -1494,7 +1665,8 @@ describe('twenty agents', () => {
       ['.jetbrains/mcp/mcp.json', []],
       ['.zed/settings.json', []],
       ['Documents/Cline/Rules/style.md', []],
-      ['.warp_cli/settings.toml', []],
+      ['.warp_cli/settings.toml', ['warp']],
+      ['.warp-terminal/settings.toml', []],
       ['.config/AGENTS.md', []],
       ['.agents/AGENTS.md', []],
       ['.mistral/config.toml', []],

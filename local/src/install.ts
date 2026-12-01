@@ -4,8 +4,8 @@ import { dirname, isAbsolute, join, posix, relative, win32 } from 'node:path';
 import PLUGIN from '../../plugins/claude-code/hooks/hooks.json' with { type: 'json' };
 import { BOM, DEEP, LAYOUT, Odd, UNSAFE, delist, enlist, held, hollow, isObj, lined, listed, loose, peek, plant, pull, put, relaxed, squeezed, members, tabled, texts, tops, uproot } from './edit.ts';
 
-type Plain = 'copilot' | 'devin' | 'kiro' | 'junie' | 'cline' | 'warp' | 'droid';
-type Later = Plain | 'opencode' | 'zed' | 'goose' | 'amp' | 'vibe';
+type Plain = 'copilot' | 'devin' | 'kiro' | 'junie' | 'cline' | 'droid';
+type Later = Plain | 'warp' | 'opencode' | 'zed' | 'goose' | 'amp' | 'vibe';
 export type Agent = 'claude-code' | 'cursor' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'muse' | Later | 'claude-desktop';
 export interface Paths { home: string; app: string; node: string; platform: 'darwin' | 'linux' | 'win32'; state?: string; path?: string }
 export interface Change { file: string; what: string; before: string | null; after: string | null; run?: string[]; folder?: boolean; copy?: boolean; note?: Note }
@@ -57,6 +57,8 @@ const NAMED: Record<string, string[]> = { antigravity: STEPS, copilot: PILOT };
 const STRANGER = 'has hooks of another program';
 const WAIT = 5;
 const LIMIT = 4 * 1024 * 1024;
+const TUI = 'tui';
+const PROGRAMS: Partial<Record<Agent, string>> = { gemini: 'gemini', devin: 'devin', kiro: 'kiro-cli', junie: 'junie', opencode: 'opencode', cline: 'cline', droid: 'droid', vibe: 'vibe' };
 const OLD = { strict: true, legacy: true };
 const PLAIN: Record<Plain, { at: string[]; lead?: Obj; tail?: Obj }> = {
   copilot: { at: ['mcp-config.json'], lead: { type: 'local' }, tail: { tools: ['*'] } },
@@ -64,7 +66,6 @@ const PLAIN: Record<Plain, { at: string[]; lead?: Obj; tail?: Obj }> = {
   kiro: { at: ['settings', 'mcp.json'], tail: { disabled: false } },
   junie: { at: ['mcp', 'mcp.json'] },
   cline: { at: ['data', 'settings', 'cline_mcp_settings.json'], tail: { disabled: false, autoApprove: [] } },
-  warp: { at: ['.mcp.json'] },
   droid: { at: ['mcp.json'], lead: { type: 'stdio' }, tail: { disabled: false } },
 };
 
@@ -83,6 +84,45 @@ function dig(value: unknown, ...keys: string[]): unknown {
 
 function roaming(p: Paths): string {
   return process.env.APPDATA || join(p.home, 'AppData', 'Roaming');
+}
+
+function near(p: Paths): string {
+  return process.env.LOCALAPPDATA || join(p.home, 'AppData', 'Local');
+}
+
+function seek(p: Paths, name: string, more: string[] = [], kinds = ['.exe', '.cmd']): string | null {
+  const win = p.platform === 'win32';
+  const names = win ? kinds.map((kind) => name + kind) : [name];
+  for (const dir of [...(p.path ?? '').split(win ? ';' : ':'), ...more].filter((one) => isAbsolute(one))) {
+    for (const one of names) {
+      const file = join(dir, one);
+      try {
+        fs.accessSync(file, fs.constants.X_OK);
+        if (fs.statSync(file).isFile()) return file;
+      } catch {
+        continue;
+      }
+    }
+  }
+  return null;
+}
+
+function terminal(p: Paths): string | null {
+  const marks = p.platform === 'win32' ? [join(near(p), 'Warp', TUI)] : [join(p.home, '.warp', TUI), p.platform === 'darwin' ? join(p.home, '.warp_cli') : join(p.home, '.config', 'warp-terminal', 'cli')];
+  return marks.find((mark) => fs.existsSync(mark)) ?? seek(p, 'warp');
+}
+
+function windowed(p: Paths): boolean {
+  const data =
+    p.platform === 'darwin' ? [join(p.home, 'Library', 'Group Containers', '2BBY89MBSN.dev.warp')]
+    : p.platform === 'linux' ? [join(p.home, '.local', 'state', 'warp-terminal'), join(p.home, '.local', 'share', 'warp-terminal')]
+    : [join(near(p), 'warp', 'Warp'), join(roaming(p), 'warp', 'Warp')];
+  if (data.some((folder) => fs.existsSync(folder))) return true;
+  try {
+    return !same(fs.readdirSync(join(p.home, '.warp')), [TUI]);
+  } catch {
+    return false;
+  }
 }
 
 function desktop(p: Paths): string {
@@ -745,6 +785,16 @@ function tidy(folder: string, edits: Change[], p: Paths): Change[] {
   return [{ file: folder, what: `The folder ${folder} is removed, because no file is left in the folder.`, before: '', after: null, folder: true, note: { record: record.file } }];
 }
 
+function cleared(file: string, edits: Change[], p: Paths, on: boolean): Change[] {
+  const out = [...edits];
+  for (let dir = dirname(file); !on && dir !== p.home && dir !== dirname(dir); dir = dirname(dir)) {
+    const empty = tidy(dir, out, p);
+    if (!empty.length) break;
+    out.push(...empty);
+  }
+  return out;
+}
+
 function plugin(p: Paths, on: boolean): Change[] {
   const record = dig(loose(load(join(p.home, '.claude', 'plugins', 'installed_plugins.json'), p)), 'plugins');
   const known = isObj(record) ? Object.keys(record).some((name) => name.split('@')[0] === NAME) : null;
@@ -784,16 +834,7 @@ function claude(p: Paths, on: boolean): Change[] {
 }
 
 function major(p: Paths): number | null {
-  const win = p.platform === 'win32';
-  const name = win ? 'opencode.exe' : 'opencode';
-  const found = [...(p.path ?? '').split(win ? ';' : ':'), join(p.home, '.opencode', 'bin')].filter((dir) => isAbsolute(dir)).map((dir) => join(dir, name)).find((file) => {
-    try {
-      fs.accessSync(file, fs.constants.X_OK);
-      return fs.statSync(file).isFile();
-    } catch {
-      return false;
-    }
-  });
+  const found = seek(p, 'opencode', [join(p.home, '.opencode', 'bin')], ['.exe']);
   if (!found) return null;
   const done = spawnSync(found, ['--version'], { encoding: 'utf8', timeout: WAITED, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, maxBuffer: 65536 });
   const row = (done.stdout ?? '').split(/\r?\n/).map((one) => one.trim()).find((one) => SHOWN.test(one));
@@ -812,7 +853,7 @@ function opencode(folder: string, p: Paths, on: boolean, run: string[]): Change[
     const [one, two] = [dig(doc, 'mcp', NAME) !== undefined, dig(doc, 'mcp', 'servers', NAME) !== undefined];
     return one && two ? both(craft(1), craft(2)) : craft(one ? 1 : 2);
   };
-  if (!on) return there.flatMap((file) => fit(file, p, false, either, pick(relaxed(load(file, p)))));
+  if (!on) return cleared(files[0], there.flatMap((file) => fit(file, p, false, either, pick(relaxed(load(file, p))))), p, false);
   const version = major(p);
   const hand = version === 1 ? `add ${shape(1)}` : version === 2 ? `type opencode mcp add ${NAME} --global -- ${run.map((part) => word(part, p)).join(' ')} in a terminal` : either;
   if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, hand)];
@@ -847,13 +888,26 @@ function kiro(p: Paths): Own {
   return [doc, TURN, (one) => dig(one, HOOKS)];
 }
 
+function warp(p: Paths, on: boolean, server: Obj): Change[] {
+  const hand = `add "${NAME}": ${JSON.stringify(server)} under ${SERVERS} in the MCP settings file of the terminal agent`;
+  const place = (folder: string): Change[] => cleared(join(folder, '.mcp.json'), noted(join(folder, '.mcp.json'), [SERVERS], server, server, p, on, { strict: true }), p, on);
+  const [desk, own] = [join(p.home, '.warp'), join(p.home, '.warp_cli')];
+  if (!on) return [...place(desk), ...place(own)];
+  const mark = terminal(p);
+  const first = mark === null || windowed(p) ? place(desk) : [];
+  if (mark === null) return first;
+  if (p.platform === 'darwin') return [...first, ...place(own)];
+  return [...first, alone(mark, null, `is part of the Warp terminal agent, with the MCP settings file for ${p.platform === 'linux' ? 'Linux' : 'Windows'} named on no vendor page,`, true, hand)];
+}
+
 function later(agent: Later, p: Paths, on: boolean): Change[] {
   const [command, args] = launch(p, agent);
   const server: Obj = { command, args };
   const folder = folders(p)[agent];
+  if (agent === 'warp') return warp(p, on, server);
   if (agent === 'zed') return noted(join(folder, 'settings.json'), ['context_servers'], server, { ...server, env: {} }, p, on);
   if (agent === 'goose') return yaml(join(folder, 'config.yaml'), p, on, command, args);
-  if (agent === 'vibe') return [...vibe(join(folder, 'config.toml'), p, on, command, args), ...vibeHooks(join(folder, 'hooks.toml'), p, on)];
+  if (agent === 'vibe') return cleared(join(folder, 'config.toml'), [...vibe(join(folder, 'config.toml'), p, on, command, args), ...vibeHooks(join(folder, 'hooks.toml'), p, on)], p, on);
   if (agent === 'opencode') return opencode(folder, p, on, [command, ...args]);
   if (agent === 'amp') {
     const files = ['settings.json', 'settings.jsonc'].map((name) => join(folder, name));
@@ -866,19 +920,14 @@ function later(agent: Later, p: Paths, on: boolean): Change[] {
   const { at, lead, tail } = PLAIN[agent];
   const file = join(folder, ...at);
   const edits = noted(file, [SERVERS], server, { ...lead, ...server, ...tail }, p, on, { strict: true });
-  for (let dir = dirname(file); !on && dir !== folder; dir = dirname(dir)) {
-    const empty = tidy(dir, edits, p);
-    if (!empty.length) break;
-    edits.push(...empty);
-  }
   const apps = [p.app, ...former(dig(loose(load(file, p)), SERVERS, NAME))];
   if (agent === 'copilot' || agent === 'kiro') {
     const target = join(folder, HOOKS, `${NAME}.json`);
     const [doc, events, items] = agent === 'copilot' ? pilot(p) : kiro(p);
     const own = fit(target, p, on, `add ${JSON.stringify(doc)} as the whole file`, sole(doc, events, items, owned(p, apps)));
-    return [...edits, ...own, ...(on ? [] : tidy(dirname(target), own, p))];
+    return cleared(file, [...edits, ...own, ...(on ? [] : tidy(dirname(target), own, p))], p, on);
   }
-  if (agent !== 'devin' && agent !== 'droid') return edits;
+  if (agent !== 'devin' && agent !== 'droid') return cleared(file, edits, p, on);
   const group: Obj = { hooks: [{ type: 'command', command: line(p, agent) }] };
   const groups = { PostToolUse: [{ matcher: agent === 'devin' ? '^exec$' : 'Create|Edit|Execute', ...group }] };
   const hooks: Hooks = { events: TURN, nested: true, version: false, entry: group, groups, root: agent === 'droid' };
@@ -897,7 +946,7 @@ function later(agent: Later, p: Paths, on: boolean): Change[] {
       : '';
     if (why) return [...edits, alone(target, load(target, p), why, true, hooked(hooks))];
   }
-  return [...edits, ...fit(target, p, on, hooked(hooks), turns(hooks, owned(p, apps), false))];
+  return cleared(file, [...edits, ...fit(target, p, on, hooked(hooks), turns(hooks, owned(p, apps), false))], p, on);
 }
 
 function changes(agent: Agent, p: Paths, on: boolean): Change[] {
@@ -946,7 +995,7 @@ function changes(agent: Agent, p: Paths, on: boolean): Change[] {
   const apps = [p.app, ...former(dig(loose(load(file, p)), SERVERS, NAME))];
   const hooks: Hooks = { events: ['BeforeAgent', 'AfterTool', 'AfterAgent'], nested: true, version: false, entry: { hooks: [{ name: NAME, ...run }] } };
   const hand = `add "${NAME}": ${JSON.stringify(server)} under ${SERVERS} and ${hooked(hooks)}`;
-  return fit(file, p, on, hand, both(entry([SERVERS], server, server, true), turns(hooks, owned(p, apps), true)), true);
+  return cleared(file, fit(file, p, on, hand, both(entry([SERVERS], server, server, true), turns(hooks, owned(p, apps), true)), true), p, on);
 }
 
 export function detect(p: Paths): Agent[] {
@@ -961,7 +1010,8 @@ export function detect(p: Paths): Agent[] {
     ...Object.entries(folders(p)).map(([agent, folder]): [Agent, string[]] => [agent as Later, [folder]]),
     ['claude-desktop', [dirname(desktop(p))]],
   ];
-  return marks.filter(([, files]) => files.some((file) => fs.existsSync(file))).map(([agent]) => agent);
+  const named = (agent: Agent): boolean => Object.hasOwn(PROGRAMS, agent) && seek(p, PROGRAMS[agent] as string, agent === 'opencode' ? [join(p.home, '.opencode', 'bin')] : []) !== null;
+  return marks.filter(([agent, files]) => (agent === 'warp' ? windowed(p) || terminal(p) !== null : files.some((file) => fs.existsSync(file)) || named(agent))).map(([agent]) => agent);
 }
 
 export function plan(agent: Agent, p: Paths): Change[] {
