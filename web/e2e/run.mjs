@@ -901,6 +901,39 @@ async function areas(b, url, w, h) {
   }
 }
 
+async function cells(b, url, w, h) {
+  const tag = `${w}x${h}`;
+  const { ctx, page, errors } = await context(b, { w, h });
+  try {
+    await page.goto(url);
+    await ready(page);
+    await seek(page, 600);
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.waitForTimeout(400);
+    const drawn = (await probe(page, 'drawn')).cells;
+    const high = drawn.map((c) => c.size[1]);
+    const levels = [...new Set(high.map((v) => v.toFixed(3)))].sort();
+    check(`${tag} the cells of the memory stand at four or more heights at the end of the day`, drawn.length >= 100 && levels.length >= 4, `${drawn.length} cells at ${levels.length} heights of ${levels.join(' ')}`);
+    const times = Math.max(...high) / Math.min(...high);
+    check(`${tag} the tallest cell is about five times as high as the smallest`, drawn.length >= 100 && times >= 4.5 && times <= 5.5, `${Math.max(...high).toFixed(3)} against ${Math.min(...high).toFixed(3)}, ${times.toFixed(2)} times`);
+    const square = [0, 1].map((k) => Math.min(...drawn.map((c) => c.slot[k])));
+    const kinds = {};
+    for (const c of drawn) {
+      const kind = `${Math.round(c.slot[0] / square[0])} by ${Math.round(c.slot[1] / square[1])}`;
+      kinds[kind] = (kinds[kind] ?? 0) + 1;
+    }
+    const tight = drawn.filter((c) => c.size[0] >= c.slot[0] || c.size[2] >= c.slot[1]).length;
+    check(
+      `${tag} blocks of two squares by one, of one by two and of two by two stand among the single squares, and every block is drawn smaller than the room of that block`,
+      ['1 by 1', '2 by 1', '1 by 2', '2 by 2'].every((k) => kinds[k] > 0) && Object.keys(kinds).length === 4 && tight === 0,
+      `${Object.entries(kinds).map(([k, n]) => `${n} blocks of ${k}`).join(', ')}, ${tight} blocks as wide as the room`,
+    );
+    check(`${tag} the cells have no console error`, !errors.length, errors.join(' | '));
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function scale(b, url) {
   const { ctx, page, errors, touch } = await context(b, { w: 1440, h: 900, signedIn: true, flags: { quiet: '1', many: '500' } });
   await countDraws(ctx);
@@ -983,19 +1016,75 @@ const pile = (page) =>
     return free.sort((a, z) => z.length - a.length)[0]?.sort((a, z) => a.at[1] - z.at[1]) ?? null;
   });
 
+const NEAR = [[0.05, 0], [-0.05, 0], [0, 0.05], [0, -0.05]];
+
+const sighted = (page) =>
+  page.evaluate(() => {
+    window.__sight = () => {
+      const s = window.__scene;
+      const zero = s.place([0, 0, 0]);
+      const [a, z] = [0, 1].map((k) => [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => s.place(v)[k] - zero[k]));
+      const cross = [a[1] * z[2] - a[2] * z[1], a[2] * z[0] - a[0] * z[2], a[0] * z[1] - a[1] * z[0]];
+      const eye = cross.map((v) => v * Math.sign(cross[1]));
+      const cells = s.drawn().cells;
+      return (q) => {
+        let best = null;
+        for (const c of cells) {
+          const mid = [c.at[0], c.at[1] + c.size[1] / 2, c.at[2]];
+          const half = [c.slot[0] / 2, c.size[1] / 2, c.slot[1] / 2];
+          let from = -Infinity;
+          let until = Infinity;
+          for (let k = 0; k < 3; k++) {
+            const ends = [-1, 1].map((d) => (mid[k] + d * half[k] - q[k]) / eye[k]);
+            from = Math.max(from, Math.min(...ends));
+            until = Math.min(until, Math.max(...ends));
+          }
+          if (from <= until && (!best || until > best.until)) best = { until, id: c.id };
+        }
+        return best?.id ?? null;
+      };
+    };
+  });
+
 const facePoints = (page, layer, cols, rows) =>
   page.evaluate(
-    ([l, cols, rows]) => {
+    ([l, cols, rows, near]) => {
       const s = window.__scene;
+      const cell = window.__sight();
       const out = [];
       for (let j = 0; j < rows; j++)
         for (let i = 0; i < cols; i++) {
-          const [x, y] = s.place([l.at[0] + ((i + 0.5) / cols - 0.5) * l.size[0], l.at[1] + l.size[1], l.at[2] + ((j + 0.5) / rows - 0.5) * l.size[2]]);
-          out.push({ x, y, id: s.pick(x, y)?.id ?? null });
+          const q = [l.at[0] + ((i + 0.5) / cols - 0.5) * l.size[0], l.at[1] + l.size[1], l.at[2] + ((j + 0.5) / rows - 0.5) * l.size[2]];
+          const [x, y] = s.place(q);
+          const due = cell(q) ?? l.id;
+          out.push({ x, y, id: s.pick(x, y)?.id ?? null, due, clear: near.every(([dx, dz]) => (cell([q[0] + dx, q[1], q[2] + dz]) ?? l.id) === due) });
         }
       return out;
     },
-    [layer, cols, rows],
+    [layer, cols, rows, NEAR],
+  );
+
+const bare = async (page, top) => (await facePoints(page, top, 23, 17)).filter((p) => p.due === top.id && p.clear);
+
+const ownSpot = async (page, top) => {
+  const own = await bare(page, top);
+  return own[Math.floor(own.length / 2)];
+};
+
+const cellTops = (page, ids) =>
+  page.evaluate(
+    ([ids, near]) => {
+      const s = window.__scene;
+      const cell = window.__sight();
+      return s
+        .drawn()
+        .cells.filter((c) => ids.includes(c.id))
+        .map((c) => {
+          const q = [c.at[0], c.at[1] + c.size[1], c.at[2]];
+          return { id: c.id, x: c.x, y: c.y, room: c.slot[0] * c.slot[1], clear: [[0, 0], ...near].every(([dx, dz]) => cell([q[0] + dx, q[1], q[2] + dz]) === c.id), got: s.pick(c.x, c.y)?.id ?? null };
+        });
+    },
+    [ids, NEAR],
   );
 
 const sidePoints = (page, list) =>
@@ -1133,12 +1222,18 @@ async function layers(b, url, w, h) {
     await page.goto(url);
     await ready(page);
     await page.waitForTimeout(800);
+    await sighted(page);
     const box = await page.locator('[aria-roledescription=space]').boundingBox();
     const list = (await pile(page)) ?? [];
     const top = list.at(-1);
     const grid = top ? await facePoints(page, top, 8, 6) : [];
-    const off = grid.filter((p) => p.id !== top.id);
-    check(`${tag} the top layer is picked at every point of a grid of 48 points over the top face of a stack with at least four layers`, list.length >= 4 && grid.length === 48 && !off.length, `${list.length} layers, the top layer at ${grid.length - off.length} of ${grid.length} points${off.length ? `, ${new Set(off.map((p) => p.id)).size} other notes at the rest` : ''}`);
+    const off = grid.filter((p) => p.id !== p.due);
+    const under = grid.filter((p) => p.due !== top.id);
+    check(
+      `${tag} at every point of a grid of 48 points over the top face of a stack with at least four layers the pick is the note of the cell that stands under the pointer, and the top layer where no cell stands`,
+      list.length >= 4 && grid.length === 48 && !off.length && under.length > 0 && under.length < grid.length && under.every((p) => list.some((l) => l.id === p.due)),
+      `${list.length} layers, the due note at ${grid.length - off.length} of ${grid.length} points, cells of ${new Set(under.map((p) => p.due)).size} lower notes under ${under.length} points and the top layer due at ${grid.length - under.length}${off.length ? `, ${off.slice(0, 3).map((p) => `${p.id} for ${p.due}`).join(' | ')}` : ''}`,
+    );
     if (list.length < 4) return;
 
     const side = await sidePoints(page, list);
@@ -1146,14 +1241,15 @@ async function layers(b, url, w, h) {
     const brim = side.brim.filter((p) => p.id === top.id).length;
     check(`${tag} each layer is picked at a point on each visible side face of that layer, and the top layer is picked on the top face 2, 4 and 6 px from the side faces`, !missed.length && brim === side.brim.length, `${side.rows.length - missed.length} of ${side.rows.length} layers by both side faces, the top layer at ${brim} of ${side.brim.length} points of the top face next to the side faces`);
 
-    const spots = [grid[2], grid[5], grid[11], grid[27]];
+    const own = await bare(page, top);
+    const spots = [1, 3, 5, 7].map((n) => own[Math.floor((own.length * n) / 8)]).filter(Boolean);
     const said = [];
     for (const p of spots) {
       await page.mouse.move(box.x + p.x, box.y + p.y);
       said.push(await waitFor(async () => ((await told(page)) === top.id ? top.id : null), 1200, 30));
     }
     const shown = said.every((id) => id === top.id) ? ((await page.locator('[data-told]').textContent()) ?? '').trim() : '';
-    check(`${tag} with a real pointer at four points of the top face the card of the top layer is shown`, said.every((id) => id === top.id) && shown.length > 3, `${said.filter((id) => id === top.id).length} of ${said.length} points with the card of the top layer${shown ? `, ${shown}` : ''}`);
+    check(`${tag} with a real pointer at four points of the top face where no cell of a lower note stands the card of the top layer is shown`, spots.length === 4 && said.every((id) => id === top.id) && shown.length > 3, `${said.filter((id) => id === top.id).length} of ${said.length} points with the card of the top layer, out of ${own.length} points with no cell of a lower note${shown ? `, ${shown}` : ''}`);
     await page.mouse.move(2, 2);
     await page.waitForTimeout(200);
 
@@ -1198,7 +1294,7 @@ async function layers(b, url, w, h) {
     await page.waitForTimeout(1200);
     const one = await shapes(page, list, mid.id);
     for (let n = 0; n < 2 && (await panelOf(page)) !== top.id; n++) {
-      const face = (await facePoints(page, top, 4, 3))[5];
+      const face = await ownSpot(page, top);
       await press(page, touch, box.x + face.x, box.y + face.y);
       await waitFor(async () => (await panelOf(page)) !== mid.id, 2000);
       await page.waitForTimeout(600);
@@ -1217,7 +1313,7 @@ async function layers(b, url, w, h) {
       await page.waitForTimeout(900);
     }
     const far = (await probe(page, 'drawn')).zoom;
-    const face = (await facePoints(page, top, 4, 3))[5];
+    const face = await ownSpot(page, top);
     await press(page, touch, box.x + face.x, box.y + face.y);
     const opened = await waitFor(() => panelOf(page), 3000);
     await page.waitForTimeout(1300);
@@ -1239,7 +1335,7 @@ async function layers(b, url, w, h) {
       }
       for (const [name, layer] of [['lowest', list[0]], ['middle', mid], ['top', top]]) {
         const rest = await calm(page);
-        const aim = layer === top ? (await facePoints(page, top, 4, 3))[5] : (await sidePoints(page, list)).rows.find((r) => r.id === layer.id).long;
+        const aim = layer === top ? await ownSpot(page, top) : (await sidePoints(page, list)).rows.find((r) => r.id === layer.id).long;
         await press(page, touch, box.x + aim.x, box.y + aim.y);
         const open = await waitFor(async () => (await panelOf(page)) === layer.id, 3000);
         await page.waitForTimeout(1600);
@@ -1263,6 +1359,32 @@ async function layers(b, url, w, h) {
       tries.length === 6 && !poor.length,
       tries.map((t) => `${t.name} at ${t.view} ${t.out ? '' : 'not out, '}${t.gap.toFixed(1)} px clear and ${t.home.toFixed(1)} px from rest afterwards`).join(', '),
     );
+
+    await page.mouse.move(2, 2);
+    const tops = (await cellTops(page, list.slice(0, -1).map((l) => l.id))).filter((c) => c.clear);
+    const wrong = tops.filter((c) => c.got !== c.id);
+    const cell = [...tops].sort((a, z) => z.room - a.room)[0];
+    if (cell) await page.mouse.move(box.x + cell.x, box.y + cell.y);
+    const over = cell ? await waitFor(async () => ((await told(page)) === cell.id ? cell.id : null), 1200, 30) : null;
+    const words = over ? ((await page.locator('[data-told]').textContent()) ?? '').trim() : '';
+    check(
+      `${tag} the note of a cell is picked at the middle of the top of every cell of a lower note in clear sight, and with a real pointer over one of those cells the card of that note is shown`,
+      tops.length >= 8 && new Set(tops.map((c) => c.id)).size >= 2 && !wrong.length && !!cell && over === cell.id && words.length > 3,
+      `${tops.length - wrong.length} of ${tops.length} cells of ${new Set(tops.map((c) => c.id)).size} lower notes give the note of the cell${wrong.length ? `, ${wrong.slice(0, 3).map((c) => `${c.got} for ${c.id}`).join(' | ')}` : ''}, the real pointer shows ${over ? words : 'no card of that note'}`,
+    );
+    if (cell) await press(page, touch, box.x + cell.x, box.y + cell.y);
+    const chosen = cell ? await waitFor(() => panelOf(page), 3000) : null;
+    await page.waitForTimeout(1200);
+    const slid = cell ? await shapes(page, list, cell.id) : null;
+    check(
+      `${tag} after a real click on a cell of a lower note the card of that note is open and the layer of that note is out by 35 to 45 percent of the side, with every other layer in place`,
+      !!cell && chosen === cell.id && !!slid && OUT(slid.share) && slid.others === 0,
+      cell ? `the card of ${chosen === cell.id ? 'that note' : (chosen ?? 'no note')}, the layer of that note out by ${((slid?.share ?? 0) * 100).toFixed(1)} percent, ${slid?.others ?? '?'} other layers moved` : 'no cell of a lower note in clear sight',
+    );
+    if (touch) await page.locator('[data-slot=sheet-close]').tap().catch(() => {});
+    else await page.keyboard.press('Escape');
+    await waitFor(async () => !(await panelOf(page)), 3000);
+    await page.mouse.move(2, 2);
     check(`${tag} the walk over the layers has no console error`, !errors.length, errors.join(' | '));
   } finally {
     await ctx.close();
@@ -1313,6 +1435,8 @@ try {
     await part('390x664 hit areas', () => areas(b, srv.url, 390, 664));
     await part('1440x900 layers', () => layers(b, srv.url, 1440, 900));
     await part('390x664 layers', () => layers(b, srv.url, 390, 664));
+    await part('1440x900 cells', () => cells(b, srv.url, 1440, 900));
+    await part('390x664 cells', () => cells(b, srv.url, 390, 664));
     await part('1440x900 headlines', () => cards(b, srv.url, 1440, 900));
     await part('390x664 headlines', () => cards(b, srv.url, 390, 664));
     await part('scale walk', () => scale(b, srv.url));
