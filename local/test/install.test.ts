@@ -1562,6 +1562,7 @@ describe('warp', () => {
       ['the settings folder of the terminal agent', ['.warp_cli/settings.toml'], 'darwin', [CLI]],
       ['the program of the terminal agent', ['tools/warp'], 'darwin', [CLI]],
       ['both products', ['.warp/tui/current/', '.warp/workflows/'], 'darwin', [DESK, CLI]],
+      ['the terminal agent after a look in Finder', ['.warp/tui/current/', '.warp/.DS_Store'], 'darwin', [CLI]],
       ['both products by the data folder', ['.warp/tui/current/', 'Library/Group Containers/2BBY89MBSN.dev.warp/'], 'darwin', [DESK, CLI]],
       ['the data folder of the desktop app on Linux', ['.local/share/warp-terminal/themes/'], 'linux', [DESK]],
       ['the state folder of the desktop app on Linux', ['.local/state/warp-terminal/'], 'linux', [DESK]],
@@ -1948,8 +1949,8 @@ describe('real home', () => {
       '  For the tool, the command "ls" arrived.',
       '  For the tool, the edited file note.txt arrived.',
       '  For the end of the turn, 1 stop record with no reply text arrived.',
-      'PASS GitHub Copilot with a hook error has that line of the program printed',
-      'PASS Kiro with no hook run fails the proof',
+      'PASS a line of GitHub Copilot with a hook error is printed',
+      'PASS the proof fails for a Kiro run with no hook',
       'PASS Kiro is not started when the home folder has an agent-ctx entry for that agent',
     ]) assert.equal(said.includes(want), true, `${want}\n${dry.stdout}`);
     assert.deepEqual(fs.readdirSync(tmp), ['home']);

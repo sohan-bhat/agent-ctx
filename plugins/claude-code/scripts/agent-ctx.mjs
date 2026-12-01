@@ -41699,7 +41699,7 @@ function windowed(p) {
   const data = p.platform === "darwin" ? [join3(p.home, "Library", "Group Containers", "2BBY89MBSN.dev.warp")] : p.platform === "linux" ? [join3(p.home, ".local", "state", "warp-terminal"), join3(p.home, ".local", "share", "warp-terminal")] : [join3(near(p), "warp", "Warp"), join3(roaming(p), "warp", "Warp")];
   if (data.some((folder2) => fs.existsSync(folder2))) return true;
   try {
-    return !same3(fs.readdirSync(join3(p.home, ".warp")), [TUI]);
+    return !same3(fs.readdirSync(join3(p.home, ".warp")).filter((name) => name !== ".DS_Store"), [TUI]);
   } catch {
     return false;
   }

@@ -1752,7 +1752,7 @@ async function proven(ws, id, o = {}) {
   const faults = `${run.err}\n${run.out}`.split('\n').filter((row) => /hook/i.test(row) && FAULT.test(row)).map((row) => row.trim().slice(0, 300));
   const state = verdict(run);
   const lines = [
-    `${got.length ? 'PASS' : 'FAIL'} ${name} ${got.length ? `sent ${got.length} ${got.length === 1 ? 'record' : 'records'} of ${stored.sessions} ${stored.sessions === 1 ? 'session' : 'sessions'} through the hook file ${PLACED[id].join('/')}` : 'sent no record through a hook'}, and the program ended with ${state ?? 'exit 0'} after ${(run.ms / 1000).toFixed(0)} s.`,
+    `${got.length ? `PASS ${got.length} ${got.length === 1 ? 'record' : 'records'} of ${stored.sessions} ${name} ${stored.sessions === 1 ? 'session' : 'sessions'} arrived through the hook file ${PLACED[id].join('/')}` : `FAIL no record of ${name} arrived through a hook`}, and the program ended with ${state ?? 'exit 0'} after ${(run.ms / 1000).toFixed(0)} s.`,
     `For the prompt, ${shown(of('prompt'), 'nothing')} arrived.`,
     `For the tool, ${shown(of('edit', 'command'), 'nothing')} arrived.`,
     `For the end of the turn, ${of('stop').length ? `${of('stop').length} stop ${of('stop').length === 1 ? 'record' : 'records'} with ${of('stop').some((row) => row.text) ? `the reply ${shown(of('stop').filter((row) => row.text), '')}` : 'no reply text'}` : 'nothing'} arrived.`,
@@ -1796,12 +1796,12 @@ async function hooks(words) {
     const kinds = able.got?.map((row) => row.t) ?? [];
     const tool = id === 'copilot' ? able.got?.some((row) => row.t === 'command' && row.text === 'ls') : able.got?.some((row) => row.t === 'edit' && row.path === join(able.cwd, 'note.txt'));
     console.log(able.lines.map((line) => `  ${line}`).join('\n'));
-    say(able.pass && seen?.home === home && same(seen.files, ['README.md', 'note.txt', PLACED[id].join('/')].sort()), `${name} got the hook file of the installer alone in the temp project, with no server and the temp home`);
-    say(able.got?.find((row) => row.t === 'prompt')?.text === CHORE && !!tool && kinds.includes('stop') && !able.faults.length, `${name} with every hook run and no memory folder handed down has the prompt, the ${id === 'copilot' ? 'command' : 'edited file'} and the end of the turn in the temp memory`);
+    say(able.pass && seen?.home === home && same(seen.files, ['README.md', 'note.txt', PLACED[id].join('/')].sort()), `the temp project of ${name} has the hook file of the installer alone, with no server, and the home folder is the temp home`);
+    say(able.got?.find((row) => row.t === 'prompt')?.text === CHORE && !!tool && kinds.includes('stop') && !able.faults.length, `after a ${name} run with every hook and no memory folder handed down, the prompt, the ${id === 'copilot' ? 'command' : 'edited file'} and the end of the turn are in the temp memory`);
     const mute = await proven(ws, id, { bin: stub(id, 'mute'), home, how: 'mute', timeout: 60000 });
-    say(!mute.pass && mute.lines[0].startsWith(`FAIL ${name} sent no record through a hook`) && mute.lines.at(-1) === `No line of ${name} has a hook error.`, `${name} with no hook run fails the proof`);
+    say(!mute.pass && mute.lines[0].startsWith(`FAIL no record of ${name} arrived through a hook`) && mute.lines.at(-1) === `No line of ${name} has a hook error.`, `the proof fails for a ${name} run with no hook`);
     const broken = await proven(ws, id, { bin: stub(id, 'broken'), home, how: 'broken', timeout: 60000 });
-    say(!broken.pass && broken.faults.length === 1 && broken.lines.at(-1) === broken.faults[0] && /hook/i.test(broken.faults[0]), `${name} with a hook error has that line of the program printed`);
+    say(!broken.pass && broken.faults.length === 1 && broken.lines.at(-1) === broken.faults[0] && /hook/i.test(broken.faults[0]), `a line of ${name} with a hook error is printed`);
   }
   say(!Object.keys(tree(home)).length, 'the home folder of the stubs has no file after every run');
   const taken = join(TMP, 'taken');

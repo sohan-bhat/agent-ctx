@@ -119,7 +119,7 @@ function windowed(p: Paths): boolean {
     : [join(near(p), 'warp', 'Warp'), join(roaming(p), 'warp', 'Warp')];
   if (data.some((folder) => fs.existsSync(folder))) return true;
   try {
-    return !same(fs.readdirSync(join(p.home, '.warp')), [TUI]);
+    return !same(fs.readdirSync(join(p.home, '.warp')).filter((name) => name !== '.DS_Store'), [TUI]);
   } catch {
     return false;
   }
