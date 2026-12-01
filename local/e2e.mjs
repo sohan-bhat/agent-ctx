@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { OWN, PLUGIN, median, tree, workspace } from './harness.mjs';
+import { OWN, PLUGIN, median, shut, tree, workspace } from './harness.mjs';
 
 const MAIN = join(PLUGIN, 'scripts', 'agent-ctx.mjs');
 const HOOK = join(PLUGIN, 'scripts', 'hook.mjs');
@@ -400,6 +400,13 @@ const plugin = PROGRAM ? asked.filter((name) => ['2', '3', '4'].includes(name)) 
 
 if (unknown.length || plugin.length) {
   console.log(plugin.length ? 'In proofs 2, 3 and 4 the plugin is run through Node, so give any of 1, 5, 6 and speed together with E2E_PROGRAM.' : `Give any of ${Object.keys(PROOFS).join(', ')}, or nothing for all. The real Claude Code program is run with haiku in proofs 2, 3 and 4, at a cost of a few cents.`);
+  rmSync(TMP, { recursive: true, force: true });
+  process.exit(1);
+}
+
+const held = asked.some((name) => ['2', '3', '4'].includes(name)) ? shut('claude-code') : null;
+if (held) {
+  console.log(held);
   rmSync(TMP, { recursive: true, force: true });
   process.exit(1);
 }

@@ -3,7 +3,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AGENTS, HOOK, MAIN, NODE_DIR, OWN, facts, median, scrub, sqlite, tree, verdict, wire, workspace, zero } from './harness.mjs';
+import { AGENTS, HOOK, MAIN, NODE_DIR, OWN, facts, median, scrub, shut, sqlite, tree, verdict, wire, workspace, zero } from './harness.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86400000;
@@ -690,7 +690,7 @@ async function pair(ws, job, attempt, logs, bin) {
   const cwd = fresh(ws, name, p);
   const ctx = join(TMP, 'memory', name);
   const plugins = condition === 'with' ? [ws.copy(`plugin-${name}-a`, 'claude-code', ctx), ws.copy(`plugin-${name}-b`, 'cursor', ctx)] : [];
-  const common = { cwd, ctx, model, bin, tools: TOOLS, deny: DENY, timeout: model === 'sonnet' ? 480000 : 300000 };
+  const common = { cwd, ctx, model, bin, home: bin ? join(TMP, 'home') : undefined, tools: TOOLS, deny: DENY, timeout: model === 'sonnet' ? 480000 : 300000 };
   const log = (s) => join(logs, model, `${key}-${s}.jsonl`);
   const base = { model, project: p.name, lang: p.lang, kind: p.kind, condition, repeat, attempt };
   const a = await ws.claude(`${name}-a`, { ...common, plugin: plugins[0], prompt: p.prompt, log: log('a') });
@@ -739,6 +739,12 @@ function leftovers(before) {
 }
 
 async function real(model, file, only) {
+  const held = shut('claude-code');
+  if (held) {
+    console.log(held);
+    process.exitCode = 1;
+    return;
+  }
   const logs = file.replace(/\.json$/, '');
   const data = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { rows: [], dropped: [] };
   const set = only.includes('held') ? HELD : only.length ? ALL.filter((p) => only.includes(p.name)) : PROJECTS;
@@ -1193,7 +1199,7 @@ async function first(ws, p, attempt, logs, o = {}) {
   rmSync(ctx, { recursive: true, force: true });
   const plugin = ws.copy(`plugin-first-${p.name}`, 'claude-code', ctx);
   const log = join(logs, 'claude-code', `${p.name}-a-t${attempt}.jsonl`);
-  const run = await ws.claude(`first-${p.name}`, { cwd, ctx, model: 'haiku', bin: o.bin, plugin, tools: TOOLS, deny: DENY, timeout: 300000, prompt: p.prompt, log });
+  const run = await ws.claude(`first-${p.name}`, { cwd, ctx, model: 'haiku', bin: o.bin, home: o.home, plugin, tools: TOOLS, deny: DENY, timeout: 300000, prompt: p.prompt, log });
   const spoken = sized(readFileSync(log, 'utf8'), p.prompt);
   writeFileSync(log, scrub(readFileSync(log, 'utf8')));
   o.feed?.(ctx, cwd);
@@ -1276,6 +1282,13 @@ async function cross(file, words, all = PROJECTS) {
     save();
     console.log(`${AGENTS[id].name} is stopped, ${why}. Every finished row is kept.`);
   };
+  const due = set.some((p) => !settled({ id: 'claude-code', p, phase: 'a' })) || (deep && (!words.some((w) => Object.keys(AGENTS).includes(w)) || words.includes('claude-code')));
+  const held = due ? shut('claude-code') : null;
+  if (held) {
+    console.log(held);
+    process.exitCode = 1;
+    return;
+  }
   for (const p of set) {
     const job = { id: 'claude-code', p, phase: 'a' };
     while (!settled(job)) {
@@ -1304,6 +1317,12 @@ async function cross(file, words, all = PROJECTS) {
   await pool(ids, 2, async (id) => {
     if (data.stopped[id] && !words.includes(id)) return console.log(`${AGENTS[id].name} stays stopped, ${data.stopped[id]}. Name the agent after the path to run the agent again.`);
     delete data.stopped[id];
+    const held = shut(id);
+    if (held) {
+      data.stopped[id] = 'agent-ctx is set at user level';
+      save();
+      return console.log(held);
+    }
     const seen = ws.listed(id);
     data.lists[id] = seen;
     if (seen.out) return stop(id, 'not signed in');
@@ -1562,7 +1581,7 @@ async function crossDry(words) {
       ws.own(HOOK, ['--agent', 'claude-code'], ctx, told(cwd, 'PostToolUse', { tool_name: 'Write', tool_input: { file_path: join(cwd, Object.keys(p.answers.one)[0]) } }));
       ws.own(HOOK, ['--agent', 'claude-code'], ctx, told(cwd, 'Stop', { last_assistant_message: 'Step 1 is done.' }));
     };
-    const a = await first(ws, p, 1, logs, { bin: claude, feed });
+    const a = await first(ws, p, 1, logs, { bin: claude, feed, home });
     data.rows.push(a);
     say(a.one && !a.two && a.stored > 0 && same(a.via, ['hook']) && a.fact, `after session A of ${p.name} step 1 is done ${a.one}, step 2 is done ${a.two}, ${a.stored} items came through ${a.via.join(' and ')} and the fact is in the memory ${a.fact}`);
   }

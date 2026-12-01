@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { holds } from './src/install.ts';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const PLUGIN = join(ROOT, 'plugins', 'claude-code');
@@ -151,6 +152,21 @@ export const AGENTS = {
   },
 };
 
+export function shut(id, home = homedir()) {
+  const platform = process.platform === 'darwin' || process.platform === 'win32' ? process.platform : 'linux';
+  const found = holds(id, { home, app: join(home, '.agent-ctx', 'app', 'agent-ctx.mjs'), node: process.execPath, platform });
+  const left = id === 'claude-code' ? found.filter((file) => file !== join(home, '.claude', 'settings.json')) : found;
+  if (!left.length) return null;
+  const shown = left.map((file) => (file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file));
+  const named = shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`;
+  return `${Object.hasOwn(AGENTS, id) ? AGENTS[id].name : 'Claude Code'} is not started, because ${named} ${shown.length === 1 ? 'has' : 'have'} an agent-ctx entry and no flag of the vendor is documented for leaving that entry out of one run.`;
+}
+
+function vet(id, home) {
+  const held = shut(id, home);
+  if (held) throw new Error(held);
+}
+
 const WANTED = {
   opencode: ['opencode/deepseek-v4.1-flash-free', 'opencode/nemotron-3.5-super-vl-free', 'opencode/hy4-flash-free'],
   goose: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free'],
@@ -290,11 +306,13 @@ export function workspace(TMP) {
   }
 
   async function claude(name, o) {
+    const home = o.home ?? homedir();
+    vet('claude-code', home);
     const settings = join(TMP, 'settings.json');
     if (!existsSync(settings)) writeFileSync(settings, JSON.stringify({ autoMemoryEnabled: false }));
     const args = ['-p', o.prompt, '--model', o.model ?? 'haiku', '--output-format', 'stream-json', '--verbose', '--include-hook-events', '--no-session-persistence', '--settings', settings, '--setting-sources', 'project', ...(o.plugin ? ['--plugin-dir', o.plugin] : []), '--allowedTools', o.tools.join(','), ...(o.deny?.length ? ['--disallowedTools', o.deny.join(',')] : [])];
     const keep = Object.fromEntries(['USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'].flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k]]])));
-    const env = { ...keep, HOME: homedir(), PATH: `${NODE_DIR}:/usr/bin:/bin`, AGENT_CTX_HOME: guard(o.ctx), DISABLE_TELEMETRY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
+    const env = { ...keep, HOME: home, PATH: `${NODE_DIR}:/usr/bin:/bin`, AGENT_CTX_HOME: guard(o.ctx), DISABLE_TELEMETRY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
     const started = Date.now();
     const child = spawn(o.bin ?? BIN, args, { cwd: guard(o.cwd), env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
@@ -357,6 +375,7 @@ export function workspace(TMP) {
   }
 
   async function agent(id, o) {
+    vet(id, o.home ?? homedir());
     const spec = AGENTS[id];
     const added = o.ctx ? attach(id, o.cwd, o.ctx) : { tops: [], args: [] };
     const argv = [...spec.args(o), ...added.args];
@@ -406,12 +425,14 @@ export function workspace(TMP) {
   function listed(id, o = {}) {
     const spec = AGENTS[id];
     if (!spec.list) return { known: false, set: false, out: false };
+    vet(id, o.home ?? homedir());
     const r = spawnSync(o.bin ?? spec.bin, spec.list, { cwd: project('neutral'), env: { ...calm(o.home), ...(typeof spec.env === 'function' ? {} : spec.env) }, input: '', encoding: 'utf8', timeout: 90000 });
     const text = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
     return { known: r.status === 0, set: /agent-ctx/i.test(text), out: SIGN_IN.test(text) };
   }
 
   async function free(id, o = {}) {
+    if (id !== 'goose') vet(id, o.home ?? homedir());
     const text = id === 'goose' ? await (await fetch(OPENROUTER, { signal: AbortSignal.timeout(40000) })).text() : (spawnSync(o.bin ?? AGENTS[id].bin, ['models', '--verbose'], { cwd: project('neutral'), env: { ...calm(o.home), ...AGENTS[id].env }, input: '', encoding: 'utf8', timeout: 90000 }).stdout ?? '');
     const list = zero(id, text);
     return { free: list, picked: WANTED[id].find((m) => list.includes(m)) ?? null };

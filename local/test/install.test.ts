@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import { dirname, join, relative, sep, win32 } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { relaxed } from '../src/edit.ts';
 import { read } from '../src/hook.ts';
-import { apply, connected, detect, plan, unplan, type Agent, type Change, type Paths } from '../src/install.ts';
+import { pathToFileURL } from 'node:url';
+import { apply, connected, detect, holds, plan, unplan, type Agent, type Change, type Paths } from '../src/install.ts';
+
+interface Ran { argv: string[]; home: string }
+interface Harness {
+  shut(id: string, home?: string): string | null;
+  workspace(tmp: string): {
+    claude(name: string, o: Record<string, unknown>): Promise<{ code: number | null }>;
+    agent(id: string, o: Record<string, unknown>): Promise<{ code: number | null }>;
+  };
+}
+const HARNESS = (await import(pathToFileURL(join(import.meta.dirname, '..', 'harness.mjs')).href)) as Harness;
 
 type Files = Record<string, unknown>;
 
@@ -1648,6 +1659,106 @@ describe('files', () => {
       assert.doesNotMatch(line, /\n|\b(it|its|itself|them|they|this|that|those)\b|[\u2013\u2014;()]| - /i, line);
       assert.match(line, /\.$/, line);
     }
+  });
+});
+
+describe('real home', () => {
+  test('holds names each settings file with an agent-ctx entry of every later and newer agent, whatever the program path', (t) => {
+    for (const kit of [desktopKit, cursorKit, geminiKit, codexKit, antigravityKit, grokKit, museKit, ...LATER]) {
+      const p = make(t);
+      seed(kit, p);
+      assert.deepEqual(holds(kit.agent, p), [], kit.agent);
+      const written = [...new Set(connect(kit.agent, p).filter((change) => change.file).map((change) => change.file))].sort();
+      assert.deepEqual(holds(kit.agent, p).sort(), written, kit.agent);
+      assert.deepEqual(holds(kit.agent, { ...p, app: MOVED, node: '' }).sort(), written, kit.agent);
+    }
+    const p = make(t);
+    put(join(p.home, OPEN), OPEN_TEXT);
+    assert.deepEqual(holds('opencode', p), []);
+    connect('opencode', p);
+    assert.deepEqual(holds('opencode', p), [join(p.home, OPEN)]);
+    put(join(p.home, '.kiro/settings/mcp.json'), { mcpServers: { 'agent-ctx': { url: 'https://ctx.example/mcp' } } });
+    assert.deepEqual(holds('kiro', p), [join(p.home, '.kiro/settings/mcp.json')]);
+  });
+
+  test('holds names the Claude Code files of a server, of hooks and of the enabled plugin agent-ctx', (t) => {
+    const p = { ...make(t), app: '/opt/agent-ctx/app/agent-ctx', node: '' };
+    const record = join(p.home, '.claude/plugins/installed_plugins.json');
+    const settings = join(p.home, '.claude/settings.json');
+    assert.deepEqual(holds('claude-code', p), []);
+    put(record, { version: 2, plugins: { 'agent-ctx@agent-ctx': [{ scope: 'user' }] } });
+    assert.deepEqual(holds('claude-code', p), [record]);
+    put(settings, { enabledPlugins: { 'agent-ctx@agent-ctx': false } });
+    assert.deepEqual(holds('claude-code', p), []);
+    put(settings, { enabledPlugins: { 'agent-ctx@agent-ctx': true, 'formatter@tools': false } });
+    assert.deepEqual(holds('claude-code', p), [record]);
+    put(record, { version: 2, plugins: { 'formatter@tools': [{ scope: 'user' }] } });
+    assert.deepEqual(holds('claude-code', p), []);
+    fs.rmSync(join(p.home, '.claude'), { recursive: true });
+    apply(plan('claude-code', p).filter((change) => !change.run));
+    assert.deepEqual(holds('claude-code', p), [settings]);
+    put(join(p.home, '.claude.json'), { mcpServers: { 'agent-ctx': { type: 'stdio', command: p.app, args: ['mcp', '--agent', 'claude-code'], env: {} } } });
+    assert.deepEqual(holds('claude-code', p), [join(p.home, '.claude.json'), settings]);
+    put(join(p.home, '.claude.json'), { mcpServers: { 'agent-ctx': { type: 'http', url: 'https://ctx.example/mcp' } } });
+    assert.deepEqual(holds('claude-code', p), [join(p.home, '.claude.json'), settings]);
+  });
+
+  test('a start of the harness with a home that has an agent-ctx entry stops before the program with one line, and Claude Code hooks alone are left out by --setting-sources project', async (t) => {
+    const tmp = fs.mkdtempSync(join(os.tmpdir(), 'agent-ctx-harness-'));
+    t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const home = join(tmp, 'home');
+    const record = join(tmp, 'ran.txt');
+    const stub = join(tmp, 'stub');
+    fs.writeFileSync(stub, `#!/bin/sh\nprintf '%s\\n' "$HOME" "$@" > '${record}'\n`);
+    fs.chmodSync(stub, 0o755);
+    const cwd = join(tmp, 'work');
+    const ctx = join(tmp, 'memory');
+    for (const dir of [home, cwd]) fs.mkdirSync(dir, { recursive: true });
+    const ws = HARNESS.workspace(tmp);
+    const ran = (): Ran | null => {
+      if (!fs.existsSync(record)) return null;
+      const [first, ...argv] = text(record).trim().split('\n');
+      fs.rmSync(record);
+      return { home: first, argv };
+    };
+    const claude = { cwd, ctx, bin: stub, home, tools: ['Read'], prompt: 'Add the gust filter', timeout: 30000 };
+    const kiro = { cwd, ctx, side: join(tmp, 'side'), bin: stub, home, prompt: 'Add the gust filter', log: join(tmp, 'logs', 'kiro.jsonl'), timeout: 30000 };
+    assert.deepEqual([HARNESS.shut('claude-code', home), HARNESS.shut('kiro', home)], [null, null]);
+    await ws.claude('clean', claude);
+    assert.equal(ran()?.home, home);
+    const p: Paths = { home, app: join(home, '.agent-ctx', 'app', 'agent-ctx'), node: '', platform: 'darwin' };
+    apply(plan('claude-code', p).filter((change) => !change.run));
+    assert.equal(HARNESS.shut('claude-code', home), null);
+    await ws.claude('hooks', claude);
+    const seen = ran();
+    assert.equal(seen?.home, home);
+    assert.equal(seen?.argv[seen.argv.indexOf('--setting-sources') + 1], 'project');
+    put(join(home, '.claude.json'), { mcpServers: { 'agent-ctx': { type: 'stdio', command: p.app, args: ['mcp', '--agent', 'claude-code'], env: { MARK: 'inside-the-file' } } } });
+    const line = 'Claude Code is not started, because ~/.claude.json has an agent-ctx entry and no flag of the vendor is documented for leaving that entry out of one run.';
+    assert.equal(HARNESS.shut('claude-code', home), line);
+    await assert.rejects(ws.claude('server', claude), { message: line });
+    assert.equal(ran(), null);
+    apply(plan('kiro', p));
+    const named = 'Kiro is not started, because ~/.kiro/settings/mcp.json and ~/.kiro/hooks/agent-ctx.json have an agent-ctx entry and no flag of the vendor is documented for leaving that entry out of one run.';
+    assert.equal(HARNESS.shut('kiro', home), named);
+    await assert.rejects(ws.agent('kiro', kiro), { message: named });
+    assert.deepEqual([ran(), fs.existsSync(join(cwd, '.kiro'))], [null, false]);
+    assert.equal(HARNESS.shut('kiro', join(tmp, 'elsewhere')), null);
+  });
+
+  test('the proofs with Claude Code and a real run of the bench stop with one line before any start when the home has the plugin agent-ctx', (t) => {
+    const tmp = fs.mkdtempSync(join(os.tmpdir(), 'agent-ctx-scripts-'));
+    t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const home = join(tmp, 'home');
+    put(join(home, '.claude/plugins/installed_plugins.json'), { version: 2, plugins: { 'agent-ctx@agent-ctx': [{ scope: 'user' }] } });
+    const line = 'Claude Code is not started, because ~/.claude/plugins/installed_plugins.json has an agent-ctx entry and no flag of the vendor is documented for leaving that entry out of one run.';
+    const go = (script: string, args: string[]): unknown[] => {
+      const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', script), ...args], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, E2E_TMP: tmp }, timeout: 60000 });
+      return [r.status, r.stdout, r.stderr];
+    };
+    assert.deepEqual(go('e2e.mjs', ['2', '3']), [1, `${line}\n`, '']);
+    assert.deepEqual(go('bench.mjs', ['haiku', join(tmp, 'rows.json')]), [1, `${line}\n`, '']);
+    assert.deepEqual(fs.readdirSync(tmp).sort(), ['home']);
   });
 });
 

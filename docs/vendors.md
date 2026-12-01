@@ -134,7 +134,7 @@ A type of `stdio` written by Visual Studio Code stays as found, since both spell
       }
     }
 
-Since the output of a submitted prompt is dropped, the prompt is stored on `userPromptSubmitted`, and the memory for that prompt arrives with the first `postToolUse` that follows, as in the Grok Build desktop app. `postToolUse` has no matcher, so the memory arrives after a tool of any kind. `sessionStart` takes `additionalContext` as well, but the sources there are `startup`, `resume` and `new`, and text from agent-ctx is given at a session start only after a clear or a compaction, so no `sessionStart` hook is written. No variable of a session is documented. A file named `agent-ctx.json` with a hook of another program is left alone with one printed line, and at an uninstall the file is removed, together with the folder `~/.copilot/hooks` when the install made that folder.
+Since the output of a submitted prompt is dropped, the prompt is stored on `userPromptSubmitted`, and the memory for that prompt arrives with the first `postToolUse` that follows, as in the Grok Build desktop app. `postToolUse` has no matcher, so the memory arrives after a tool of any kind. `sessionStart` has `additionalContext` as an output as well, but the sources there are `startup`, `resume` and `new`, and text from agent-ctx is given at a session start only after a clear or a compaction, so no `sessionStart` hook is written. No variable of a session is documented. A file named `agent-ctx.json` with a hook of another program is left alone with one printed line, and at an uninstall the file is removed, together with the folder `~/.copilot/hooks` when that folder was made by the install.
 
 ### Devin
 
@@ -165,7 +165,7 @@ The hook pages were read again on 2026-11-30. A global hook file is any `.json` 
       ]
     }
 
-The memory arrives with each prompt as plain stdout, so no `SessionStart` hook is written. A file named `agent-ctx.json` with a hook of another program is left alone with one printed line, and at an uninstall the file is removed, together with the folder `~/.kiro/hooks` when the install made that folder.
+The memory arrives with each prompt as plain stdout, so no `SessionStart` hook is written. A file named `agent-ctx.json` with a hook of another program is left alone with one printed line, and at an uninstall the file is removed, together with the folder `~/.kiro/hooks` when that folder was made by the install.
 
 ### Junie
 
@@ -175,7 +175,7 @@ Hooks are part of the Early Access Program, so no hook is written. For a later v
 
 The pages of both versions were read again on 2026-11-30, and the pages of version 1 lie under https://opencode.ai/v1/docs in the table below. In version 2 a server name directly under `mcp` is not read, `disabled` is used in place of `enabled`, and a local entry may also have `cwd`, `codemode`, `protocol` and `pool`. In version 1 a local entry lies directly under `mcp`, as in the cross bench of 2026-11-29 with OpenCode 1.19.6, where 18 of 18 details were carried through such an entry. On the command page of version 1, `--version` and `-v` are named for the version number, and the output of OpenCode 1.19.6 is the one line `1.19.6`. In the help of `opencode mcp add` on that version, `--url`, `--env` and `--header` are the only options, with no `--global` and no command form.
 
-So the program `opencode` found first on PATH, or else `~/.opencode/bin/opencode`, is started with `--version`, a wait of 5 seconds and no shell, and the major version is taken from the one line in the form of a version. For version 1 the entry `{ "type": "local", "command": ["PROGRAM", "mcp", "--agent", "opencode"], "enabled": true }` is placed under `mcp`, and for version 2 the entry `{ "type": "local", "command": ["PROGRAM", "mcp", "--agent", "opencode"] }` under `mcp.servers`, both through the text edit that keeps every other byte and every comment. With no version known, the entry of version 2 is written only into a file that already has an object under `mcp.servers`, and in every other case nothing is written and one printed line contains the JSON entry of each version to add by hand. The vendor command `opencode mcp add agent-ctx --global -- PROGRAM mcp --agent opencode` is printed only for version 2, where that form is documented. Two settings files side by side are left alone. At an uninstall the entry is removed from both places, whatever the version.
+So the program `opencode` found first on PATH, or else `~/.opencode/bin/opencode`, is started with `--version`, a wait of 5 seconds and no shell, and the major version is taken from the one line in the form of a version. For version 1 the entry `{ "type": "local", "command": ["PROGRAM", "mcp", "--agent", "opencode"], "enabled": true }` is placed under `mcp`, and for version 2 the entry `{ "type": "local", "command": ["PROGRAM", "mcp", "--agent", "opencode"] }` under `mcp.servers`, both through the text edit in which every other byte and every comment stay as found. With no version known, the entry of version 2 is written only into a file that already has an object under `mcp.servers`, and in every other case nothing is written and one printed line contains the JSON entry of each version to add by hand. The vendor command `opencode mcp add agent-ctx --global -- PROGRAM mcp --agent opencode` is printed only for version 2, where that form is documented. Two settings files side by side are left alone. At an uninstall the entry is removed from both places, whatever the version.
 
 ### Zed and Amp
 
@@ -215,6 +215,10 @@ The table written by the installer has the form below and is added at the end of
 
 A hook is one `[[hooks]]` table in `~/.vibe/hooks.toml` with `name`, `type` and `command`. The installer writes four such tables, `agent-ctx` for `pre_agent`, `agent-ctx-start` for `session_start`, `agent-ctx-tool` for `post_tool` and `agent-ctx-reply` for `post_agent`, since in the real program of 2026-11-29 the tools of a server lie behind a tool search and the instructions of a server are not shown to the model, so the memory reaches the model through the `pre_agent` hook alone. The stdin has `session_id`, `parent_session_id`, `transcript_path`, `cwd` and `hook_event_name`. The type `pre_agent` has `prompt` and comes once per turn, and `post_agent` has `response_text`. Text for the model is returned on `pre_agent` and `session_start` as `{ "hook_specific_output": { "additional_context": "TEXT" } }`, and any other text on stdout counts as a failed hook. In the real program the value of `hook_event_name` equals the type of the hook, `post_tool` has `tool_name` such as `file_system.write_file` or `file_system.bash`, `tool_input` and `tool_status`, and `session_start` has `source` and `model`.
 
+## Runs with the real home folder
+
+In proofs 2, 3 and 4 of local/e2e.mjs and in the real runs of local/bench.mjs, agent programs are started with the real home folder, and the flags for leaving the global servers and hooks out of one run were read on 2026-11-30. In Claude Code the user settings are left out with `--setting-sources project`, together with the hooks in `~/.claude/settings.json`. With `--strict-mcp-config` the servers of `~/.claude.json` and of every plugin are left out, the plugin of the run included, and with `--bare` or `--safe-mode` every plugin, hook and server is left out. An installed plugin with no entry in `enabledPlugins` is enabled through the default value of `defaultEnabled`. In GitHub Copilot one server is left out by name with `--disable-mcp-server NAME`, the server of the run under the same name included, and `disableAllHooks` is a key in a file and no flag. For Kiro, OpenCode, goose, Antigravity, Mistral Vibe and the Grok Build desktop app no such flag is named on the pages read, and with `--pure` of OpenCode only external plugins are left out. So a run is stopped before the start when an entry named agent-ctx is found by the reader of the installer, apart from Claude Code hooks in `~/.claude/settings.json`.
+
 ## Pages
 
 | Product | Page | Publisher | Read on |
@@ -222,7 +226,7 @@ A hook is one `[[hooks]]` table in `~/.vibe/hooks.toml` with `name`, `type` and 
 | Antigravity | https://antigravity.google/docs/cli/gcli-migration.md | Google | 2026-11-27 |
 | Antigravity | https://antigravity.google/docs/mcp.md | Google | 2026-11-27 |
 | Antigravity | https://antigravity.google/docs/hooks.md | Google | 2026-11-27 |
-| Antigravity | https://antigravity.google/docs/cli/reference.md | Google | 2026-11-27 |
+| Antigravity | https://antigravity.google/docs/cli/reference.md | Google | 2026-11-30 |
 | Antigravity | https://antigravity.google/docs/cli/using.md | Google | 2026-11-27 |
 | Antigravity | https://antigravity.google/docs/cli/troubleshooting.md | Google | 2026-11-27 |
 | Antigravity | https://antigravity.google/docs/getting-started.md | Google | 2026-11-27 |
@@ -284,4 +288,13 @@ A hook is one `[[hooks]]` table in `~/.vibe/hooks.toml` with `name`, `type` and 
 | Droid | https://docs.factory.com/harness/hooks | Factory | 2026-11-28 |
 | Mistral Vibe | https://docs.mistral.ai/vibe/code/cli/mcp-servers | Mistral AI | 2026-11-28 |
 | Mistral Vibe | https://docs.mistral.ai/vibe/code/cli/hooks | Mistral AI | 2026-11-28 |
-| Mistral Vibe | https://docs.mistral.ai/vibe/code/cli/configuration | Mistral AI | 2026-11-28 |
+| Mistral Vibe | https://docs.mistral.ai/vibe/code/cli/configuration | Mistral AI | 2026-11-30 |
+| Claude Code | https://code.claude.com/docs/en/cli-reference | Anthropic | 2026-11-30 |
+| Claude Code | https://code.claude.com/docs/en/hooks | Anthropic | 2026-11-30 |
+| Claude Code | https://code.claude.com/docs/en/settings-reference | Anthropic | 2026-11-30 |
+| Claude Code | https://code.claude.com/docs/en/headless | Anthropic | 2026-11-30 |
+| GitHub Copilot | https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference | GitHub | 2026-11-30 |
+| Kiro | https://kiro.dev/docs/reference/cli-commands | Amazon Web Services | 2026-11-30 |
+| Kiro | https://kiro.dev/docs/cli/headless | Amazon Web Services | 2026-11-30 |
+| goose | https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/goose-cli-commands.md | Agentic AI Foundation | 2026-11-30 |
+| Grok Build | https://cursor.com/docs/cli/reference/parameters | Cursor | 2026-11-30 |

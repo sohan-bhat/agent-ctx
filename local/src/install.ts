@@ -976,6 +976,18 @@ export function connected(agent: Agent, p: Paths): boolean {
   return plan(agent, p).every((change) => !change.file && !change.run);
 }
 
+function enabled(p: Paths): boolean {
+  if (plugin(p, true).length) return false;
+  const flags = dig(loose(load(join(p.home, '.claude', 'settings.json'), p)), 'enabledPlugins');
+  return !(isObj(flags) && Object.entries(flags).some(([key, on]) => key.split('@')[0] === NAME && on === false));
+}
+
+export function holds(agent: Agent, p: Paths): string[] {
+  const files = unplan(agent, p).flatMap((change) => (change.folder ? [] : change.run ? (change.run[1] === 'mcp' ? [join(p.home, '.claude.json')] : []) : [change.file]));
+  if (agent === 'claude-code' && enabled(p)) files.unshift(join(p.home, '.claude', 'plugins', 'installed_plugins.json'));
+  return [...new Set(files)];
+}
+
 function remember(file: string, note: Note, folders: string[] = []): void {
   const all = loose(read(note.record));
   const book: Obj = isObj(all) ? { ...all } : {};
