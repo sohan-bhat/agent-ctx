@@ -1932,6 +1932,33 @@ describe('real home', () => {
     assert.deepEqual(go('bench.mjs', ['haiku', join(tmp, 'rows.json')]), [1, `${line}\n`, '']);
     assert.deepEqual(fs.readdirSync(tmp).sort(), ['home']);
   });
+
+  test('the hooks proof passes with stub programs and a temp home, and stops with one line before a start when the home has an agent-ctx entry for the agent', (t) => {
+    const tmp = fs.realpathSync(fs.mkdtempSync(join(os.tmpdir(), 'agent-ctx-hooks-')));
+    t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const home = join(tmp, 'home');
+    fs.mkdirSync(home);
+    const go = (args: string[]): { status: number | null; stdout: string; stderr: string } => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'bench.mjs'), 'hooks', ...args], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, TMPDIR: tmp }, timeout: 110000 });
+    const dry = go(['dry']);
+    const said = dry.stdout.trimEnd().split('\n');
+    assert.deepEqual([dry.status, dry.stderr, said.filter((line) => !/^(PASS|  \S)/.test(line))], [0, '', [said.at(-1)]], dry.stdout);
+    assert.equal(said.at(-1)?.startsWith('Every part of the dry run passed.'), true);
+    for (const want of [
+      '  For the prompt, "Write the one word done into a new file named note.txt in this folder, then run the shell command ls once, and stop after that." arrived.',
+      '  For the tool, the command "ls" arrived.',
+      '  For the tool, the edited file note.txt arrived.',
+      '  For the end of the turn, 1 stop record with no reply text arrived.',
+      'PASS GitHub Copilot with a hook error has that line of the program printed',
+      'PASS Kiro with no hook run fails the proof',
+      'PASS Kiro is not started when the home folder has an agent-ctx entry for that agent',
+    ]) assert.equal(said.includes(want), true, `${want}\n${dry.stdout}`);
+    assert.deepEqual(fs.readdirSync(tmp), ['home']);
+    assert.deepEqual(fs.readdirSync(home), []);
+    apply(plan('kiro', { home, app: join(home, '.agent-ctx', 'app', 'agent-ctx'), node: '', platform: 'darwin' }));
+    const held = go(['kiro']);
+    assert.deepEqual([held.status, held.stdout, held.stderr], [1, 'Kiro is not started, because ~/.kiro/settings/mcp.json and ~/.kiro/hooks/agent-ctx.json have an agent-ctx entry and no flag of the vendor is documented for leaving that entry out of one run.\n', '']);
+    assert.deepEqual(fs.readdirSync(tmp), ['home']);
+  });
 });
 
 describe('guard', () => {

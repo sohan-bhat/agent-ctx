@@ -1693,6 +1693,130 @@ async function crossDry(words) {
   return failed ? 1 : 0;
 }
 
+const PROVEN = ['copilot', 'kiro'];
+const CHORE = 'Write the one word done into a new file named note.txt in this folder, then run the shell command ls once, and stop after that.';
+const FAULT = /error|fail|invalid|denied|timed out|timeout|not found|could not|cannot|skipp|reject|warn/i;
+const PLACED = { copilot: ['.github', 'hooks', 'agent-ctx.json'], kiro: ['.kiro', 'hooks', 'agent-ctx.json'] };
+const PLANNED = { copilot: ['-p', '--allow-all-tools', '--output-format', 'json', '--no-auto-update'], kiro: ['chat', '--no-interactive', '--trust-all-tools', '--trust-workspace'] };
+
+function played(id, how, record, argv) {
+  const cwd = process.cwd();
+  const file = join(cwd, ...PLACED[id]);
+  const made = json(file);
+  const prompt = id === 'copilot' ? next(argv, '-p') : argv.at(-1);
+  const missing = PLANNED[id].filter((word) => !argv.includes(word));
+  const extra = argv.filter((word) => ['--additional-mcp-config', '--require-mcp-startup'].includes(word));
+  if (missing.length || extra.length || !prompt || !made) {
+    process.stderr.write(`The command line is not the planned one, without ${missing.join(' ') || 'a prompt or a hook file'}${extra.length ? ` and with ${extra.join(' ')}` : ''}.\n`);
+    process.exit(2);
+  }
+  const fire = (command, event) => spawnSync('/bin/sh', ['-c', command], { cwd, env: { PATH: process.env.PATH, HOME: process.env.HOME }, input: JSON.stringify(event), encoding: 'utf8', timeout: 20000 });
+  const talk = `stub-${process.pid}`;
+  const note = join(cwd, 'note.txt');
+  if (how === 'broken') process.stderr.write(id === 'copilot' ? `! Invalid hook configuration in ${file}: version must be 1\n` : 'The hook agent-ctx failed with exit code 127\n');
+  if (how === 'able' && id === 'copilot') {
+    const said = { sessionId: talk, timestamp: Date.now(), cwd };
+    fire(made.hooks.userPromptSubmitted[0].bash, { ...said, prompt });
+    writeFileSync(note, 'done\n');
+    fire(made.hooks.postToolUse[0].bash, { ...said, toolName: 'create', toolArgs: JSON.stringify({ path: note }), toolResult: { resultType: 'success' } });
+    fire(made.hooks.postToolUse[0].bash, { ...said, toolName: 'bash', toolArgs: JSON.stringify({ command: 'ls' }), toolResult: { resultType: 'success' } });
+    fire(made.hooks.agentStop[0].bash, { ...said, transcriptPath: '', stopReason: 'end_turn' });
+  }
+  if (how === 'able' && id === 'kiro') {
+    const run = (trigger, more) => fire(made.hooks.find((hook) => hook.trigger === trigger).action.command, { hook_event_name: trigger, cwd, session_id: talk, ...more });
+    run('UserPromptSubmit', { prompt });
+    writeFileSync(note, 'done\n');
+    run('PostToolUse', { tool_name: 'fs_write', tool_input: { path: note }, tool_response: {} });
+    run('Stop', {});
+  }
+  writeFileSync(record, JSON.stringify({ home: process.env.HOME, files: Object.keys(snapshot(cwd)).filter((name) => !name.endsWith('/')).sort() }));
+  process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'success', result: 'The note is written.' })}\n`);
+}
+
+async function proven(ws, id, o = {}) {
+  const name = AGENTS[id].name;
+  const held = shut(id, o.home);
+  if (held) return { pass: false, held, lines: [held] };
+  const key = `hooks-${id}-${o.how ?? 'real'}`;
+  const cwd = ws.project(key, { 'README.md': '# Notes\n' });
+  git(cwd, 'init', '-q');
+  git(cwd, 'add', '-A');
+  git(cwd, 'commit', '-q', '-m', 'Start');
+  const [ctx, side] = [join(TMP, 'memory', key), join(TMP, 'side', key)];
+  for (const dir of [ctx, side]) mkdirSync(dir, { recursive: true });
+  const run = await ws.agent(id, { cwd, ctx, side, part: 'hooks', prompt: CHORE, bin: o.bin, home: o.home, timeout: o.timeout ?? 300000, log: join(TMP, 'hooks', `${key}.jsonl`) });
+  const got = existsSync(join(ctx, 'memory.db')) ? ws.rows(ctx, 'SELECT e.t AS t, e.text AS text, e.path AS path FROM events e JOIN sessions s ON s.id = e.session WHERE s.agent = ? ORDER BY e.at', id) : [];
+  const stored = ws.stored(ctx, id);
+  const of = (...kinds) => got.filter((row) => kinds.includes(row.t));
+  const shown = (rows, none) => (rows.length ? rows.map((row) => (row.t === 'edit' ? `the edited file ${relative(cwd, row.path) || row.path}` : row.t === 'command' ? `the command ${JSON.stringify(row.text)}` : JSON.stringify(row.text ?? ''))).join(' and ') : none);
+  const faults = `${run.err}\n${run.out}`.split('\n').filter((row) => /hook/i.test(row) && FAULT.test(row)).map((row) => row.trim().slice(0, 300));
+  const state = verdict(run);
+  const lines = [
+    `${got.length ? 'PASS' : 'FAIL'} ${name} ${got.length ? `sent ${got.length} ${got.length === 1 ? 'record' : 'records'} of ${stored.sessions} ${stored.sessions === 1 ? 'session' : 'sessions'} through the hook file ${PLACED[id].join('/')}` : 'sent no record through a hook'}, and the program ended with ${state ?? 'exit 0'} after ${(run.ms / 1000).toFixed(0)} s.`,
+    `For the prompt, ${shown(of('prompt'), 'nothing')} arrived.`,
+    `For the tool, ${shown(of('edit', 'command'), 'nothing')} arrived.`,
+    `For the end of the turn, ${of('stop').length ? `${of('stop').length} stop ${of('stop').length === 1 ? 'record' : 'records'} with ${of('stop').some((row) => row.text) ? `the reply ${shown(of('stop').filter((row) => row.text), '')}` : 'no reply text'}` : 'nothing'} arrived.`,
+    ...(faults.length ? [`${faults.length} ${faults.length === 1 ? 'line' : 'lines'} of ${name} with a hook error follow.`, ...faults.slice(0, 20)] : [`No line of ${name} has a hook error.`]),
+  ];
+  return { pass: got.length > 0, lines: lines.map(scrub), got, faults, cwd, argv: run.argv };
+}
+
+async function hooks(words) {
+  const dry = words.includes('dry');
+  const ids = PROVEN.filter((id) => !words.some((word) => PROVEN.includes(word)) || words.includes(id));
+  const ws = open(mkdtempSync(join(realpathSync(tmpdir()), 'bench-')));
+  const before = existsSync(join(homedir(), '.agent-ctx'));
+  let failed = 0;
+  if (!dry) {
+    for (const id of ids) {
+      const done = await proven(ws, id);
+      if (!done.pass) failed++;
+      console.log(done.lines.join('\n'));
+    }
+    if (existsSync(join(homedir(), '.agent-ctx')) !== before) console.log(`${join(homedir(), '.agent-ctx')} appeared during the run.`);
+    if (process.env.E2E_KEEP) console.log(`The temp folder ${TMP} is kept.`);
+    else rmSync(TMP, { recursive: true, force: true });
+    return failed ? 1 : 0;
+  }
+  const home = join(TMP, 'home');
+  const say = (pass, line) => {
+    if (!pass) failed++;
+    console.log(`${pass ? 'PASS' : 'FAIL'} ${line}`);
+  };
+  const stub = (id, how) => {
+    const file = join(TMP, `${id}-${how}`);
+    writeFileSync(file, `#!/bin/sh\nexec '${process.execPath}' '${SELF}' played ${id} ${how} '${join(TMP, `seen-${id}-${how}.json`)}' "$@"\n`);
+    chmodSync(file, 0o755);
+    return file;
+  };
+  for (const id of ids) {
+    const name = AGENTS[id].name;
+    const able = await proven(ws, id, { bin: stub(id, 'able'), home, how: 'able', timeout: 60000 });
+    const seen = json(join(TMP, `seen-${id}-able.json`));
+    const kinds = able.got?.map((row) => row.t) ?? [];
+    const tool = id === 'copilot' ? able.got?.some((row) => row.t === 'command' && row.text === 'ls') : able.got?.some((row) => row.t === 'edit' && row.path === join(able.cwd, 'note.txt'));
+    console.log(able.lines.map((line) => `  ${line}`).join('\n'));
+    say(able.pass && seen?.home === home && same(seen.files, ['README.md', 'note.txt', PLACED[id].join('/')].sort()), `${name} got the hook file of the installer alone in the temp project, with no server and the temp home`);
+    say(able.got?.find((row) => row.t === 'prompt')?.text === CHORE && !!tool && kinds.includes('stop') && !able.faults.length, `${name} with every hook run and no memory folder handed down has the prompt, the ${id === 'copilot' ? 'command' : 'edited file'} and the end of the turn in the temp memory`);
+    const mute = await proven(ws, id, { bin: stub(id, 'mute'), home, how: 'mute', timeout: 60000 });
+    say(!mute.pass && mute.lines[0].startsWith(`FAIL ${name} sent no record through a hook`) && mute.lines.at(-1) === `No line of ${name} has a hook error.`, `${name} with no hook run fails the proof`);
+    const broken = await proven(ws, id, { bin: stub(id, 'broken'), home, how: 'broken', timeout: 60000 });
+    say(!broken.pass && broken.faults.length === 1 && broken.lines.at(-1) === broken.faults[0] && /hook/i.test(broken.faults[0]), `${name} with a hook error has that line of the program printed`);
+  }
+  say(!Object.keys(tree(home)).length, 'the home folder of the stubs has no file after every run');
+  const taken = join(TMP, 'taken');
+  for (const dir of ['.copilot', '.kiro']) mkdirSync(join(taken, dir), { recursive: true });
+  spawnSync(process.execPath, [MAIN, 'install', '--yes'], { env: { PATH: '/usr/bin:/bin', HOME: taken, AGENT_CTX_HOME: join(TMP, 'state') }, input: '', encoding: 'utf8', timeout: 60000 });
+  for (const id of ids) {
+    const stopped = await proven(ws, id, { bin: stub(id, 'guard'), home: taken, how: 'guard', timeout: 60000 });
+    say(!stopped.pass && stopped.held === shut(id, taken) && !!stopped.held && !existsSync(join(TMP, `seen-${id}-guard.json`)), `${AGENTS[id].name} is not started when the home folder has an agent-ctx entry for that agent`);
+  }
+  say(existsSync(join(homedir(), '.agent-ctx')) === before, 'no memory folder appeared in the real home folder');
+  rmSync(TMP, { recursive: true, force: true });
+  console.log(failed ? `${failed} parts of the dry run failed.` : 'Every part of the dry run passed. The real proof starts with node local/bench.mjs hooks, or with copilot or kiro after that word for one program.');
+  return failed ? 1 : 0;
+}
+
 function hooked(file, agent) {
   if (!existsSync(file)) return undefined;
   const room = mkdtempSync(join(tmpdir(), 'look-'));
@@ -1765,6 +1889,8 @@ function crossTable(data, earlier) {
 const [mode, ...rest] = process.argv.slice(2);
 if (mode === 'stub') stub(rest[0], rest.slice(1));
 else if (mode === 'actor') actor(rest[0], rest[1], rest[2], rest.slice(3));
+else if (mode === 'played') played(rest[0], rest[1], rest[2], rest.slice(3));
+else if (mode === 'hooks') process.exit(await hooks(rest));
 else if (mode === 'context' && rest[0] === 'check') process.exit(deepCheck());
 else if (mode === 'context' && rest[0] === 'rescore' && rest[1]) rescore(resolve(rest[1]));
 else if (mode === 'context' && rest[0] === 'table' && rest[1]) console.log(contextTable(JSON.parse(readFileSync(resolve(rest[1]), 'utf8'))));
@@ -1777,6 +1903,6 @@ else if (mode === 'table' && rest[0]) console.log(table(JSON.parse(readFileSync(
 else if (['haiku', 'sonnet'].includes(mode) && rest[0]) await real(mode, resolve(rest[0]), rest.slice(1));
 else if (!mode || mode === 'dry') process.exit(await dry());
 else {
-  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with eleven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run, cross reread FILE to read the kept transcripts again and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run.');
+  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with eleven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run, cross reread FILE to read the kept transcripts again and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run. The word hooks is for the proof of the hook files of GitHub Copilot and Kiro, as hooks dry with stubs and hooks alone for one short session of each real program.');
   process.exit(1);
 }

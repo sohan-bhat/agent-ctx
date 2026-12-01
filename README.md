@@ -102,6 +102,8 @@ The memory handed to the next agent held all 18 rules in the words of the person
     node local/bench.mjs table FILE.json         the table from the rows in FILE.json
     node local/bench.mjs cross dry               the test with twelve more agent programs, with stubs in place of the programs
     node local/bench.mjs cross FILE.json         three projects with the real programs of eleven more agents
+    node local/bench.mjs hooks dry               the proof of the Copilot and Kiro hook files, with stubs in place of the programs
+    node local/bench.mjs hooks                   one short session of the real GitHub Copilot and Kiro programs with the hook files alone
     node local/bench.mjs context check           the scoring of the six rules, with no agent program
     node local/bench.mjs context FILE.json       the three tasks of six rules with the real programs
     node local/bench.mjs context table FILE.json the table from the rows in FILE.json
