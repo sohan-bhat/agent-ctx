@@ -49,7 +49,7 @@ export interface Frame {
   strokes: Stroke[];
   leaders: Stroke[];
   places: Stroke[];
-  panes: { at: V3; size: [number, number] }[];
+  panes: { at: V3; size: [number, number]; thick: number }[];
   dots: Dot[];
   live: { id: string; at: V3 } | null;
   sheets: number;
@@ -563,7 +563,7 @@ export function at(p: Plan, time: number, rewind = false, slid: Slid[] = []): Fr
     const loose = g.pending || time < g.solid;
     const high = Math.max(0.02, GATE.high * e);
     boxes.push(...frameOf(`gate${g.item!.id}`, g.item!.id, g.x, p.gateZ, p.deep, high, 'lime', !loose));
-    panes.push({ at: [g.x, high / 2, p.gateZ], size: [p.deep * 2, high] });
+    panes.push({ at: [g.x, high / 2, p.gateZ], size: [p.deep * 2, high], thick: HAIR });
   }
 
   for (const s of p.sheets) {

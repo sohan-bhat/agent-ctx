@@ -150,6 +150,7 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
   const bodies = useRef<Record<(typeof KINDS)[number], InstancedMesh | null>>({ gray: null, blue: null, pink: null });
   const dots = useRef<InstancedMesh>(null);
   const panes = useRef<InstancedMesh>(null);
+  const glassAt = useRef<Frame['panes']>([]);
   const first = loop ? (loop.still ? loop.end : loop.start) : time;
   const clock = useRef(first);
   const aim = useRef(first);
@@ -277,15 +278,10 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
       d.setMatrixAt(i, M.compose(P, FLAT, S));
       d.setColorAt(i, tones[dot.tone]);
     });
-    f.panes.forEach((pane, i) => {
-      P.set(pane.at[0], pane.at[1], pane.at[2]);
-      S.set(pane.size[0], pane.size[1], 1);
-      glass.setMatrixAt(i, M.compose(P, UPRIGHT, S));
-    });
+    glassAt.current = f.panes;
     for (const kind of KINDS) meshes[kind].count = used[kind];
     d.count = f.dots.length;
-    glass.count = f.panes.length;
-    for (const mesh of [gray, blue, pink, d, glass]) {
+    for (const mesh of [gray, blue, pink, d]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.boundingSphere = null;
     }
@@ -315,6 +311,18 @@ export function Drawing({ plan, time, palette, pointing, reduced, shown, loop, o
     if (dirty.current || sliding) {
       dirty.current = false;
       draw();
+    }
+    const glass = panes.current;
+    if (glass) {
+      const away = Math.sign(camera.getWorldDirection(P).x) || 1;
+      glassAt.current.forEach((pane, i) => {
+        P.set(pane.at[0] + away * pane.thick, pane.at[1], pane.at[2]);
+        S.set(pane.size[0], pane.size[1], 1);
+        glass.setMatrixAt(i, M.compose(P, UPRIGHT, S));
+      });
+      glass.count = glassAt.current.length;
+      glass.instanceMatrix.needsUpdate = true;
+      glass.boundingSphere = null;
     }
     for (const s of slides.current.values()) if (!s.rest) state.invalidate();
     if (clock.current !== aim.current) state.invalidate();
