@@ -150,6 +150,71 @@ export const AGENTS = {
     },
     args: (o) => ['run', '-t', o.prompt, '--no-session', '--no-profile', '--with-builtin', 'developer', '--provider', 'openrouter', '--model', o.model, '--output-format', 'stream-json'],
   },
+  codex: {
+    name: 'Codex',
+    bin: join(NODE_DIR, 'codex'),
+    how: 'server and hooks through the flag -c',
+    list: ['mcp', 'list'],
+    attach(ctx) {
+      const { command, args, env } = entry('codex', ctx);
+      const set = (key, value) => ['-c', `${key}=${value}`];
+      const run = `[{hooks=[{type="command",command=${JSON.stringify(line('codex', ctx))}}]}]`;
+      const server = [...set(`mcp_servers.${NAME}.command`, JSON.stringify(command)), ...set(`mcp_servers.${NAME}.args`, JSON.stringify(args)), ...set(`mcp_servers.${NAME}.env`, `{AGENT_CTX_HOME=${JSON.stringify(env.AGENT_CTX_HOME)}}`)];
+      return { args: [...server, ...['UserPromptSubmit', 'PostToolUse', 'Stop'].flatMap((event) => set(`hooks.${event}`, run)), '--dangerously-bypass-hook-trust'] };
+    },
+    args: (o) => ['exec', '--json', '--ignore-user-config', '--dangerously-bypass-approvals-and-sandbox', '--skip-git-repo-check', o.prompt],
+  },
+  gemini: {
+    name: 'Gemini CLI',
+    bin: join(NODE_DIR, 'gemini'),
+    how: 'server and hooks in .gemini/settings.json of the project',
+    list: ['mcp', 'list'],
+    stop: 'no free plan',
+    attach(ctx) {
+      const run = { hooks: [{ name: NAME, type: 'command', command: line('gemini', ctx) }] };
+      return { files: { '.gemini/settings.json': page({ mcpServers: { [NAME]: entry('gemini', ctx) }, hooks: { BeforeAgent: [run], AfterTool: [run], AfterAgent: [run] } }) } };
+    },
+    args: (o) => ['-p', o.prompt, '--output-format', 'stream-json', '--yolo', '--skip-trust'],
+  },
+  junie: {
+    name: 'Junie',
+    bin: join(homedir(), '.local', 'bin', 'junie'),
+    how: 'server in .junie/mcp/mcp.json of the project',
+    list: null,
+    attach: (ctx) => ({ files: { '.junie/mcp/mcp.json': page({ mcpServers: { [NAME]: entry('junie', ctx) } }) } }),
+    args: (o) => ['--task', o.prompt, '--output-format', 'json-stream', '--trust-project', '--skip-update-check'],
+  },
+  cline: {
+    name: 'Cline',
+    bin: join(NODE_DIR, 'cline'),
+    how: 'server in a file of the project named by CLINE_MCP_SETTINGS_PATH',
+    list: ['config', 'mcp'],
+    model: 'cline-free/nemotron-3.5-super-vl',
+    env: { CLINE_NO_AUTO_UPDATE: '1' },
+    attach(ctx, cwd) {
+      const file = '.cline/cline_mcp_settings.json';
+      return { files: { [file]: page({ mcpServers: { [NAME]: { ...entry('cline', ctx), disabled: false, autoApprove: [] } } }) }, env: { CLINE_MCP_SETTINGS_PATH: join(cwd, file) } };
+    },
+    args: (o) => ['--json', '--auto-approve', 'true', '--model', o.model, /\s/.test(o.prompt) ? o.prompt : `${o.prompt} `],
+  },
+  warp: {
+    name: 'Warp terminal agent',
+    bin: join(homedir(), '.local', 'bin', 'warp'),
+    how: 'not attached, with one global file for MCP servers and no flag',
+    list: null,
+    stop: 'no way to attach inside the project folder',
+  },
+  droid: {
+    name: 'Droid',
+    bin: join(NODE_DIR, 'droid'),
+    how: 'server and hooks in .factory of the project',
+    list: ['mcp', 'list'],
+    attach(ctx) {
+      const run = { hooks: [{ type: 'command', command: line('droid', ctx) }] };
+      return { files: { '.factory/mcp.json': page({ mcpServers: { [NAME]: { type: 'stdio', ...entry('droid', ctx), disabled: false } } }), '.factory/hooks.json': page({ UserPromptSubmit: [run], PostToolUse: [{ matcher: 'Create|Edit|Execute', ...run }], Stop: [run] }) } };
+    },
+    args: (o) => ['exec', '--output-format', 'stream-json', '--skip-permissions-unsafe', o.prompt],
+  },
 };
 
 export function shut(id, home = homedir()) {
@@ -212,6 +277,11 @@ const TOLD = {
   opencode: (e) => (e.type === 'tool_use' ? String(e.part?.tool ?? '') : ''),
   vibe: (e) => (e.type === 'effect' ? String(e.detail?.toolName ?? e.title ?? '') : ''),
   goose: (e) => (e.type === 'message' ? (e.message?.content ?? []).map((c) => (c.type === 'toolRequest' ? String(c.toolCall?.value?.name ?? '') : '')).join(' ') : ''),
+  codex: (e) => (e.type === 'item.started' && e.item?.type === 'mcp_tool_call' ? `${e.item.server ?? ''} ${e.item.tool ?? ''}` : ''),
+  gemini: (e) => (e.type === 'tool_use' ? String(e.tool_name ?? '') : ''),
+  junie: (e) => (/tool/i.test(String(e.type ?? '')) && !/result|output|end/i.test(String(e.type)) ? `${e.name ?? ''} ${e.tool ?? ''} ${e.toolName ?? ''}` : ''),
+  cline: (e) => (e.type === 'agent_event' && e.event?.type === 'content_start' && e.event.contentType === 'tool' ? `${e.event.toolName ?? ''} ${e.event.input?.server_name ?? ''} ${e.event.input?.tool_name ?? ''}` : ''),
+  droid: (e) => (e.type === 'tool_call' ? String(e.toolName ?? '') : ''),
 };
 
 export function facts(id, out) {
@@ -222,7 +292,7 @@ export function facts(id, out) {
     if (depth > 8 || v === null || typeof v !== 'object') return;
     for (const [k, x] of Array.isArray(v) ? v.entries() : Object.entries(v)) {
       if (typeof x === 'string' && x && x.length < 80 && /^(?:model|model_?(?:name|id)|modelName|modelI[dD]|requestedModel)$/.test(String(k))) models.set(x, (models.get(x) ?? 0) + 1);
-      else if (typeof x === 'number' && /^(?:cost|cost_usd|total_cost_usd)$/.test(String(k))) cost = Math.max(cost, x);
+      else if (typeof x === 'number' && /^(?:cost|cost_usd|total_cost_usd|totalCost)$/.test(String(k))) cost = Math.max(cost, x);
       else walk(x, depth + 1);
     }
   };
@@ -364,22 +434,23 @@ export function workspace(TMP) {
   const own = (file, args, ctx, input = '') => spawnSync(process.execPath, [file, ...args], { env: { PATH: '/usr/bin:/bin', HOME: join(TMP, 'home'), AGENT_CTX_HOME: guard(ctx) }, input, encoding: 'utf8', timeout: 30000 }).stdout ?? '';
 
   function attach(id, cwd, ctx) {
-    const made = AGENTS[id].attach(guard(ctx));
+    const made = AGENTS[id].attach(guard(ctx), guard(cwd));
     for (const [file, body] of Object.entries(made.files ?? {})) {
       mkdirSync(dirname(join(guard(cwd), file)), { recursive: true });
       writeFileSync(join(cwd, file), body);
     }
     const tops = [...new Set(Object.keys(made.files ?? {}).map((f) => f.split('/')[0]))];
     if (tops.length && existsSync(join(cwd, '.git', 'info'))) writeFileSync(join(cwd, '.git', 'info', 'exclude'), tops.map((t) => `/${t}\n`).join(''), { flag: 'a' });
-    return { tops, args: made.args ?? [] };
+    return { tops, args: made.args ?? [], env: made.env ?? {} };
   }
 
   async function agent(id, o) {
     vet(id, o.home ?? homedir());
     const spec = AGENTS[id];
-    const added = o.ctx ? attach(id, o.cwd, o.ctx) : { tops: [], args: [] };
+    if (spec.stop && !o.bin) throw new Error(`${spec.name} is never started, ${spec.stop}`);
+    const added = o.ctx ? attach(id, o.cwd, o.ctx) : { tops: [], args: [], env: {} };
     const argv = [...spec.args(o), ...added.args];
-    const env = { ...calm(o.home), ...(typeof spec.env === 'function' ? spec.env(o) : spec.env), ...(o.ctx ? { AGENT_CTX_HOME: guard(o.ctx) } : {}) };
+    const env = { ...calm(o.home), ...(typeof spec.env === 'function' ? spec.env(o) : spec.env), ...added.env, ...(o.ctx ? { AGENT_CTX_HOME: guard(o.ctx) } : {}) };
     const started = Date.now();
     const child = spawn(o.bin ?? spec.bin, argv, { cwd: guard(o.cwd), env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     const group = (signal) => {

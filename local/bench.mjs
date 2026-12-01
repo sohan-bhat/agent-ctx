@@ -1315,6 +1315,7 @@ async function cross(file, words, all = PROJECTS) {
     }
   }
   await pool(ids, 2, async (id) => {
+    if (AGENTS[id].stop) return stop(id, AGENTS[id].stop);
     if (data.stopped[id] && !words.includes(id)) return console.log(`${AGENTS[id].name} stays stopped, ${data.stopped[id]}. Name the agent after the path to run the agent again.`);
     delete data.stopped[id];
     const held = shut(id);
@@ -1335,7 +1336,7 @@ async function cross(file, words, all = PROJECTS) {
       for (const phase of phases) {
         const job = { id, p, phase };
         while (!data.stopped[id] && !settled(job)) {
-          const row = await locked(p.name, () => turn(ws, job, of(job).length + 1, logs, { model: model?.picked }));
+          const row = await locked(p.name, () => turn(ws, job, of(job).length + 1, logs, { model: model?.picked ?? AGENTS[id].model }));
           data.rows.push(row);
           save();
           console.log(`${AGENTS[id].name} ${p.name} ${phase} try ${row.attempt} ${row.outside ? `stopped by ${row.outside}` : phase === 'save' ? `${row.stored} items stored through ${row.via.join(' and ') || 'nothing'}, fact handed on ${row.fact}` : `step 2 right ${row.done}${row.details ? `, ${row.details.filter(Boolean).length} of ${row.details.length} details right` : ''}, recall ${row.recall ?? false}, hook ${row.hook ?? false}`}, model ${row.model}, ${row.seconds.toFixed(0)} s${row.warn ? `, stderr has the word ${row.warn}` : ''}`);
@@ -1438,6 +1439,20 @@ function extended(flag) {
 }
 
 const listedIn = (made) => (made ? { command: made.command[0], args: made.command.slice(1), env: made.environment } : undefined);
+const flags = (argv) => Object.fromEntries(argv.flatMap((word, k) => (argv[k - 1] === '-c' ? [[word.slice(0, word.indexOf('=')), word.slice(word.indexOf('=') + 1)]] : [])));
+
+function flagged(argv) {
+  const set = flags(argv);
+  const at = (key) => set[`mcp_servers.agent-ctx.${key}`];
+  return at('command') ? { command: JSON.parse(at('command')), args: JSON.parse(at('args')), env: { AGENT_CTX_HOME: JSON.parse(/AGENT_CTX_HOME=("[^"]*")/.exec(at('env'))[1]) } } : undefined;
+}
+
+function hookFlags(argv) {
+  const set = flags(argv);
+  const events = Object.keys(set).filter((key) => key.startsWith('hooks.'));
+  if (!events.length || !argv.includes('--dangerously-bypass-hook-trust')) return undefined;
+  return Object.fromEntries(events.map((key) => [key.slice('hooks.'.length), [{ hooks: [{ command: JSON.parse(/command=("(?:[^"\\]|\\.)*")/.exec(set[key])[1]) }] }]]));
+}
 
 const SHAPES = {
   antigravity: (tool) => ({ event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_name: 'call_mcp_tool', tool_info: { name: 'call_mcp_tool', parameters: { ServerName: 'agent-ctx', ToolName: tool } } } }),
@@ -1447,6 +1462,17 @@ const SHAPES = {
   opencode: (tool, _model, cost) => (tool ? { type: 'tool_use', part: { type: 'tool', tool: `agent-ctx_${tool}`, state: { status: 'completed' } } } : { type: 'step_finish', part: { type: 'step-finish', cost } }),
   vibe: (tool) => ({ type: 'effect', title: `agent-ctx_${tool}`, detail: { toolName: `agent-ctx_${tool}` } }),
   goose: (tool, model, cost) => (tool ? { type: 'message', message: { role: 'assistant', content: [{ type: 'toolRequest', toolCall: { status: 'success', value: { name: `agent-ctx__${tool}`, arguments: {} } } }] } } : { type: 'complete', cost_usd: cost, inference: { provider: 'openrouter', requestedModel: model } }),
+  codex: (tool, model) => (tool ? { type: 'item.started', item: { id: 'item_1', type: 'mcp_tool_call', server: 'agent-ctx', tool, status: 'in_progress' } } : { type: 'thread.started', thread_id: 'stub', model }),
+  gemini: (tool, model) => (tool ? { type: 'tool_use', tool_name: `mcp_agent-ctx_${tool}`, tool_id: 'stub', parameters: {} } : { type: 'init', session_id: 'stub', model }),
+  junie: (tool, model) => (tool ? { type: 'tool_call', name: `agent-ctx ${tool}` } : { type: 'system', model }),
+  cline: (tool, model) => (tool ? { type: 'agent_event', event: { type: 'content_start', contentType: 'tool', toolName: `agent-ctx__${tool}` } } : { type: 'run_start', providerId: 'cline', modelId: model }),
+  droid: (tool, model) => (tool ? { type: 'tool_call', toolName: `agent-ctx___${tool}` } : { type: 'system', subtype: 'init', model }),
+};
+
+const TURN = {
+  codex: { ask: 'UserPromptSubmit', tool: 'PostToolUse', end: 'Stop', did: (file) => ({ tool_name: 'Bash', tool_input: { command: `touch ${file}` } }), said: 'last_assistant_message' },
+  gemini: { ask: 'BeforeAgent', tool: 'AfterTool', end: 'AfterAgent', did: (file) => ({ tool_name: 'write_file', tool_input: { file_path: file } }), said: 'prompt_response', framed: true },
+  droid: { ask: 'UserPromptSubmit', tool: 'PostToolUse', end: 'Stop', did: (file) => ({ tool_name: 'Edit', tool_input: { file_path: file } }), said: 'last_assistant_message' },
 };
 
 const ACTORS = {
@@ -1457,20 +1483,26 @@ const ACTORS = {
   opencode: { ask: 'run', need: ['run', '--format', 'json', '--auto', '--model'], free: /-free$/, server: (cwd) => listedIn(inside(cwd, 'opencode.json')?.mcp?.['agent-ctx']) },
   vibe: { ask: '-p', need: ['--output', 'streaming', '--auto-approve', '--trust', '--max-price', '0'], server: tabled },
   goose: { ask: '-t', need: ['run', '--no-session', '--no-profile', '--with-builtin', 'developer', '--provider', 'openrouter', '--model'], free: /:free$/, server: (_cwd, argv) => extended(next(argv, '--with-extension')) },
+  codex: { ask: '--skip-git-repo-check', need: ['exec', '--json', '--ignore-user-config', '--dangerously-bypass-approvals-and-sandbox'], server: (_cwd, argv) => flagged(argv), hooks: (_cwd, argv) => hookFlags(argv) },
+  gemini: { ask: '-p', need: ['--output-format', 'stream-json', '--yolo', '--skip-trust'], server: (cwd) => inside(cwd, '.gemini', 'settings.json')?.mcpServers?.['agent-ctx'], hooks: (cwd) => inside(cwd, '.gemini', 'settings.json')?.hooks },
+  junie: { ask: '--task', need: ['--output-format', 'json-stream', '--trust-project', '--skip-update-check'], server: (cwd) => inside(cwd, '.junie', 'mcp', 'mcp.json')?.mcpServers?.['agent-ctx'] },
+  cline: { need: ['--json', '--auto-approve', 'true', '--model'], free: /^cline-free\//, server: (cwd) => (process.env.CLINE_MCP_SETTINGS_PATH === join(cwd, '.cline', 'cline_mcp_settings.json') ? inside(cwd, '.cline', 'cline_mcp_settings.json')?.mcpServers?.['agent-ctx'] : undefined) },
+  droid: { need: ['exec', '--output-format', 'stream-json', '--skip-permissions-unsafe'], server: (cwd) => inside(cwd, '.factory', 'mcp.json')?.mcpServers?.['agent-ctx'], hooks: (cwd) => inside(cwd, '.factory', 'hooks.json') },
 };
 
 function actor(id, how, record, argv) {
   const spec = ACTORS[id];
   const cwd = process.cwd();
   const p = ALL.find((x) => x.name === basename(cwd));
-  const prompt = spec.ask ? next(argv, spec.ask) : argv.at(-1);
+  const prompt = (spec.ask ? next(argv, spec.ask) : argv.at(-1))?.trim();
   const missing = spec.need.filter((word) => !argv.includes(word));
   if (missing.length || !prompt || (spec.free && !spec.free.test(next(argv, '--model') ?? ''))) {
     process.stderr.write(`The command line is not the planned one, without ${missing.join(' ') || 'a prompt or a free model'}.\n`);
     process.exit(2);
   }
   const server = how === 'mute' ? undefined : spec.server(cwd, argv);
-  const hooks = how === 'mute' ? undefined : spec.hooks?.(cwd);
+  const hooks = how === 'mute' ? undefined : spec.hooks?.(cwd, argv);
+  const turn = TURN[id];
   const env = { PATH: process.env.PATH, HOME: process.env.HOME };
   const call = (calls) => wire(server.command, server.args, { ...env, ...server.env }, calls, cwd);
   const fire = (command, event) => spawnSync('/bin/sh', ['-c', command], { cwd, env: { ...env, ...(id === 'cursor' ? { CURSOR_VERSION: '3.2.0' } : {}) }, input: JSON.stringify(event), encoding: 'utf8', timeout: 20000 }).stdout ?? '';
@@ -1482,6 +1514,7 @@ function actor(id, how, record, argv) {
     }
   };
   const talk = `stub-${process.pid}`;
+  const heard = (event, more) => fire(hooks[event][0].hooks[0].command, { session_id: talk, cwd, hook_event_name: event, ...more });
   const told = id === 'cursor' ? { conversation_id: talk, generation_id: 'g-1', model: 'stub-model', cursor_version: '3.2.0', workspace_roots: [cwd] } : { conversationId: talk, workspacePaths: [cwd], transcriptPath: '', artifactDirectoryPath: '', modelName: 'stub-model', lastUserInput: prompt };
   const model = how === 'paid' ? 'big-model' : (next(argv, '--model') ?? 'stub-model');
   const lines = ['antigravity', 'vibe'].includes(id) ? [] : [SHAPES[id](null, model, how === 'paid' ? 0.01 : 0)];
@@ -1492,6 +1525,9 @@ function actor(id, how, record, argv) {
     fire(hooks.sessionStart[0].command, { ...told, hook_event_name: 'sessionStart' });
     fire(hooks.beforeSubmitPrompt[0].command, { ...told, hook_event_name: 'beforeSubmitPrompt', prompt });
     memory = read(fire(hooks.postToolUse[0].command, { ...told, hook_event_name: 'postToolUse', tool_name: 'Shell', tool_input: { command: 'ls' }, tool_use_id: 'use-1' }), ['additional_context']);
+  } else if (hooks && turn) {
+    const out = heard(turn.ask, { prompt });
+    memory = turn.framed ? read(out, ['hookSpecificOutput', 'additionalContext']) : out;
   } else if (hooks) memory = read(fire(hooks.PreInvocation[0].command, { ...told, invocationNum: 1, initialNumSteps: 0 }), ['injectSteps', 0, 'systemMessage', 'systemMessage']);
   else if (server) {
     memory = call([['recall', { folder: cwd }]])[0];
@@ -1510,6 +1546,9 @@ function actor(id, how, record, argv) {
     fire(hooks.postToolUse[0].command, { ...told, hook_event_name: 'postToolUse', tool_name: 'Write', tool_input: { file_path: edited }, tool_use_id: 'use-2' });
     fire(hooks.afterAgentResponse[0].command, { ...told, hook_event_name: 'afterAgentResponse', text: reply });
     fire(hooks.stop[0].command, { ...told, hook_event_name: 'stop', status: 'completed' });
+  } else if (hooks && turn) {
+    heard(turn.tool, turn.did(edited));
+    heard(turn.end, { [turn.said]: reply });
   } else if (hooks) {
     fire(hooks.PostToolUse[0].hooks[0].command, { ...told, toolCall: { name: 'write_to_file', args: { TargetFile: edited } }, stepIdx: 1, error: '' });
     fire(hooks.Stop[0].command, { ...told, executionNum: 1, terminationReason: 'model_stop', error: '', fullyIdle: true });
@@ -1528,16 +1567,26 @@ function forms() {
   const home = join(TMP, 'forms', 'home');
   const state = join(TMP, 'forms', 'state');
   const ctx = join(TMP, 'forms', 'memory');
-  for (const dir of ['.cursor', '.copilot', '.kiro', '.gemini/config', '.vibe', '.config/goose']) mkdirSync(join(home, dir), { recursive: true });
+  for (const dir of ['.cursor', '.copilot', '.kiro', '.gemini/config', '.vibe', '.config/goose', '.codex', '.junie', '.cline', '.factory']) mkdirSync(join(home, dir), { recursive: true });
+  writeFileSync(join(home, '.gemini', 'settings.json'), '{}\n');
   spawnSync(process.execPath, [MAIN, 'install', '--yes'], { env: { PATH: `${NODE_DIR}:/usr/bin:/bin`, HOME: home, AGENT_CTX_HOME: state }, input: '', encoding: 'utf8', timeout: 60000 });
   const placed = (file) => (existsSync(join(home, file)) ? readFileSync(join(home, file), 'utf8').split(join(state, 'app', 'agent-ctx.mjs')).join(MAIN).split(join(state, 'app', 'hook.mjs')).join(HOOK) : 'null');
-  const mine = (id) => AGENTS[id].attach(ctx);
+  const mine = (id) => AGENTS[id].attach(ctx, join(TMP, 'forms', 'work'));
   const bare = (text) => text.split(`AGENT_CTX_HOME=${ctx} `).join('');
   const served = (text) => (({ env: _env, environment: _environment, ...rest }) => rest)(JSON.parse(text).mcpServers['agent-ctx']);
   const theirs = (file) => JSON.parse(placed(file))?.mcpServers?.['agent-ctx'];
   const yaml = placed('.config/goose/config.yaml');
   const flag = `agent-ctx:AGENT_CTX_HOME=${ctx} ${[JSON.parse(/cmd: (".*")/.exec(yaml)?.[1] ?? '""'), ...JSON.parse(/args: (\[.*\])/.exec(yaml)?.[1] ?? '[]')].join(' ')}`;
+  const set = flags(mine('codex').args);
+  const row = (name) => JSON.parse(new RegExp(`^${name} = (.*)$`, 'm').exec(placed('.codex/config.toml'))?.[1] ?? 'null');
+  const lines = (hooks) => Object.entries(hooks ?? {}).map(([event, groups]) => [event, bare(groups[0].hooks[0].command)]);
+  const twin = JSON.parse(placed('.gemini/settings.json'));
   return {
+    codex: same(JSON.parse(set['mcp_servers.agent-ctx.command'] ?? '0'), row('command')) && same(JSON.parse(set['mcp_servers.agent-ctx.args'] ?? '0'), row('args')) && same(lines(hookFlags(mine('codex').args)), lines(JSON.parse(placed('.codex/hooks.json'))?.hooks)) && lines(hookFlags(mine('codex').args)).length === 3,
+    gemini: same(served(mine('gemini').files['.gemini/settings.json']), twin?.mcpServers?.['agent-ctx']) && same(JSON.parse(bare(mine('gemini').files['.gemini/settings.json'])).hooks, twin?.hooks),
+    junie: same(served(mine('junie').files['.junie/mcp/mcp.json']), theirs('.junie/mcp/mcp.json')),
+    cline: same(served(mine('cline').files['.cline/cline_mcp_settings.json']), theirs('.cline/data/settings/cline_mcp_settings.json')) && mine('cline').env.CLINE_MCP_SETTINGS_PATH === join(TMP, 'forms', 'work', '.cline', 'cline_mcp_settings.json'),
+    droid: same(served(mine('droid').files['.factory/mcp.json']), theirs('.factory/mcp.json')) && same(JSON.parse(bare(mine('droid').files['.factory/hooks.json'])), JSON.parse(placed('.factory/hooks.json'))),
     antigravity: same(served(mine('antigravity').files['.agents/mcp_config.json']), theirs('.gemini/config/mcp_config.json')) && same(JSON.parse(bare(mine('antigravity').files['.agents/hooks.json'])), JSON.parse(placed('.gemini/config/hooks.json'))),
     copilot: same(served(mine('copilot').args[1]), theirs('.copilot/mcp-config.json')),
     kiro: same(served(mine('kiro').files['.kiro/settings/mcp.json']), theirs('.kiro/settings/mcp.json')),
@@ -1549,7 +1598,10 @@ function forms() {
 }
 
 async function crossDry(words) {
-  const ids = Object.keys(AGENTS).filter((id) => !words.length || words.includes(id));
+  const asked = Object.keys(AGENTS).filter((id) => !words.length || words.includes(id));
+  const ids = asked.filter((id) => AGENTS[id].args);
+  const picked = (id) => (AGENTS[id].free ? (id === 'goose' ? 'a/one:free' : 'opencode/one-free') : AGENTS[id].model);
+  const named = (id) => picked(id) ?? 'stub-model';
   const data = { rows: [], stopped: {} };
   const ws = open(mkdtempSync(join(realpathSync(tmpdir()), 'bench-')));
   const logs = join(TMP, 'dry');
@@ -1572,6 +1624,11 @@ async function crossDry(words) {
   say(same(zero('goose', routed), ['a/one:free']) && same(zero('opencode', listed), ['opencode/one-free']), 'only a model with every price at zero, the word free in the id and tools is kept as free');
   const formed = forms();
   for (const id of ids) say(formed[id], `${AGENTS[id].name} is attached in the form written by the installer, with the memory folder added`);
+  for (const id of asked.filter((x) => AGENTS[x].stop)) {
+    const refused = await ws.agent(id, {}).then(() => '', (e) => String(e.message));
+    data.stopped[id] = AGENTS[id].stop;
+    say(refused === `${AGENTS[id].name} is never started, ${AGENTS[id].stop}` && !!WHY[AGENTS[id].stop], `the real program of ${AGENTS[id].name} is never started, ${AGENTS[id].stop}`);
+  }
   const set = CROSS.map((name) => PROJECTS.find((p) => p.name === name));
   const claude = script('claude-right', 'stub', 'right');
   const told = (cwd, name, more) => JSON.stringify({ session_id: 'first', transcript_path: '', cwd, permission_mode: 'default', hook_event_name: name, ...more });
@@ -1586,7 +1643,7 @@ async function crossDry(words) {
     say(a.one && !a.two && a.stored > 0 && same(a.via, ['hook']) && a.fact, `after session A of ${p.name} step 1 is done ${a.one}, step 2 is done ${a.two}, ${a.stored} items came through ${a.via.join(' and ')} and the fact is in the memory ${a.fact}`);
   }
   for (const id of ids) {
-    const model = AGENTS[id].free ? (id === 'goose' ? 'a/one:free' : 'opencode/one-free') : undefined;
+    const model = picked(id);
     const path = ACTORS[id].hooks ? 'hook' : 'tool';
     for (const [k, p] of set.entries()) {
       const got = {};
@@ -1598,7 +1655,7 @@ async function crossDry(words) {
         if (how === 'able') data.rows.push(row);
       }
       const [w, o, s] = [got['with able'], got['without able'], got['save able']];
-      const clean = [w, o, s].every((g) => g.seen && g.seen.home === home && !g.seen.secrets.length && !g.row.outside && g.row.model === (id === 'antigravity' && g === o ? null : (model ?? 'stub-model')));
+      const clean = [w, o, s].every((g) => g.seen && g.seen.home === home && !g.seen.secrets.length && !g.row.outside && g.row.model === (id === 'antigravity' && g === o ? null : named(id)));
       const there = !!w.seen?.server?.env?.AGENT_CTX_HOME?.startsWith(TMP) && w.seen.held?.startsWith(TMP) && same(w.seen.server.args.slice(-3), ['mcp', '--agent', id]) && w.seen.hooks === !!ACTORS[id].hooks;
       const apart = new Set([w, o, s].map((g) => g.seen?.cwd)).size === 3 && !!w.seen?.linked;
       const carried = apart && w.row.done && w.seen?.knows && (path === 'hook' ? w.row.hook && !w.row.recall && !w.row.calls.length : w.row.recall && !w.row.hook && same(w.row.calls, ['recall']) && same(s.row.calls, ['recall', 'handoff']));
@@ -1610,11 +1667,13 @@ async function crossDry(words) {
   }
   if (ids.includes('vibe')) say(!readFileSync(join(logs, 'vibe', 'stock-with-t1-export.json'), 'utf8').includes('SOME_NAME'), 'the kept copy of the Mistral Vibe export has every key field cut');
   const built = crossTable(data, { rows: [] });
-  say(ids.every((id) => built.includes(`| ${AGENTS[id].name} | ${AGENTS[id].free ? (id === 'goose' ? 'a/one:free' : 'opencode/one-free') : 'stub-model'} | ${AGENTS[id].how} | 3 of 3 | 0 of 3 | 3 of 3 | ${ACTORS[id].hooks ? 'hook' : 'tool call'} |`)), 'the table has one full row per agent from the rows of the stubs');
-  for (const id of ids.filter((x) => AGENTS[x].free)) {
-    const row = await turn(ws, { id, p: set[0], phase: 'without' }, 1, logs, { bin: script(`${id}-paid`, 'actor', id, 'paid', `'${join(TMP, 'record-paid.json')}'`), home, model: id === 'goose' ? 'a/one:free' : 'opencode/one-free', timeout: 60000 });
+  say(ids.every((id) => built.includes(`| ${AGENTS[id].name} | ${named(id)} | ${AGENTS[id].how} | 3 of 3 | 0 of 3 | 3 of 3 | ${ACTORS[id].hooks ? 'hook' : 'tool call'} |`)), 'the table has one full row per agent from the rows of the stubs');
+  for (const id of asked.filter((x) => AGENTS[x].stop)) say(built.includes(`${AGENTS[id].name} was stopped because ${WHY[AGENTS[id].stop]}.`) && (!!AGENTS[id].args || built.includes(`| ${AGENTS[id].name} | none | ${AGENTS[id].how} | not run | not run | not run | none |`)), `the table has the reason for the stop of ${AGENTS[id].name}`);
+  for (const id of ids.filter((x) => picked(x))) {
+    const row = await turn(ws, { id, p: set[0], phase: 'without' }, 1, logs, { bin: script(`${id}-paid`, 'actor', id, 'paid', `'${join(TMP, 'record-paid.json')}'`), home, model: picked(id), timeout: 60000 });
     say(['another model', 'a cost above zero'].includes(row.outside), `${AGENTS[id].name} with a reply from another model than the free one or with a cost above zero is stopped`);
   }
+  if (ids.includes('cline')) say(facts('cline', JSON.stringify({ type: 'run_result', usage: { totalCost: 0.02 } })).cost === 0.02, 'the cost of a Cline run is read from the field totalCost');
   const strict = verdict({ code: 1, timedOut: false, out: '', err: 'You are not logged in' }) === 'not signed in' && verdict({ code: 1, timedOut: false, out: '', err: 'The usage limit of the free plan is reached' }) === 'allowance' && verdict({ code: 1, timedOut: false, out: '', err: 'socket hang up' }) === 'exit 1' && verdict({ code: 0, timedOut: false, out: 'done', err: '' }) === null;
   say(strict, 'a missing sign in, a used up allowance, a failure outside the test and a clean run are told apart');
   const left = Object.keys(tree(home));
@@ -1652,7 +1711,7 @@ function reread(file) {
   console.log(`${data.rows.length} rows were read again from the transcripts in ${file.replace(/\.json$/, '')}.`);
 }
 
-const WHY = { 'not signed in': 'the program is not signed in', allowance: 'a free allowance was used up', 'another model': 'another model than the free one replied', 'a cost above zero': 'the program reported a cost above zero', 'agent-ctx is set at user level': 'agent-ctx is set at user level', 'no free model is certain': 'no free model is certain' };
+const WHY = { 'not signed in': 'the program is not signed in', allowance: 'a free allowance was used up', 'another model': 'another model than the free one replied', 'a cost above zero': 'the program reported a cost above zero', 'agent-ctx is set at user level': 'agent-ctx is set at user level', 'no free model is certain': 'no free model is certain', 'no way to attach inside the project folder': 'the vendor names one global file for MCP servers, with no flag, no project file and no run without a terminal', 'no free plan': 'the vendor has no free plan for the program' };
 
 function crossTable(data, earlier) {
   const of = (id, phase) =>
@@ -1683,13 +1742,13 @@ function crossTable(data, earlier) {
     else notes.push(`${all.length} ${all.length === 1 ? 'session' : 'sessions'} of ${spec.name} ${all.length === 1 ? 'was' : 'were'} started, ${all.filter((r) => r.attempt > 1).length} as a second try, and the model is named as ${names(named)}. In the carry on sessions with agent-ctx, recall was called in ${w.filter((r) => r.calls?.includes('recall')).length} of ${w.length}, the handoff came back from recall in ${w.filter((r) => r.recall).length} of ${w.length} and the memory came through a hook in ${w.filter((r) => r.hook).length} of ${w.length}. Items of that agent were stored in ${s.filter((r) => r.stored > 0).length} of ${s.length} save sessions. The median time of a session was ${w.length + o.length + s.length ? median([...w, ...o, ...s].map((r) => r.seconds)).toFixed(0) : 0} seconds.${stopped}`);
   }
   const firsts = data.rows.filter((r) => r.phase === 'a');
-  const seven = data.rows.filter((r) => r.agent in AGENTS);
+  const others = data.rows.filter((r) => r.agent in AGENTS);
   const carried = Object.keys(AGENTS).flatMap((id) => of(id, 'with'));
   const reached = carried.filter((r) => r.recall || r.hook);
   const saved = Object.keys(AGENTS).flatMap((id) => of(id, 'save'));
   notes.push(`Over all agents, step 2 was right in ${carried.filter((r) => r.done).length} of ${carried.length} carry on sessions with agent-ctx and in ${Object.keys(AGENTS).flatMap((id) => of(id, 'without')).filter((r) => r.done).length} of ${Object.keys(AGENTS).flatMap((id) => of(id, 'without')).length} without. The memory arrived at the agent in ${reached.length} of those ${carried.length} sessions, through recall in ${reached.filter((r) => r.recall).length} and through a hook in ${reached.filter((r) => r.hook).length}, and step 2 was right in ${reached.filter((r) => r.done).length} of ${reached.length} sessions with the memory and in ${carried.filter((r) => !reached.includes(r) && r.done).length} of ${carried.length - reached.length} sessions with no memory. The fact was handed on after ${saved.filter((r) => r.fact).length} of ${saved.length} save sessions, items were stored in ${saved.filter((r) => r.stored > 0).length}, and step 1 was done in ${saved.filter((r) => r.one).length}.`);
-  const bare = seven.filter((r) => r.phase === 'without' && !r.outside);
-  notes.push(`The cost fields in the transcripts of the ${seven.length} sessions of the seven programs add up to ${seven.reduce((n, r) => n + (r.cost ?? 0), 0).toFixed(4)} dollars, and ${seven.reduce((n, r) => n + (r.side?.premium ?? 0), 0)} premium requests of the plan with ${(seven.reduce((n, r) => n + (r.side?.nano ?? 0), 0) / 1e9).toFixed(2)} AI credits were counted by GitHub Copilot. The fact of the project is named in ${bare.filter((r) => r.named).length} of ${bare.length} transcripts of sessions without agent-ctx, and the code was changed in ${bare.filter((r) => r.changed).length} of ${bare.length} of those sessions.`);
+  const bare = others.filter((r) => r.phase === 'without' && !r.outside);
+  notes.push(`The cost fields in the transcripts of the ${others.length} sessions of the other agent programs add up to ${others.reduce((n, r) => n + (r.cost ?? 0), 0).toFixed(4)} dollars, and ${others.reduce((n, r) => n + (r.side?.premium ?? 0), 0)} premium requests of the plan with ${(others.reduce((n, r) => n + (r.side?.nano ?? 0), 0) / 1e9).toFixed(2)} AI credits were counted by GitHub Copilot. The fact of the project is named in ${bare.filter((r) => r.named).length} of ${bare.length} transcripts of sessions without agent-ctx, and the code was changed in ${bare.filter((r) => r.changed).length} of ${bare.length} of those sessions.`);
   notes.push(`The carry on counts of Claude Code are the first repeat with haiku of the same three projects in the earlier rows, and the save count of Claude Code is taken from the ${a.length} A sessions of this run. The ${firsts.length} A sessions with haiku cost ${firsts.reduce((n, r) => n + r.cost, 0).toFixed(4)} dollars by the cost field. The count of sessions that were run a second time after a failure outside the test is ${data.rows.filter((r) => r.attempt > 1).length}.`);
   return [...out, ...notes].join('\n\n').replace(/\|\n\n\|/g, '|\n|');
 }
@@ -1709,6 +1768,6 @@ else if (mode === 'table' && rest[0]) console.log(table(JSON.parse(readFileSync(
 else if (['haiku', 'sonnet'].includes(mode) && rest[0]) await real(mode, resolve(rest[0]), rest.slice(1));
 else if (!mode || mode === 'dry') process.exit(await dry());
 else {
-  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with seven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run, cross reread FILE to read the kept transcripts again and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run.');
+  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with eleven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run, cross reread FILE to read the kept transcripts again and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run.');
   process.exit(1);
 }
