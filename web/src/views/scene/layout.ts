@@ -49,6 +49,7 @@ export interface Frame {
   strokes: Stroke[];
   leaders: Stroke[];
   places: Stroke[];
+  panes: { at: V3; size: [number, number] }[];
   dots: Dot[];
   live: { id: string; at: V3 } | null;
   sheets: number;
@@ -556,10 +557,13 @@ export function at(p: Plan, time: number, rewind = false, slid: Slid[] = []): Fr
   count.frames = open.length;
   count.pins += open.filter((g) => g.item?.pinned).length;
   if (!open.length && !p.bare) boxes.push(...frameOf('gate', null, p.gateX, p.gateZ, p.deep, GATE.high, 'mid', false));
+  const panes: Frame['panes'] = [];
   for (const g of open) {
     const e = (p.bare ? ease : out)(unit((time - g.from) / grow));
     const loose = g.pending || time < g.solid;
-    boxes.push(...frameOf(`gate${g.item!.id}`, g.item!.id, g.x, p.gateZ, p.deep, Math.max(0.02, GATE.high * e), 'lime', !loose));
+    const high = Math.max(0.02, GATE.high * e);
+    boxes.push(...frameOf(`gate${g.item!.id}`, g.item!.id, g.x, p.gateZ, p.deep, high, 'lime', !loose));
+    panes.push({ at: [g.x, high / 2, p.gateZ], size: [p.deep * 2, high] });
   }
 
   for (const s of p.sheets) {
@@ -572,7 +576,7 @@ export function at(p: Plan, time: number, rewind = false, slid: Slid[] = []): Fr
       dots.push({ at: [stack.x - SHEET[0] / 2 + GRID.edge + ((n % GRID.cols) + 0.5) * CELL.x, level[s.stack] + 0.004, stack.z + lead[s.stack] - SHEET[2] / 2 + GRID.edge + (Math.floor(n / GRID.cols) + 0.5) * CELL.z], side, tone });
   }
 
-  return { boxes, strokes, leaders, places, dots, live, ...count };
+  return { boxes, strokes, leaders, places, panes, dots, live, ...count };
 }
 
 function enter(b: Box, from: V3, along: V3, pad: V3): number | null {
