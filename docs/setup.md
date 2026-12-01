@@ -12,7 +12,7 @@ agent-ctx is one memory on a person's computer, shared by the coding agents of t
 
 2. Run the line. Every supported agent with settings in the home folder is connected, and each change is printed as one line.
 
-3. Read the printed lines before you go on. After `No agent was found on this computer, so nothing was changed.` stop and give the person the list of supported agents from the next line. A line that ends with `so nothing was installed.` contains the cause of a failed first install line, and the second install line is the way on from there. A line that ends with `so type the next line in a terminal.` is followed by one command of Claude Code, so run that command or hand that command to the person. A line with `and was left alone.` contains the path of a settings file that was not changed and the entry to add by hand, or for OpenCode the command to type.
+3. Read the printed lines before you go on. After `No agent was found on this computer, so nothing was changed.` stop and give the person the list of supported agents from the next line. A line that ends with `so nothing was installed.` contains the cause of a failed first install line, and the second install line is the way on from there. A line that ends with `so type the next line in a terminal.` is followed by one command of Claude Code, so run that command or hand that command to the person. A line with `and was left alone.` contains the path of a settings file that was not changed and the entry to add by hand, or for OpenCode 2 the command to type.
 
 4. Check the result with the status command, in the first form below after the first install line and in the second form after the second install line.
 
@@ -51,7 +51,7 @@ In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set
 | Devin on Windows | `%APPDATA%\devin\config.json` | The agent-ctx hooks for `UserPromptSubmit`, `PostToolUse` and `Stop` |
 | Kiro | `~/.kiro/settings/mcp.json` | The server `agent-ctx` under `mcpServers` |
 | Junie | `~/.junie/mcp/mcp.json` | The server `agent-ctx` under `mcpServers` |
-| OpenCode | `~/.config/opencode/opencode.json` | The server `agent-ctx` under `mcp.servers`, in a file that already has `mcp.servers`. A file named `opencode.jsonc` is used in the same way. Without `mcp.servers` nothing is written, and one printed line contains the command `opencode mcp add` to type |
+| OpenCode | `~/.config/opencode/opencode.json` | The server `agent-ctx` under `mcp` for OpenCode 1 and under `mcp.servers` for OpenCode 2, chosen by the version number of the installed program. A file named `opencode.jsonc` is used in the same way. With no version known, the server is written only into a file that already has `mcp.servers`, and otherwise one printed line contains the entry of each version to add by hand |
 | Zed on macOS and Linux | `~/.config/zed/settings.json` | The server `agent-ctx` under `context_servers`, with every comment kept |
 | Zed on Windows | `%APPDATA%\Zed\settings.json` | The server `agent-ctx` under `context_servers`, with every comment kept |
 | Cline | `~/.cline/data/settings/cline_mcp_settings.json` | The server `agent-ctx` under `mcpServers` |

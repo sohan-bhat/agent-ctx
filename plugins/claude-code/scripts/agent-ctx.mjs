@@ -41633,6 +41633,7 @@ var init_edit = __esm({
 });
 
 // local/src/install.ts
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { dirname, isAbsolute as isAbsolute2, join as join3, posix, relative, win32 } from "node:path";
 function dig(value, ...keys) {
@@ -42275,6 +42276,46 @@ function claude(p, on) {
   if (plugin(p, true).length) return direct(p, true);
   return [{ file: "", what: `The plugin ${NAME} is already installed in Claude Code and stays the one connection.`, before: null, after: null }, ...direct(p, false, true)];
 }
+function major(p) {
+  const win = p.platform === "win32";
+  const name = win ? "opencode.exe" : "opencode";
+  const found = [...(p.path ?? "").split(win ? ";" : ":"), join3(p.home, ".opencode", "bin")].filter((dir) => isAbsolute2(dir)).map((dir) => join3(dir, name)).find((file3) => {
+    try {
+      fs.accessSync(file3, fs.constants.X_OK);
+      return fs.statSync(file3).isFile();
+    } catch {
+      return false;
+    }
+  });
+  if (!found) return null;
+  const done = spawnSync(found, ["--version"], { encoding: "utf8", timeout: WAITED, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, maxBuffer: 65536 });
+  const row = (done.stdout ?? "").split(/\r?\n/).map((one) => one.trim()).find((one) => SHOWN.test(one));
+  return row ? Number(SHOWN.exec(row)?.[1]) : null;
+}
+function opencode(folder2, p, on, run4) {
+  const files2 = ["opencode.json", "opencode.jsonc"].map((name) => join3(folder2, name));
+  const there = files2.filter((file4) => fs.existsSync(file4));
+  const kept = { command: run4 };
+  const forms = { 1: { path: ["mcp"], fresh: { type: "local", ...kept, enabled: true } }, 2: { path: ["mcp", "servers"], fresh: { type: "local", ...kept } } };
+  const shape2 = (form2) => `"${NAME}": ${JSON.stringify(forms[form2].fresh)} under ${forms[form2].path.join(".")}`;
+  const craft = (form2) => entry(forms[form2].path, kept, forms[form2].fresh, false);
+  const either = `add ${shape2(1)} for OpenCode 1 or ${shape2(2)} for OpenCode 2`;
+  const pick2 = (doc) => {
+    const [one, two] = [dig(doc, "mcp", NAME) !== void 0, dig(doc, "mcp", "servers", NAME) !== void 0];
+    return one && two ? both(craft(1), craft(2)) : craft(one ? 1 : 2);
+  };
+  if (!on) return there.flatMap((file4) => fit2(file4, p, false, either, pick2(relaxed(load(file4, p)))));
+  const version2 = major(p);
+  const hand = version2 === 1 ? `add ${shape2(1)}` : version2 === 2 ? `type opencode mcp add ${NAME} --global -- ${run4.map((part) => word2(part, p)).join(" ")} in a terminal` : either;
+  if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, hand)];
+  const file3 = there[0] ?? files2[0];
+  const text3 = there.length ? load(file3, p) : null;
+  const servers = dig(relaxed(text3), "mcp", "servers");
+  const set3 = isObj(servers) && !["type", "command", "url"].some((key) => Object.hasOwn(servers, key));
+  const form = version2 === 1 ? 1 : version2 === 2 && servers === void 0 || (version2 === 2 || version2 === null) && set3 ? 2 : 0;
+  if (form) return fit2(file3, p, true, hand, craft(form));
+  return version2 === null && same3(dig(relaxed(text3), "mcp", NAME, "command"), run4) ? [] : [alone(file3, text3, VERSION2, true, hand)];
+}
 function later(agent, p, on) {
   const [command2, args2] = launch(p, agent);
   const server = { command: command2, args: args2 };
@@ -42282,21 +42323,14 @@ function later(agent, p, on) {
   if (agent === "zed") return noted(join3(folder2, "settings.json"), ["context_servers"], server, { ...server, env: {} }, p, on);
   if (agent === "goose") return yaml(join3(folder2, "config.yaml"), p, on, command2, args2);
   if (agent === "vibe") return [...vibe(join3(folder2, "config.toml"), p, on, command2, args2), ...vibeHooks(join3(folder2, "hooks.toml"), p, on)];
-  if (agent === "amp" || agent === "opencode") {
-    const files2 = (agent === "amp" ? ["settings.json", "settings.jsonc"] : ["opencode.json", "opencode.jsonc"]).map((name) => join3(folder2, name));
+  if (agent === "opencode") return opencode(folder2, p, on, [command2, ...args2]);
+  if (agent === "amp") {
+    const files2 = ["settings.json", "settings.jsonc"].map((name) => join3(folder2, name));
     const there = files2.filter((file4) => fs.existsSync(file4));
-    const entry2 = agent === "amp" ? server : { command: [command2, ...args2] };
-    const fresh2 = agent === "amp" ? server : { type: "local", ...entry2 };
-    const path = agent === "amp" ? ["amp.mcpServers"] : ["mcp", "servers"];
-    const typed2 = agent === "amp" ? "" : `type opencode mcp add ${NAME} --global -- ${[command2, ...args2].map((part) => word2(part, p)).join(" ")} in a terminal`;
-    const hand = typed2 || `add "${NAME}": ${JSON.stringify(fresh2)} under ${path.join(".")}`;
-    const older = (file4) => agent === "amp" ? void 0 : dig(relaxed(load(file4, p)), "mcp", NAME, "command");
-    if (!on) return there.flatMap((file4) => Array.isArray(older(file4)) ? [alone(file4, load(file4, p), OLDER, false, hand)] : noted(file4, path, entry2, fresh2, p, false, { typed: typed2 }));
-    if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, hand)];
-    const servers = there.length ? dig(relaxed(load(there[0], p)), ...path) : void 0;
-    const sure = agent === "amp" || isObj(servers) && !["type", "command", "url"].some((key) => Object.hasOwn(servers, key));
-    if (sure) return noted(there[0] ?? files2[0], path, entry2, fresh2, p, true, { typed: typed2 });
-    return there.length && same3(older(there[0]), entry2.command) ? [] : [alone(there[0] ?? files2[0], there.length ? load(there[0], p) : null, VERSION2, true, hand)];
+    const path = ["amp.mcpServers"];
+    if (!on) return there.flatMap((file4) => noted(file4, path, server, server, p, false));
+    if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, `add "${NAME}": ${JSON.stringify(server)} under ${path.join(".")}`)];
+    return noted(there[0] ?? files2[0], path, server, server, p, true);
   }
   const { at: at2, lead: lead2, tail } = PLAIN2[agent];
   const file3 = join3(folder2, ...at2);
@@ -42453,7 +42487,7 @@ function apply(changes2) {
     if (note2) remember(file3, note2);
   }
 }
-var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, OLDER, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3, HOOKS, TAKEN, VIBE_HOOKS;
+var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, SHOWN, WAITED, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3, HOOKS, TAKEN, VIBE_HOOKS;
 var init_install = __esm({
   "local/src/install.ts"() {
     "use strict";
@@ -42470,7 +42504,8 @@ var init_install = __esm({
     HINT = /"agent-ctx"\s*:|hook\.mjs\\?"? --agent |agent-ctx\\?"? hook --agent |^\s*\[\s*mcp_servers\s*\.\s*["']?agent-ctx|\bname\s*=\s*["']agent-ctx["']|^[ \t]+agent-ctx[ \t]*:/m;
     LINK = "is a link to a place outside the home folder";
     VERSION2 = "has no certain entry form for the OpenCode version on this computer";
-    OLDER = `has ${NAME} in the entry form of OpenCode 1`;
+    SHOWN = /^v?(\d{1,4})\.\d{1,6}\.\d{1,6}(?:[-+][\w.-]*)?$/;
+    WAITED = 5e3;
     GROWN = "extensions";
     STRICT = "is not strict JSON";
     BYTES = "holds bytes outside UTF-8";
@@ -42855,13 +42890,13 @@ var init_mirror = __esm({
 });
 
 // local/src/sync.ts
-import { spawnSync } from "node:child_process";
+import { spawnSync as spawnSync2 } from "node:child_process";
 import { createHash, randomBytes as randomBytes2 } from "node:crypto";
 import fs2 from "node:fs";
 import { homedir as homedir3 } from "node:os";
 import { basename as basename2, delimiter, dirname as dirname2, isAbsolute as isAbsolute3, join as join4, resolve as resolve2, sep } from "node:path";
 function git(root2, ...args2) {
-  const r = spawnSync("git", ["-C", root2, ...args2], { encoding: "utf8", timeout: GIT_MS, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, windowsHide: true });
+  const r = spawnSync2("git", ["-C", root2, ...args2], { encoding: "utf8", timeout: GIT_MS, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, windowsHide: true });
   return { ok: !r.error && r.status === 0, out: (r.stdout ?? "").trim() };
 }
 function remote(root2) {
@@ -43105,7 +43140,7 @@ function program(name) {
 }
 function github(target, io) {
   const path = program("gh");
-  const gh = (...args2) => spawnSync(path ?? "gh", args2, { encoding: "utf8", timeout: GH_MS, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  const gh = (...args2) => spawnSync2(path ?? "gh", args2, { encoding: "utf8", timeout: GH_MS, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   if (!path || gh("auth", "status").status !== 0) {
     io.say("The gh program is missing or not signed in, so the mirror is made by hand in three steps.", `First make a private repository named ${REPO} on github.com.`, `Then type git clone ADDRESS ${target} with the address of that repository.`, `Then type ${io.me} mirror on ${target}`);
     return null;
@@ -46545,7 +46580,7 @@ var cli_exports = {};
 __export(cli_exports, {
   run: () => run3
 });
-import { spawnSync as spawnSync2 } from "node:child_process";
+import { spawnSync as spawnSync3 } from "node:child_process";
 import fs4 from "node:fs";
 import { homedir as homedir4 } from "node:os";
 import { delimiter as delimiter2, dirname as dirname4, isAbsolute as isAbsolute4, join as join6 } from "node:path";
@@ -46565,7 +46600,7 @@ function node2() {
 }
 function paths() {
   const platform = process.platform === "darwin" || process.platform === "win32" ? process.platform : "linux";
-  return { home: homedir4(), app: join6(folder(), "app", FILES[0]), node: PROGRAM ? "" : node2(), platform, state: folder() };
+  return { home: homedir4(), app: join6(folder(), "app", FILES[0]), node: PROGRAM ? "" : node2(), platform, state: folder(), path: process.env.PATH ?? "" };
 }
 function enter(line3) {
   say3(line3);
@@ -46633,7 +46668,7 @@ function write3(steps3) {
 function commands(changes2) {
   for (const { run: run4 } of changes2) {
     if (!run4) continue;
-    const done = spawnSync2(run4[0], run4.slice(1), { stdio: "ignore", timeout: 18e4, shell: process.platform === "win32" });
+    const done = spawnSync3(run4[0], run4.slice(1), { stdio: "ignore", timeout: 18e4, shell: process.platform === "win32" });
     if (!done.error && done.status === 0) continue;
     say3(`The ${run4[1] === "mcp" ? "server" : "plugin"} could not be ${DONE[run4[2]]} from here, so type the next line in a terminal.`, run4.map(quote2).join(" "));
   }
@@ -46881,8 +46916,8 @@ var init_cli = __esm({
 // local/src/main.ts
 var NODE = [22, 16];
 function recent2(version2) {
-  const [major, minor] = version2.split(".").map(Number);
-  return major > NODE[0] || major === NODE[0] && minor >= NODE[1];
+  const [major2, minor] = version2.split(".").map(Number);
+  return major2 > NODE[0] || major2 === NODE[0] && minor >= NODE[1];
 }
 function stop(line3) {
   process.stderr.write(`${line3}

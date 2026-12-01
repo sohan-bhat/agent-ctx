@@ -83,7 +83,7 @@ Below is what each vendor published about twelve more agent products, read on 20
 | Devin | `~/.config/devin/mcp_config.json`, or `%APPDATA%\devin\mcp_config.json` on Windows, for Devin CLI and for Devin Local inside Devin Desktop, the former Windsurf. JSON with the key `mcpServers`, and a stdio entry has `command`, `args`, `env` and `disabled` | `devin mcp add -s user NAME -- COMMAND ARGS` | The folder `~/.config/devin`, or `%APPDATA%\devin` on Windows |
 | Kiro | `~/.kiro/settings/mcp.json`, shared by Kiro IDE and Kiro CLI. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env`, `disabled`, `autoApprove` and `disabledTools`. A top level `identityProvider` block may lie beside the servers | `kiro-cli mcp add --name NAME --scope global --command COMMAND --args ARGS` | The folder `~/.kiro` |
 | Junie | `~/.junie/mcp/mcp.json`, for Junie CLI and the Junie IDE plugin. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env` and `timeout` | None for a terminal. A server is added on the `/mcp` screen or by an edit of the file | The folder `~/.junie` |
-| OpenCode | `~/.config/opencode/opencode.json` or `opencode.jsonc`, JSON in which comments and trailing commas are allowed. In version 2 the servers lie under `mcp.servers`, and a local entry has `type` with the value `local` and `command` as one list of the program and the arguments. In version 1 the server names lay directly under `mcp` | `opencode mcp add NAME --global -- COMMAND ARGS` | The folder `~/.config/opencode` |
+| OpenCode | `~/.config/opencode/opencode.json` or `opencode.jsonc`, JSON in which comments and trailing commas are allowed. In version 2 the servers lie under `mcp.servers`, and a local entry has `type` with the value `local` and `command` as one list of the program and the arguments. In version 1 the server names lie directly under `mcp`, and a local entry has `type`, `command`, `environment`, `enabled` and `timeout` | `opencode mcp add NAME --global -- COMMAND ARGS` in version 2. In version 1 the person is guided through each value of `opencode mcp add`, and no flag for a command is named | The folder `~/.config/opencode` |
 | Zed | `~/.config/zed/settings.json` on macOS and Linux and `%APPDATA%\Zed\settings.json` on Windows, JSON with `//` comments and every other setting of the editor. The servers lie under `context_servers`, and a local entry has `command`, `args` and `env` | None. A server is added in the settings of the editor or by an edit of the file | The folder `~/.config/zed`, or `%APPDATA%\Zed` on Windows |
 | Cline | `~/.cline/data/settings/cline_mcp_settings.json`. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env`, `disabled` and `autoApprove` | `cline mcp add NAME --yes -- COMMAND ARGS` | The folder `~/.cline`, named for the IDE extension, the CLI and the SDK alike |
 | Warp | `~/.warp/.mcp.json`. JSON with the key `mcpServers`, and a local entry has `command`, `args` and `env`. A server in this file is started by default | None for a terminal. The same file is written through the skill `/agent-add-mcp` inside Warp | The folder `~/.warp` |
@@ -98,7 +98,7 @@ Below is what each vendor published about twelve more agent products, read on 20
 | Devin | `UserPromptSubmit`, `SessionStart` and `PostToolUse` under `hooks` in `~/.config/devin/config.json`, with `hookSpecificOutput.additionalContext` as the output | `DEVIN_PROJECT_DIR` in every hook process | The server entry in `~/.config/devin/mcp_config.json` and the agent-ctx hooks in `~/.config/devin/config.json` |
 | Kiro | `SessionStart` and `UserPromptSubmit` in a file of `~/.kiro/hooks`, documented for Kiro CLI V3, with plain stdout as the output | `USER_PROMPT` in a shell hook on a submitted prompt | The server entry in `~/.kiro/settings/mcp.json` and no hook |
 | Junie | `UserPromptSubmit` under `hooks` in `~/.junie/config.json`, in the Early Access Program, with `additionalContext` or plain stdout as the output | None documented | The server entry in `~/.junie/mcp/mcp.json` and no hook |
-| OpenCode | None as a shell command. A plugin is a code file in `~/.config/opencode/plugins` | None documented | The server entry under `mcp.servers` in a file that already has that key, and no hook |
+| OpenCode | None as a shell command. A plugin is a code file in `~/.config/opencode/plugins` | None documented | The server entry under `mcp` for version 1 or under `mcp.servers` for version 2, and no hook |
 | Zed | None documented | None documented | The server entry under `context_servers` and no hook |
 | Cline | None with a published file format. A plugin is a code file in `~/.cline/plugins` | None documented | The server entry in `~/.cline/data/settings/cline_mcp_settings.json` and no hook |
 | Warp | None documented | None documented | The server entry in `~/.warp/.mcp.json` and no hook |
@@ -151,7 +151,9 @@ Hooks are part of the Early Access Program, so no hook is written. For a later v
 
 ### OpenCode
 
-OpenCode 1 and OpenCode 2 are both installed today, with two entry forms, and a test for the version in a home folder is named on no page. So the entry is written only into a file that already has an object under `mcp.servers`, the place of version 2, in the form `{ "type": "local", "command": ["PROGRAM", "mcp", "--agent", "opencode"] }`. In every other case nothing is written, and one printed line contains the vendor command `opencode mcp add agent-ctx --global -- PROGRAM mcp --agent opencode`, through which the form of the installed version is written. Two settings files side by side are left alone as well. An entry in the form of OpenCode 1, written through that command, is read as connected, and at an uninstall such an entry is left to the person with one printed line.
+The pages of both versions were read again on 2026-11-30, and the pages of version 1 lie under https://opencode.ai/v1/docs in the table below. In version 2 a server name directly under `mcp` is not read, `disabled` is used in place of `enabled`, and a local entry may also have `cwd`, `codemode`, `protocol` and `pool`. In version 1 a local entry lies directly under `mcp`, as in the cross bench of 2026-11-29 with OpenCode 1.19.6, where 18 of 18 details were carried through such an entry. On the command page of version 1, `--version` and `-v` are named for the version number, and the output of OpenCode 1.19.6 is the one line `1.19.6`. In the help of `opencode mcp add` on that version, `--url`, `--env` and `--header` are the only options, with no `--global` and no command form.
+
+So the program `opencode` found first on PATH, or else `~/.opencode/bin/opencode`, is started with `--version`, a wait of 5 seconds and no shell, and the major version is taken from the one line in the form of a version. For version 1 the entry `{ "type": "local", "command": ["PROGRAM", "mcp", "--agent", "opencode"], "enabled": true }` is placed under `mcp`, and for version 2 the entry `{ "type": "local", "command": ["PROGRAM", "mcp", "--agent", "opencode"] }` under `mcp.servers`, both through the text edit that keeps every other byte and every comment. With no version known, the entry of version 2 is written only into a file that already has an object under `mcp.servers`, and in every other case nothing is written and one printed line contains the JSON entry of each version to add by hand. The vendor command `opencode mcp add agent-ctx --global -- PROGRAM mcp --agent opencode` is printed only for version 2, where that form is documented. Two settings files side by side are left alone. At an uninstall the entry is removed from both places, whatever the version.
 
 ### Zed and Amp
 
@@ -235,9 +237,13 @@ A hook is one `[[hooks]]` table in `~/.vibe/hooks.toml` with `name`, `type` and 
 | Kiro | https://kiro.dev/docs/hooks/types | Amazon Web Services | 2026-11-28 |
 | Junie | https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html | JetBrains | 2026-11-28 |
 | Junie | https://junie.jetbrains.com/docs/junie-cli-hooks.html | JetBrains | 2026-11-28 |
-| OpenCode | https://opencode.ai/docs/mcp-servers/ | Anomaly | 2026-11-28 |
-| OpenCode | https://opencode.ai/docs/config/ | Anomaly | 2026-11-28 |
+| OpenCode | https://opencode.ai/docs/mcp-servers/ | Anomaly | 2026-11-30 |
+| OpenCode | https://opencode.ai/docs/config/ | Anomaly | 2026-11-30 |
+| OpenCode | https://opencode.ai/docs/cli/ | Anomaly | 2026-11-30 |
 | OpenCode | https://opencode.ai/docs/ | Anomaly | 2026-11-28 |
+| OpenCode | https://opencode.ai/v1/docs/mcp-servers/ | Anomaly | 2026-11-30 |
+| OpenCode | https://opencode.ai/v1/docs/config/ | Anomaly | 2026-11-30 |
+| OpenCode | https://opencode.ai/v1/docs/cli/ | Anomaly | 2026-11-30 |
 | Zed | https://zed.dev/docs/ai/mcp | Zed Industries | 2026-11-28 |
 | Zed | https://zed.dev/docs/configuring-zed | Zed Industries | 2026-11-28 |
 | Cline | https://docs.cline.bot/mcp/mcp-overview | Cline Bot | 2026-11-28 |

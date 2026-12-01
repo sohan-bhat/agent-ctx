@@ -376,8 +376,9 @@ test('install connects the twelve later agents in both forms, a hook of Devin an
     const said = lines(r.out);
     assert.equal(said[0], `${LATER} were found on this computer.`);
     assert.equal(said.length, 2 + 15 + 3, r.out);
-    const typed = `opencode mcp add agent-ctx --global -- ${[want('opencode').command, ...want('opencode').args].join(' ')}`;
-    assert.equal(said.includes(`${join(where.HOME, '.config/opencode/opencode.json')} has no certain entry form for the OpenCode version on this computer and was left alone. To connect by hand, type ${typed} in a terminal.`), !seeded, r.out);
+    const started = [want('opencode').command, ...want('opencode').args];
+    const either = `add "agent-ctx": ${JSON.stringify({ type: 'local', command: started, enabled: true })} under mcp for OpenCode 1 or "agent-ctx": ${JSON.stringify({ type: 'local', command: started })} under mcp.servers for OpenCode 2`;
+    assert.equal(said.includes(`${join(where.HOME, '.config/opencode/opencode.json')} has no certain entry form for the OpenCode version on this computer and was left alone. To connect by hand, ${either}.`), !seeded, r.out);
     assert.deepEqual(said.slice(-3), [`Open a new session in ${LATER} so the memory is loaded.`, 'Approve the agent-ctx server and hooks if an agent asks.', `Type ${me} status to see what is connected.`]);
     for (const line of said) assert.equal(BANNED.exec(plain(line, where)), null, line);
     assert.deepEqual(calls(where), []);

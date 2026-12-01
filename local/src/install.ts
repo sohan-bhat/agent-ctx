@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { dirname, isAbsolute, join, posix, relative, win32 } from 'node:path';
 import PLUGIN from '../../plugins/claude-code/hooks/hooks.json' with { type: 'json' };
@@ -6,7 +7,7 @@ import { BOM, DEEP, LAYOUT, Odd, UNSAFE, delist, enlist, held, hollow, isObj, li
 type Plain = 'copilot' | 'devin' | 'kiro' | 'junie' | 'cline' | 'warp' | 'droid';
 type Later = Plain | 'opencode' | 'zed' | 'goose' | 'amp' | 'vibe';
 export type Agent = 'claude-code' | 'cursor' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'muse' | Later | 'claude-desktop';
-export interface Paths { home: string; app: string; node: string; platform: 'darwin' | 'linux' | 'win32'; state?: string }
+export interface Paths { home: string; app: string; node: string; platform: 'darwin' | 'linux' | 'win32'; state?: string; path?: string }
 export interface Change { file: string; what: string; before: string | null; after: string | null; run?: string[]; folder?: boolean; copy?: boolean; note?: Note }
 interface Note { record: string; made?: string[][]; whole?: boolean; fresh?: boolean; partial?: boolean; app?: string }
 
@@ -38,7 +39,8 @@ const TURN = ['UserPromptSubmit', 'PostToolUse', 'Stop'];
 const HINT = /"agent-ctx"\s*:|hook\.mjs\\?"? --agent |agent-ctx\\?"? hook --agent |^\s*\[\s*mcp_servers\s*\.\s*["']?agent-ctx|\bname\s*=\s*["']agent-ctx["']|^[ \t]+agent-ctx[ \t]*:/m;
 const LINK = 'is a link to a place outside the home folder';
 const VERSION = 'has no certain entry form for the OpenCode version on this computer';
-const OLDER = `has ${NAME} in the entry form of OpenCode 1`;
+const SHOWN = /^v?(\d{1,4})\.\d{1,6}\.\d{1,6}(?:[-+][\w.-]*)?$/;
+const WAITED = 5000;
 const GROWN = 'extensions';
 const STRICT = 'is not strict JSON';
 const BYTES = 'holds bytes outside UTF-8';
@@ -755,6 +757,48 @@ function claude(p: Paths, on: boolean): Change[] {
   return [{ file: '', what: `The plugin ${NAME} is already installed in Claude Code and stays the one connection.`, before: null, after: null }, ...direct(p, false, true)];
 }
 
+function major(p: Paths): number | null {
+  const win = p.platform === 'win32';
+  const name = win ? 'opencode.exe' : 'opencode';
+  const found = [...(p.path ?? '').split(win ? ';' : ':'), join(p.home, '.opencode', 'bin')].filter((dir) => isAbsolute(dir)).map((dir) => join(dir, name)).find((file) => {
+    try {
+      fs.accessSync(file, fs.constants.X_OK);
+      return fs.statSync(file).isFile();
+    } catch {
+      return false;
+    }
+  });
+  if (!found) return null;
+  const done = spawnSync(found, ['--version'], { encoding: 'utf8', timeout: WAITED, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, maxBuffer: 65536 });
+  const row = (done.stdout ?? '').split(/\r?\n/).map((one) => one.trim()).find((one) => SHOWN.test(one));
+  return row ? Number(SHOWN.exec(row)?.[1]) : null;
+}
+
+function opencode(folder: string, p: Paths, on: boolean, run: string[]): Change[] {
+  const files = ['opencode.json', 'opencode.jsonc'].map((name) => join(folder, name));
+  const there = files.filter((file) => fs.existsSync(file));
+  const kept: Obj = { command: run };
+  const forms: Record<1 | 2, { path: string[]; fresh: Obj }> = { 1: { path: ['mcp'], fresh: { type: 'local', ...kept, enabled: true } }, 2: { path: ['mcp', 'servers'], fresh: { type: 'local', ...kept } } };
+  const shape = (form: 1 | 2): string => `"${NAME}": ${JSON.stringify(forms[form].fresh)} under ${forms[form].path.join('.')}`;
+  const craft = (form: 1 | 2): Craft => entry(forms[form].path, kept, forms[form].fresh, false);
+  const either = `add ${shape(1)} for OpenCode 1 or ${shape(2)} for OpenCode 2`;
+  const pick = (doc: unknown): Craft => {
+    const [one, two] = [dig(doc, 'mcp', NAME) !== undefined, dig(doc, 'mcp', 'servers', NAME) !== undefined];
+    return one && two ? both(craft(1), craft(2)) : craft(one ? 1 : 2);
+  };
+  if (!on) return there.flatMap((file) => fit(file, p, false, either, pick(relaxed(load(file, p)))));
+  const version = major(p);
+  const hand = version === 1 ? `add ${shape(1)}` : version === 2 ? `type opencode mcp add ${NAME} --global -- ${run.map((part) => word(part, p)).join(' ')} in a terminal` : either;
+  if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, hand)];
+  const file = there[0] ?? files[0];
+  const text = there.length ? load(file, p) : null;
+  const servers = dig(relaxed(text), 'mcp', 'servers');
+  const set = isObj(servers) && !['type', 'command', 'url'].some((key) => Object.hasOwn(servers, key));
+  const form = version === 1 ? 1 : (version === 2 && servers === undefined) || ((version === 2 || version === null) && set) ? 2 : 0;
+  if (form) return fit(file, p, true, hand, craft(form));
+  return version === null && same(dig(relaxed(text), 'mcp', NAME, 'command'), run) ? [] : [alone(file, text, VERSION, true, hand)];
+}
+
 function later(agent: Later, p: Paths, on: boolean): Change[] {
   const [command, args] = launch(p, agent);
   const server: Obj = { command, args };
@@ -762,21 +806,14 @@ function later(agent: Later, p: Paths, on: boolean): Change[] {
   if (agent === 'zed') return noted(join(folder, 'settings.json'), ['context_servers'], server, { ...server, env: {} }, p, on);
   if (agent === 'goose') return yaml(join(folder, 'config.yaml'), p, on, command, args);
   if (agent === 'vibe') return [...vibe(join(folder, 'config.toml'), p, on, command, args), ...vibeHooks(join(folder, 'hooks.toml'), p, on)];
-  if (agent === 'amp' || agent === 'opencode') {
-    const files = (agent === 'amp' ? ['settings.json', 'settings.jsonc'] : ['opencode.json', 'opencode.jsonc']).map((name) => join(folder, name));
+  if (agent === 'opencode') return opencode(folder, p, on, [command, ...args]);
+  if (agent === 'amp') {
+    const files = ['settings.json', 'settings.jsonc'].map((name) => join(folder, name));
     const there = files.filter((file) => fs.existsSync(file));
-    const entry: Obj = agent === 'amp' ? server : { command: [command, ...args] };
-    const fresh: Obj = agent === 'amp' ? server : { type: 'local', ...entry };
-    const path = agent === 'amp' ? ['amp.mcpServers'] : ['mcp', 'servers'];
-    const typed = agent === 'amp' ? '' : `type opencode mcp add ${NAME} --global -- ${[command, ...args].map((part) => word(part, p)).join(' ')} in a terminal`;
-    const hand = typed || `add "${NAME}": ${JSON.stringify(fresh)} under ${path.join('.')}`;
-    const older = (file: string): unknown => (agent === 'amp' ? undefined : dig(relaxed(load(file, p)), 'mcp', NAME, 'command'));
-    if (!on) return there.flatMap((file) => (Array.isArray(older(file)) ? [alone(file, load(file, p), OLDER, false, hand)] : noted(file, path, entry, fresh, p, false, { typed })));
-    if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, hand)];
-    const servers = there.length ? dig(relaxed(load(there[0], p)), ...path) : undefined;
-    const sure = agent === 'amp' || (isObj(servers) && !['type', 'command', 'url'].some((key) => Object.hasOwn(servers, key)));
-    if (sure) return noted(there[0] ?? files[0], path, entry, fresh, p, true, { typed });
-    return there.length && same(older(there[0]), entry.command) ? [] : [alone(there[0] ?? files[0], there.length ? load(there[0], p) : null, VERSION, true, hand)];
+    const path = ['amp.mcpServers'];
+    if (!on) return there.flatMap((file) => noted(file, path, server, server, p, false));
+    if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, `add "${NAME}": ${JSON.stringify(server)} under ${path.join('.')}`)];
+    return noted(there[0] ?? files[0], path, server, server, p, true);
   }
   const { at, lead, tail } = PLAIN[agent];
   const file = join(folder, ...at);

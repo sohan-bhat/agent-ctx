@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
+import { relaxed } from '../src/edit.ts';
 import { read } from '../src/hook.ts';
 import { apply, connected, detect, plan, unplan, type Agent, type Change, type Paths } from '../src/install.ts';
 
@@ -1209,10 +1210,20 @@ const OPEN_TEXT = [
   '',
 ].join('\n');
 const openEntry = (p: Paths): Files => ({ type: 'local', command: [p.node, p.app, 'mcp', '--agent', 'opencode'] });
+const openFirst = (p: Paths): Files => ({ ...openEntry(p), enabled: true });
 const openTyped = (p: Paths): string => `type opencode mcp add agent-ctx --global -- ${p.node} ${p.app} mcp --agent opencode in a terminal`;
+const openBoth = (p: Paths): string => `add "agent-ctx": ${JSON.stringify(openFirst(p))} under mcp for OpenCode 1 or "agent-ctx": ${JSON.stringify(openEntry(p))} under mcp.servers for OpenCode 2`;
+
+function opencodeAt(dir: string, body: string): string {
+  const file = join(dir, 'opencode');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(file, `#!/bin/sh\n${body}\n`);
+  fs.chmodSync(file, 0o755);
+  return file;
+}
 
 describe('opencode', () => {
-  test('opencode with no certain entry form is left alone with one line that names the vendor command', (t) => {
+  test('opencode with no version and no certain entry form is left alone with one line that names the entry of each version and no command', (t) => {
     const rows: [string, string | null][] = [
       ['a folder with no settings file', null],
       ['a file with no servers', '{\n  "$schema": "https://opencode.ai/config.json",\n  "theme": "system"\n}\n'],
@@ -1226,9 +1237,81 @@ describe('opencode', () => {
       if (body !== null) put(join(p.home, OPEN), body);
       const before = tree(p.home);
       const changes = connect('opencode', p);
-      assert.deepEqual(changes, [{ file: join(p.home, OPEN), what: `${join(p.home, OPEN)} has no certain entry form for the OpenCode version on this computer and was left alone. To connect by hand, ${openTyped(p)}.`, before: body, after: body }], name);
+      assert.deepEqual(changes, [{ file: join(p.home, OPEN), what: `${join(p.home, OPEN)} has no certain entry form for the OpenCode version on this computer and was left alone. To connect by hand, ${openBoth(p)}.`, before: body, after: body }], name);
+      assert.equal(changes[0].what.includes('opencode mcp add'), false, name);
       assert.deepEqual([tree(p.home), tree(p.home, true), connected('opencode', p), unplan('opencode', p)], [before, {}, false, []], name);
     }
+  });
+
+  test('OpenCode 1 at ~/.opencode/bin gets the entry of version 1 under mcp, keeps every comment and gives each byte back', (t) => {
+    const p = make(t);
+    const bin = join(p.home, '.opencode', 'bin');
+    opencodeAt(bin, `printf '%s\\n' "$*" > '${join(p.home, 'asked')}'\necho 1.19.6`);
+    const body = '{\n  "$schema": "https://opencode.ai/config.json",\n  // servers for every project\n  "mcp": {\n    "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" },\n  },\n}\n';
+    const file = join(p.home, '.config/opencode/opencode.jsonc');
+    put(file, body);
+    const [change] = connect('opencode', p);
+    assert.equal(change.what, `The server agent-ctx is added to ${file}.`);
+    assert.equal(text(join(p.home, 'asked')), '--version\n');
+    assert.deepEqual(relaxed(text(file)), { $schema: 'https://opencode.ai/config.json', mcp: { context7: { type: 'remote', url: 'https://mcp.context7.com/mcp' }, 'agent-ctx': openFirst(p) } });
+    assert.equal(text(file).includes('  // servers for every project\n  "mcp": {\n    "context7": '), true, text(file));
+    assert.deepEqual([plan('opencode', p), connected('opencode', p)], [[], true]);
+    assert.equal(connect('opencode', { ...p, app: MOVED })[0].what, `The server agent-ctx is updated in ${file} for the program path ${MOVED}.`);
+    assert.deepEqual((relaxed(text(file)) as { mcp: Files }).mcp['agent-ctx'], openFirst({ ...p, app: MOVED }));
+    assert.deepEqual(disconnect('opencode', p).map((one) => one.what), [`The server agent-ctx is removed from ${file}.`]);
+    assert.equal(text(file), body);
+    assert.deepEqual(unplan('opencode', p), []);
+    put(file, { mcp: { 'agent-ctx': { type: 'local', command: ['node', '/old/agent-ctx.js', 'mcp', '--agent', 'opencode'], enabled: false, timeout: 9000 } } });
+    connect('opencode', p);
+    assert.deepEqual(look(file), { mcp: { 'agent-ctx': { ...openFirst(p), enabled: false, timeout: 9000 } } });
+    const fresh = make(t);
+    opencodeAt(join(fresh.home, '.opencode', 'bin'), 'echo 1.19.6');
+    fs.mkdirSync(join(fresh.home, '.config/opencode'), { recursive: true });
+    const before = tree(fresh.home);
+    assert.equal(connect('opencode', fresh)[0].what, `${join(fresh.home, OPEN)} is created with the server agent-ctx.`);
+    assert.deepEqual(look(join(fresh.home, OPEN)), { mcp: { 'agent-ctx': openFirst(fresh) } });
+    disconnect('opencode', fresh);
+    assert.deepEqual(tree(fresh.home), before);
+  });
+
+  test('OpenCode 2 first on PATH gets the entry of version 2 under mcp.servers, also in a file with no mcp key', (t) => {
+    const base = make(t);
+    const p = { ...base, path: ['relative/bin', join(base.home, 'empty'), join(base.home, 'tools'), '/usr/bin'].join(':') };
+    opencodeAt(join(p.home, 'tools'), 'echo 2.0.4');
+    opencodeAt(join(p.home, '.opencode', 'bin'), 'echo 1.19.6');
+    opencodeAt(join(p.home, 'relative', 'bin'), 'echo 1.0.0');
+    fs.mkdirSync(join(p.home, 'empty'), { recursive: true });
+    const body = '{\n  "$schema": "https://opencode.ai/config.json",\n  "theme": "system"\n}\n';
+    put(join(p.home, OPEN), body);
+    const [change] = connect('opencode', p);
+    assert.equal(change.what, `The server agent-ctx is added to ${join(p.home, OPEN)}.`);
+    assert.deepEqual(look(join(p.home, OPEN)), { $schema: 'https://opencode.ai/config.json', theme: 'system', mcp: { servers: { 'agent-ctx': openEntry(p) } } });
+    assert.deepEqual([plan('opencode', p), connected('opencode', p)], [[], true]);
+    put(join(p.home, '.config/opencode/opencode.jsonc'), '{}\n');
+    assert.match(plan('opencode', p)[0].what, / lies beside .* with no stated order and was left alone\. To connect by hand, type opencode mcp add agent-ctx --global -- /);
+    fs.rmSync(join(p.home, '.config/opencode/opencode.jsonc'));
+    disconnect('opencode', p);
+    assert.equal(text(join(p.home, OPEN)), body);
+    put(join(p.home, OPEN), '{ "mcp": { "servers": { "type": "local", "command": ["npx"] } } }\n');
+    assert.equal(plan('opencode', p)[0].what, `${join(p.home, OPEN)} has no certain entry form for the OpenCode version on this computer and was left alone. To connect by hand, ${openTyped(p)}.`);
+  });
+
+  test('a program with no version line, an exit with an error or a run past the short wait gives no version', (t) => {
+    for (const body of ['echo opencode', 'echo "v1.19"', 'echo 1.19.6 beta', 'exit 3', 'echo 2.0.1 >&2', 'exec sleep 30']) {
+      const p = make(t);
+      opencodeAt(join(p.home, '.opencode', 'bin'), body);
+      put(join(p.home, OPEN), '{\n  "mcp": {}\n}\n');
+      const started = Date.now();
+      const [change] = plan('opencode', p);
+      assert.ok(Date.now() - started < 8000, body);
+      assert.equal(change.what, `${join(p.home, OPEN)} has no certain entry form for the OpenCode version on this computer and was left alone. To connect by hand, ${openBoth(p)}.`, body);
+    }
+    const p = make(t);
+    opencodeAt(join(p.home, '.opencode', 'bin'), 'echo "  v2.1.0  "');
+    put(join(p.home, OPEN), '{\n  "mcp": {}\n}\n');
+    assert.equal(plan('opencode', p)[0].what, `The server agent-ctx is added to ${join(p.home, OPEN)}.`);
+    fs.chmodSync(join(p.home, '.opencode', 'bin', 'opencode'), 0o644);
+    assert.match(plan('opencode', p)[0].what, / has no certain entry form /);
   });
 
   test('opencode with servers under mcp.servers gets the entry of the current form and gives each byte back', (t) => {
@@ -1246,7 +1329,7 @@ describe('opencode', () => {
       assert.deepEqual(plan('opencode', moved), []);
       const other = join(p.home, '.config/opencode', name === 'opencode.json' ? 'opencode.jsonc' : 'opencode.json');
       put(other, '{}\n');
-      assert.match(plan('opencode', p)[0].what, / lies beside .* with no stated order and was left alone\. To connect by hand, type opencode mcp add agent-ctx --global -- /);
+      assert.match(plan('opencode', p)[0].what, / lies beside .* with no stated order and was left alone\. To connect by hand, add "agent-ctx": .* under mcp for OpenCode 1 or "agent-ctx": .* under mcp\.servers for OpenCode 2\.$/);
       fs.rmSync(other);
       assert.deepEqual(disconnect('opencode', p).map((one) => one.what), [`The server agent-ctx is removed from ${file}.`]);
       assert.equal(text(file), OPEN_TEXT);
@@ -1254,18 +1337,25 @@ describe('opencode', () => {
     }
   });
 
-  test('opencode with the entry of OpenCode 1 from the vendor command counts as connected and is left to the person at removal', (t) => {
+  test('opencode with the entry of OpenCode 1 counts as connected with no version known and is removed at an uninstall with the comment kept', (t) => {
     const p = make(t);
-    const first = (command: string[]): string => `{\n  "mcp": {\n    // added by opencode mcp add\n    "agent-ctx": { "type": "local", "command": ${JSON.stringify(command)}, "enabled": true },\n  },\n}\n`;
+    const first = (command: string[]): string => `{\n  "mcp": {\n    // added by hand\n    "agent-ctx": { "type": "local", "command": ${JSON.stringify(command)}, "enabled": true },\n  },\n}\n`;
     put(join(p.home, OPEN), first([p.node, p.app, 'mcp', '--agent', 'opencode']));
-    const before = tree(p.home);
     assert.deepEqual([plan('opencode', p), connected('opencode', p)], [[], true]);
     const gone = disconnect('opencode', p);
-    assert.deepEqual(gone.map((change) => [change.what, change.after === change.before]), [[`${join(p.home, OPEN)} has agent-ctx in the entry form of OpenCode 1 and was left alone. To disconnect by hand, remove every agent-ctx entry from the file.`, true]]);
-    assert.deepEqual([tree(p.home), tree(p.home, true)], [before, {}]);
+    assert.deepEqual(gone.map((change) => change.what), [`The server agent-ctx is removed from ${join(p.home, OPEN)}.`]);
+    assert.deepEqual([relaxed(text(join(p.home, OPEN))), text(join(p.home, OPEN)).includes('    // added by hand\n'), tree(p.home, true)], [{ mcp: {} }, true, {}]);
     put(join(p.home, OPEN), first(['node', '/old/agent-ctx.js', 'mcp', '--agent', 'opencode']));
-    assert.match(plan('opencode', p)[0].what, / has no certain entry form for the OpenCode version on this computer and was left alone\. To connect by hand, type opencode mcp add agent-ctx --global -- /);
+    assert.equal(plan('opencode', p)[0].what, `${join(p.home, OPEN)} has no certain entry form for the OpenCode version on this computer and was left alone. To connect by hand, ${openBoth(p)}.`);
     assert.equal(connected('opencode', p), false);
+    const both = `{\n  "mcp": {\n    "agent-ctx": ${JSON.stringify(openFirst(p))},\n    "servers": { "agent-ctx": ${JSON.stringify(openEntry(p))}, "files": { "type": "local", "command": ["npx"] } }\n  }\n}\n`;
+    put(join(p.home, OPEN), both);
+    disconnect('opencode', p);
+    assert.deepEqual(look(join(p.home, OPEN)), { mcp: { servers: { files: { type: 'local', command: ['npx'] } } } });
+    put(join(p.home, OPEN), '{ "mcp": { "agent-ctx": { "type": "remote", "url": "https://ctx.example/mcp" } } }\n');
+    const left = unplan('opencode', p);
+    assert.deepEqual([left.length, left[0].after === left[0].before], [1, true]);
+    assert.match(left[0].what, / has a connection named agent-ctx to another place and was left alone\. To disconnect by hand, /);
   });
 
   test('opencode keeps an empty servers object and the fields a person set on the entry', (t) => {
