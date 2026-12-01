@@ -1074,10 +1074,12 @@ async function walk(b, site, w, h, scheme) {
     check(`${tag} the page has exactly one h1 and two h2, the heading of the table and then FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.join(' | ') === `${HEADING} | FAQ`, `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
     const sentences = (a) => (a.match(/[.!?](?=\s|$)/g) ?? []).length;
     const weak = s.items.filter((i) => !i.q.endsWith('?') || i.a.length < 20 || sentences(i.a) !== 1);
-    check(`${tag} ten questions exist and each has an answer of one sentence`, s.items.length === 10 && !weak.length, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
-    const rowed = s.rows.length === 10;
+    check(`${tag} eleven questions exist and each has an answer of one sentence`, s.items.length === 11 && !weak.length, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
+    const rowed = s.rows.length === 11;
     const honest = s.items.find((v) => v.q === 'Is agent-ctx made by one of these companies?');
     check(`${tag} one FAQ row says that agent-ctx is independent of every company named on the page and that Junie and the Junie logo belong to JetBrains, with one link to www.jetbrains.com in the style of the other links`, honest?.a === 'No, agent-ctx is independent and not endorsed by any company named on this page, and each product name and logo belongs to the company of that product, with Junie and the Junie logo owned by JetBrains.' && honest.links.length === 1 && honest.links[0][0] === 'JetBrains' && honest.links[0][1] === 'https://www.jetbrains.com/' && s.kin.length > 1 && s.kin.every((v) => v === honest.links[0][2]), `${honest?.a ?? 'missing'} with the links ${honest?.links.map((v) => `${v[0]} to ${v[1]} in ${v[2]}`).join(', ') || 'none'} against ${[...new Set(s.kin)].join(' or ')}`);
+    const tried = s.items.find((v) => v.q === 'Which agents were tested?')?.a ?? '';
+    check(`${tag} one FAQ row names the agents of web/src/tested.json as tested in full and names no agent outside the list of agents`, TABLE.length > 0 && TABLE.every((r) => tried.indexOf(r.name) >= 0 && tried.indexOf(r.name) < tried.indexOf('were tested in full')) && (tried.match(/[A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)*/g) ?? []).every((n) => ANSWER.includes(n)), tried || 'missing');
     const listed = [...new Set(fs.readFileSync(SETUP, 'utf8').split('\n').map((l) => /^\| ([^|`]+?) \| /.exec(l)?.[1]).filter((v) => v && !/^(?:For|The program|The memory)\b/.test(v)).map((v) => v.replace(/^The /, '').replace(/ (?:after the (?:curl|npx) line|on macOS and Linux|on macOS|on Linux|on Windows)$/, '').replace(/^Grok Build (?:desktop|terminal) app$/, 'Grok Build').replace(/^Warp (?:desktop app|terminal agent)$/, 'Warp')))];
     const agents = s.items.find((v) => v.q === ASKED)?.a ?? '';
     const ranked = [...TABLE.map((r) => r.name), ...listed.filter((n) => !TABLE.some((r) => r.name === n))];
@@ -1106,13 +1108,13 @@ async function walk(b, site, w, h, scheme) {
       room.q === ROOM_ASKED && room.a === ROOM_ANSWER && caps.FIRST_CHARS > 0 && caps.CALL_CHARS > 0 && room.a.includes(`at most ${sized(caps.FIRST_CHARS)}`) && room.a.includes(`adds at most ${sized(caps.CALL_CHARS)}`),
       `${room.q} ${room.a.slice(0, 90)}, caps ${caps.FIRST_CHARS} and ${caps.CALL_CHARS} in core/src/model.ts`,
     );
-    check(`${tag} no bar and no drawing stands in the FAQ`, s.items.length === 10 && s.bars === 0, `${s.bars} found`);
+    check(`${tag} no bar and no drawing stands in the FAQ`, s.items.length === 11 && s.bars === 0, `${s.bars} found`);
     check(`${tag} the footer holds the licence, the repository link and the cookie sentence${wide ? ' in one line' : ''}`, !!s.foot && /\bMIT\b/.test(s.foot.text) && s.foot.links.includes(HOME) && /No cookie is set/.test(s.foot.text) && /another host/.test(s.foot.text) && (!wide || new Set(s.foot.tops).size === 1), s.foot ? `${new Set(s.foot.tops).size} lines` : 'missing');
 
     const t = await texts(page);
     const bad = faults(t.out);
     check(`${tag} the wording rules hold in every text node`, t.out.length > 40 && !bad.length, bad.slice(0, 4).join(' | '));
-    check(`${tag} a question mark stands only on the ten questions`, !t.asked.length, t.asked.slice(0, 3).join(' | '));
+    check(`${tag} a question mark stands only on the eleven questions`, !t.asked.length, t.asked.slice(0, 3).join(' | '));
     check(`${tag} no setup prompt is shown`, !t.out.join('\n').includes('setup.md') && !(await page.locator('[data-site=install]').count()));
 
     await waitFor(() => page.evaluate(() => window.__typed.shown.every((v) => v.length >= 2)), 15000);
@@ -1520,7 +1522,7 @@ async function released(b, site, w, h) {
     const readme = fs.readFileSync(path.join(web, '..', 'README.md'), 'utf8');
     const lines = [/\n {4}(curl -fsSL \S+ \| sh)\n/.exec(readme)?.[1] ?? 'no curl line', /\n {4}(npx -y \S+)\n/.exec(readme)?.[1] ?? 'no npx line'];
     const hand = s.items.find((i) => /without an agent/.test(i.q));
-    check(`${tag} the FAQ has eleven rows and one of them holds the two install lines of the README for a setup without an agent`, s.items.length === 11 && !!hand && lines.every((l) => hand.a.includes(l)), hand ? hand.a : `${s.items.length} rows and no such row`);
+    check(`${tag} the FAQ has twelve rows and one of them holds the two install lines of the README for a setup without an agent`, s.items.length === 12 && !!hand && lines.every((l) => hand.a.includes(l)), hand ? hand.a : `${s.items.length} rows and no such row`);
     const boxes = await page.evaluate(() => {
       const ground = getComputedStyle(document.body).backgroundColor;
       const edge = document.querySelector('[data-site=faq]')?.getBoundingClientRect();

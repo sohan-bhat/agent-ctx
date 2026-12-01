@@ -293,6 +293,10 @@ const FAQ = [
     "Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe, goose, Grok Build, Codex, Gemini CLI, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app, on macOS and Linux.",
   ],
   [
+    "Which agents were tested?",
+    "Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe, goose and Grok Build were tested in full with the real programs, Codex, Gemini CLI, Cline and Droid were checked for the connection, and the others are built from the documents of each vendor.",
+  ],
+  [
     "Is agent-ctx made by one of these companies?",
     "No, agent-ctx is independent and not endorsed by any company named on this page, and each product name and logo belongs to the company of that product, with Junie and the Junie logo owned by [JetBrains](https://www.jetbrains.com).",
   ],
