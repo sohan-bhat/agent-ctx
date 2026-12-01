@@ -25,6 +25,7 @@ const DONE: Record<string, string> = { install: 'installed', uninstall: 'removed
 const SIGNS = ['CLAUDECODE', 'CURSOR_AGENT', 'CODEX_SANDBOX', 'GEMINI_CLI', 'GROK_SESSION_ID', 'MUSE_SESSION_ID', 'DEVIN_PROJECT_DIR', 'FACTORY_PROJECT_DIR', 'DROID_PROJECT_DIR'];
 const ASKS: Agent[] = AGENTS.filter((agent) => agent !== 'claude-code');
 const HELD = 'because the text has the form of an instruction to an agent';
+const TRUST = 'In Codex the agent-ctx hooks stay off until you trust each hook, so type /hooks in the new Codex session and trust the agent-ctx hooks.';
 
 type Row = { kind: string; status: string | null; held: number; n: number };
 
@@ -163,7 +164,8 @@ async function install(yes: boolean): Promise<number> {
   if (!written) return 1;
   commands(edits);
   const asks = found.some((agent) => ASKS.includes(agent));
-  say(`Open a new session in ${named(found)} so the memory is loaded.`, ...(asks ? ['Approve the agent-ctx server and hooks if an agent asks.'] : []), `Type ${typed()} status to see what is connected.`);
+  const trust = edits.some((change) => change.file === join(p.home, '.codex', 'hooks.json')) ? [TRUST] : [];
+  say(`Open a new session in ${named(found)} so the memory is loaded.`, ...(asks ? ['Approve the agent-ctx server and hooks if an agent asks.'] : []), ...trust, `Type ${typed()} status to see what is connected.`);
   return 0;
 }
 

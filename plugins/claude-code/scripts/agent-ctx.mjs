@@ -46820,7 +46820,8 @@ async function install(yes) {
   if (!written) return 1;
   commands(edits);
   const asks = found.some((agent) => ASKS.includes(agent));
-  say3(`Open a new session in ${named(found)} so the memory is loaded.`, ...asks ? ["Approve the agent-ctx server and hooks if an agent asks."] : [], `Type ${typed()} status to see what is connected.`);
+  const trust = edits.some((change) => change.file === join6(p.home, ".codex", "hooks.json")) ? [TRUST] : [];
+  say3(`Open a new session in ${named(found)} so the memory is loaded.`, ...asks ? ["Approve the agent-ctx server and hooks if an agent asks."] : [], ...trust, `Type ${typed()} status to see what is connected.`);
   return 0;
 }
 async function uninstall(yes) {
@@ -46979,7 +46980,7 @@ async function run3(args2) {
 `);
   return 1;
 }
-var NAMES, AGENTS2, BUILT, ONE, FILES, BACKUP3, DONE, SIGNS2, ASKS, HELD2, say3, list3, lead, count3, named, text2, real4, source, about;
+var NAMES, AGENTS2, BUILT, ONE, FILES, BACKUP3, DONE, SIGNS2, ASKS, HELD2, TRUST, say3, list3, lead, count3, named, text2, real4, source, about;
 var init_cli = __esm({
   "local/src/cli.ts"() {
     "use strict";
@@ -47018,6 +47019,7 @@ var init_cli = __esm({
     SIGNS2 = ["CLAUDECODE", "CURSOR_AGENT", "CODEX_SANDBOX", "GEMINI_CLI", "GROK_SESSION_ID", "MUSE_SESSION_ID", "DEVIN_PROJECT_DIR", "FACTORY_PROJECT_DIR", "DROID_PROJECT_DIR"];
     ASKS = AGENTS2.filter((agent) => agent !== "claude-code");
     HELD2 = "because the text has the form of an instruction to an agent";
+    TRUST = "In Codex the agent-ctx hooks stay off until you trust each hook, so type /hooks in the new Codex session and trust the agent-ctx hooks.";
     say3 = (...lines2) => void process.stdout.write(lines2.map((line3) => `${line3}
 `).join(""));
     list3 = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
