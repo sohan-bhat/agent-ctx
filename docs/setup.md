@@ -10,9 +10,9 @@ agent-ctx is one memory on a person's computer, shared by the coding agents of t
 
        npx -y github:sohan-bhat/agent-ctx
 
-2. Run the line. Every supported agent with settings in the home folder is connected, and each change is printed as one line.
+2. Run the line. Every supported agent found on this computer is connected, and each change is printed as one line. An agent is found by the settings folder in the home folder, and Gemini CLI, Devin, Kiro, Junie, OpenCode, Cline, Droid, Mistral Vibe and the Warp terminal agent also by the program in a folder of `PATH`, with no start of that program.
 
-3. Read the printed lines before you go on. After `No agent was found on this computer, so nothing was changed.` stop and give the person the list of supported agents from the next line. A line that ends with `so nothing was installed.` contains the cause of a failed first install line, and the second install line is the way on from there. A line that ends with `so type the next line in a terminal.` is followed by one command of Claude Code, so run that command or hand that command to the person. A line with `and was left alone.` contains the path of a settings file that was not changed and the entry to add by hand, or for OpenCode 2 the command to type.
+3. Read the printed lines before you go on. After `No agent was found on this computer, so nothing was changed.` stop and give the person the list of supported agents from the next line. A line that ends with `so nothing was installed.` contains the cause of a failed first install line, and the second install line is the way on from there. A line that ends with `so type the next line in a terminal.` is followed by one command of Claude Code, so run that command or hand that command to the person. A line with `and was left alone.` contains the path of a settings file that was not changed, or the path of the Warp terminal agent on Linux and on Windows, and the entry to add by hand, or for OpenCode 2 the command to type.
 
 4. Check the result with the status command, in the first form below after the first install line and in the second form after the second install line.
 
@@ -22,7 +22,7 @@ agent-ctx is one memory on a person's computer, shared by the coding agents of t
 
    The last line of the install output contains the same command with the full path for this computer. The first line of the status output is `agent-ctx 0.4.2`, and every fact in this document is true for that version. The setup is complete when one status line ends with `connected.` and contains the name of every agent that was found, and no line contains `not connected`. A line that begins with `No memory file exists yet at` is normal until the first session of a connected agent.
 
-5. Tell the person to open a new session in each connected agent and to approve the agent-ctx server and the hooks when an agent asks. The memory is loaded only at the start of a session, so your current session has no agent-ctx tools.
+5. Tell the person to open a new session in each connected agent and to approve the agent-ctx server and the hooks when an agent asks. In Codex no question appears and a warning is printed at the start, so the person types `/hooks` in the new Codex session and trusts each agent-ctx hook, and until then no agent-ctx hook is run in Codex. The memory is loaded only at the start of a session, so your current session has no agent-ctx tools.
 
 ## What is written
 
@@ -57,7 +57,8 @@ In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set
 | Zed on macOS and Linux | `~/.config/zed/settings.json` | The server `agent-ctx` under `context_servers`, with every comment kept |
 | Zed on Windows | `%APPDATA%\Zed\settings.json` | The server `agent-ctx` under `context_servers`, with every comment kept |
 | Cline | `~/.cline/data/settings/cline_mcp_settings.json` | The server `agent-ctx` under `mcpServers` |
-| Warp | `~/.warp/.mcp.json` | The server `agent-ctx` under `mcpServers` |
+| The Warp desktop app | `~/.warp/.mcp.json` | The server `agent-ctx` under `mcpServers` |
+| The Warp terminal agent on macOS | `~/.warp_cli/.mcp.json` | The server `agent-ctx` under `mcpServers` |
 | goose on macOS and Linux | `~/.config/goose/config.yaml` | The extension `agent-ctx` under `extensions` |
 | goose on Windows | `%APPDATA%\Block\goose\config\config.yaml` | The extension `agent-ctx` under `extensions` |
 | Amp | `~/.config/amp/settings.json` | The server `agent-ctx` under `amp.mcpServers`, with every comment kept. A file named `settings.jsonc` is used in the same way |
@@ -70,6 +71,8 @@ In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set
 | The Claude desktop app on Windows | `%APPDATA%\Claude\claude_desktop_config.json` | The server `agent-ctx` under `mcpServers` |
 
 With the agent-ctx plugin already installed in Claude Code, that plugin stays the one connection after the curl line, and nothing is written for Claude Code.
+
+The two Warp products have separate files, and each file is written only when that product is found. For the Warp terminal agent on Linux and on Windows no file is written, because the MCP settings file for those systems is named on no vendor page, and one printed line contains the entry to add by hand.
 
 ## After the setup
 

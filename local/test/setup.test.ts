@@ -17,6 +17,12 @@ const NAMES: Record<Agent, string> = {
   copilot: 'GitHub Copilot', devin: 'Devin', kiro: 'Kiro', junie: 'Junie', opencode: 'OpenCode', zed: 'Zed', cline: 'Cline', warp: 'Warp', goose: 'goose', amp: 'Amp', droid: 'Droid', vibe: 'Mistral Vibe',
   'claude-desktop': 'the Claude desktop app',
 };
+const TUI = ['.warp/tui', '.warp/workflows'];
+const PARTS: [Agent, string, Record<System, string[]>][] = [
+  ['warp', 'the Warp desktop app', { darwin: TUI.slice(1), linux: TUI.slice(1), win32: TUI.slice(1) }],
+  ['warp', 'the Warp terminal agent', { darwin: TUI.slice(0, 1), linux: TUI.slice(0, 1), win32: ['AppData/Local/Warp/tui'] }],
+];
+const PRODUCTS: [Agent, string, Record<System, string[]>?][] = (Object.entries(NAMES) as [Agent, string][]).flatMap(([agent, name]): [Agent, string, Record<System, string[]>?][] => (PARTS.some((part) => part[0] === agent) ? PARTS.filter((part) => part[0] === agent) : [[agent, name]]));
 const FORMS: Record<Form, string> = { curl: 'agent-ctx', npx: 'agent-ctx.mjs' };
 const SYSTEMS: Record<System, string> = { darwin: 'macOS', linux: 'Linux', win32: 'Windows' };
 const MEMORY = '~/.agent-ctx';
@@ -106,15 +112,21 @@ test('the setup document names every agent that the program prints and every fil
   const rows = table(text);
   const roaming = join(where.HOME, 'roaming');
   const shown = (path: string): string => (path.startsWith(roaming) ? `%APPDATA%${path.slice(roaming.length).replaceAll('/', '\\')}` : path.split(where.HOME).join('~'));
-  const kept = process.env.APPDATA;
+  const kept = [process.env.APPDATA, process.env.LOCALAPPDATA];
   process.env.APPDATA = roaming;
+  delete process.env.LOCALAPPDATA;
   try {
-    for (const [agent, name] of Object.entries(NAMES) as [Agent, string][]) {
+    for (const [agent, name, marks] of PRODUCTS) {
       for (const form of Object.keys(FORMS) as Form[]) {
         for (const platform of Object.keys(SYSTEMS) as System[]) {
           const label = `${name} after the ${form} line on ${SYSTEMS[platform]}`;
           const mine = rows.filter((row) => fits(row.owner, name, form, platform));
-          const changes = plan(agent, { home: where.HOME, app: join(where.HOME, '.agent-ctx', 'app', FORMS[form]), node: form === 'npx' ? '/opt/node/bin/node' : '', platform });
+          const home = marks ? join(where.root, `${name.replace(/\W+/g, '-')}-${platform}`) : where.HOME;
+          for (const mark of marks?.[platform] ?? []) mkdirSync(join(home, mark), { recursive: true });
+          const all = plan(agent, { home, app: join(home, '.agent-ctx', 'app', FORMS[form]), node: form === 'npx' ? '/opt/node/bin/node' : '', platform });
+          const changes = all.filter((change) => !marks || change.run || change.after !== change.before).map((change) => ({ ...change, file: change.file.split(home).join(where.HOME) }));
+          assert.equal(all.length - changes.length, marks && mine.length === 0 ? 1 : 0, label);
+          for (const note of all.filter((change) => !changes.some((one) => one.what === change.what))) assert.ok(text.includes(`For ${name} on Linux and on Windows no file is written`) && / and was left alone\. To connect by hand, add /.test(note.what), label);
           assert.deepEqual(mine.flatMap((row) => row.files), changes.filter((change) => change.file).map((change) => shown(change.file)), label);
           assert.deepEqual(mine.flatMap((row) => spans(row.cell).filter((span) => span.startsWith('claude '))), changes.flatMap((change) => (change.run ? [shown(change.run.join(' '))] : [])), label);
           for (const change of changes.filter((change) => change.file && change.after !== null)) {
@@ -127,10 +139,12 @@ test('the setup document names every agent that the program prints and every fil
       }
     }
   } finally {
-    if (kept === undefined) delete process.env.APPDATA;
-    else process.env.APPDATA = kept;
+    for (const [k, name] of ['APPDATA', 'LOCALAPPDATA'].entries()) {
+      if (kept[k] === undefined) delete process.env[name];
+      else process.env[name] = kept[k];
+    }
   }
-  for (const row of rows.filter((row) => !/^The (program|memory)\b/.test(row.owner))) assert.ok(Object.values(NAMES).some((name) => row.owner.startsWith(lead(name)) || row.owner.startsWith(name)), row.owner);
+  for (const row of rows.filter((row) => !/^The (program|memory)\b/.test(row.owner))) assert.ok(PRODUCTS.some(([, name]) => row.owner.startsWith(lead(name)) || row.owner.startsWith(name)), row.owner);
 });
 
 test('the setup document names the program files, the status command, the mirror forms and the leftovers of a real run in both forms', async () => {
