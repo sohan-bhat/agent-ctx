@@ -162,7 +162,7 @@ const parts = (r, k) => [`${r.guess ? '~' : ''}${share(k ? r.without : r.with)}`
 const ASKED = 'Which agents work with agent-ctx?';
 const ROOM_ASKED = 'Does the memory fill the context window of an agent?';
 const ROOM_ANSWER = 'No, a new session gets at most 3,000 characters, about 750 tokens, and each later lookup adds at most 2,400 characters, about 600 tokens.';
-const ANSWER = 'Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe, goose, Grok Build, Codex, Gemini CLI, Muse Code, Devin, Junie, Zed, Cline, Warp, Amp, Droid and the Claude desktop app, on macOS and Linux.';
+const ANSWER = 'Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe, goose and Grok Build are tested in full with the real programs, Codex, Gemini CLI, Cline and Droid are tested for the connection, and Muse Code, Devin, Junie, Zed, Warp, Amp and the Claude desktop app are built from the documents of each vendor, on macOS and Linux.';
 
 const results = [];
 
@@ -1074,18 +1074,16 @@ async function walk(b, site, w, h, scheme) {
     check(`${tag} the page has exactly one h1 and two h2, the heading of the table and then FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.join(' | ') === `${HEADING} | FAQ`, `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
     const sentences = (a) => (a.match(/[.!?](?=\s|$)/g) ?? []).length;
     const weak = s.items.filter((i) => !i.q.endsWith('?') || i.a.length < 20 || sentences(i.a) !== 1);
-    check(`${tag} eleven questions exist and each has an answer of one sentence`, s.items.length === 11 && !weak.length, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
-    const rowed = s.rows.length === 11;
+    check(`${tag} ten questions exist and each has an answer of one sentence`, s.items.length === 10 && !weak.length, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
+    const rowed = s.rows.length === 10;
     const honest = s.items.find((v) => v.q === 'Is agent-ctx made by one of these companies?');
     check(`${tag} one FAQ row says that agent-ctx is independent of every company named on the page and that Junie and the Junie logo belong to JetBrains, with one link to www.jetbrains.com in the style of the other links`, honest?.a === 'No, agent-ctx is independent and not endorsed by any company named on this page, and each product name and logo belongs to the company of that product, with Junie and the Junie logo owned by JetBrains.' && honest.links.length === 1 && honest.links[0][0] === 'JetBrains' && honest.links[0][1] === 'https://www.jetbrains.com/' && s.kin.length > 1 && s.kin.every((v) => v === honest.links[0][2]), `${honest?.a ?? 'missing'} with the links ${honest?.links.map((v) => `${v[0]} to ${v[1]} in ${v[2]}`).join(', ') || 'none'} against ${[...new Set(s.kin)].join(' or ')}`);
-    const tried = s.items.find((v) => v.q === 'Which agents were tested?')?.a ?? '';
-    check(`${tag} one FAQ row names the agents of web/src/tested.json as tested in full and names no agent outside the list of agents`, TABLE.length > 0 && TABLE.every((r) => tried.indexOf(r.name) >= 0 && tried.indexOf(r.name) < tried.indexOf('were tested in full')) && (tried.match(/[A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)*/g) ?? []).every((n) => ANSWER.includes(n)), tried || 'missing');
     const listed = [...new Set(fs.readFileSync(SETUP, 'utf8').split('\n').map((l) => /^\| ([^|`]+?) \| /.exec(l)?.[1]).filter((v) => v && !/^(?:For|The program|The memory)\b/.test(v)).map((v) => v.replace(/^The /, '').replace(/ (?:after the (?:curl|npx) line|on macOS and Linux|on macOS|on Linux|on Windows)$/, '').replace(/^Grok Build (?:desktop|terminal) app$/, 'Grok Build').replace(/^Warp (?:desktop app|terminal agent)$/, 'Warp')))];
     const agents = s.items.find((v) => v.q === ASKED)?.a ?? '';
     const ranked = [...TABLE.map((r) => r.name), ...listed.filter((n) => !TABLE.some((r) => r.name === n))];
     const spots = ranked.map((n) => agents.indexOf(n));
     const typedIn = NAMES.map((n) => (n === 'Claude desktop' ? 'Claude desktop app' : n)).filter((n) => !agents.includes(n));
-    check(`${tag} the FAQ row about the agents names every agent of docs/setup.md and every typed name, first the agents of web/src/tested.json in the order of that file and then the other agents in the order of docs/setup.md, and is one plain list`, listed.length >= 8 && TABLE.length > 0 && spots.every((v, i) => v >= 0 && (!i || v > spots[i - 1])) && !typedIn.length && agents === ANSWER, `${listed.length} agents in docs/setup.md and ${TABLE.length} in web/src/tested.json, ${ranked.filter((n, i) => spots[i] < 0).join(', ') || 'none'} missing, ${typedIn.join(', ') || 'no'} typed name missing, ${spots.every((v, i) => !i || v > spots[i - 1]) ? 'in order' : 'out of order'}, ${agents === ANSWER ? 'the plain list' : `another text, ${agents.slice(0, 60)}`}`);
+    check(`${tag} the FAQ row about the agents names every agent of docs/setup.md and every typed name, with the agents of web/src/tested.json first in the order of that file as tested in full, then the agents tested for the connection, then the agents built from the documents of each vendor`, listed.length >= 8 && TABLE.length > 0 && spots.every((v) => v >= 0) && TABLE.every((r, i) => spots[i] < agents.indexOf('are tested in full') && (!i || spots[i] > spots[i - 1])) && spots.slice(TABLE.length).every((v) => v > agents.indexOf('are tested in full')) && agents.indexOf('are tested for the connection') > agents.indexOf('are tested in full') && agents.indexOf('are built from the documents of each vendor') > agents.indexOf('are tested for the connection') && !typedIn.length && agents === ANSWER, `${listed.length} agents in docs/setup.md and ${TABLE.length} in web/src/tested.json, ${ranked.filter((n, i) => spots[i] < 0).join(', ') || 'none'} missing, ${typedIn.join(', ') || 'no'} typed name missing, ${spots.every((v, i) => !i || v > spots[i - 1]) ? 'in order' : 'out of order'}, ${agents === ANSWER ? 'the plain list' : `another text, ${agents.slice(0, 60)}`}`);
     if (wide) check(`${tag} every question starts left of the answer of the same row and on the same top line`, rowed && s.rows.every((r) => r.share > 0.25 && r.share < 0.42 && Math.abs(r.top[0] - r.top[1]) <= 2), `${s.rows.length} rows, the answer starts after ${s.rows.map((r) => Math.round(r.share * 100)).join(' ')} percent of the row`);
     else check(`${tag} each answer starts below the question of the same row`, rowed && s.rows.every((r) => r.top[1] >= r.end - 0.5 && Math.abs(r.left[0] - r.left[1]) < 1), `${s.rows.length} rows, ${s.rows.map((r) => Math.round(r.top[1] - r.end)).join(' ')} px under the question`);
     check(`${tag} every FAQ row has a top line of 1 px in the border colour`, rowed && s.rows.every((r) => r.line === `1px solid ${s.rule}`), `${[...new Set(s.rows.map((r) => r.line))].join(' | ')} with the border colour ${s.rule}`);
@@ -1108,13 +1106,13 @@ async function walk(b, site, w, h, scheme) {
       room.q === ROOM_ASKED && room.a === ROOM_ANSWER && caps.FIRST_CHARS > 0 && caps.CALL_CHARS > 0 && room.a.includes(`at most ${sized(caps.FIRST_CHARS)}`) && room.a.includes(`adds at most ${sized(caps.CALL_CHARS)}`),
       `${room.q} ${room.a.slice(0, 90)}, caps ${caps.FIRST_CHARS} and ${caps.CALL_CHARS} in core/src/model.ts`,
     );
-    check(`${tag} no bar and no drawing stands in the FAQ`, s.items.length === 11 && s.bars === 0, `${s.bars} found`);
+    check(`${tag} no bar and no drawing stands in the FAQ`, s.items.length === 10 && s.bars === 0, `${s.bars} found`);
     check(`${tag} the footer holds the licence, the repository link and the cookie sentence${wide ? ' in one line' : ''}`, !!s.foot && /\bMIT\b/.test(s.foot.text) && s.foot.links.includes(HOME) && /No cookie is set/.test(s.foot.text) && /another host/.test(s.foot.text) && (!wide || new Set(s.foot.tops).size === 1), s.foot ? `${new Set(s.foot.tops).size} lines` : 'missing');
 
     const t = await texts(page);
     const bad = faults(t.out);
     check(`${tag} the wording rules hold in every text node`, t.out.length > 40 && !bad.length, bad.slice(0, 4).join(' | '));
-    check(`${tag} a question mark stands only on the eleven questions`, !t.asked.length, t.asked.slice(0, 3).join(' | '));
+    check(`${tag} a question mark stands only on the ten questions`, !t.asked.length, t.asked.slice(0, 3).join(' | '));
     check(`${tag} no setup prompt is shown`, !t.out.join('\n').includes('setup.md') && !(await page.locator('[data-site=install]').count()));
 
     await waitFor(() => page.evaluate(() => window.__typed.shown.every((v) => v.length >= 2)), 15000);
@@ -1522,7 +1520,7 @@ async function released(b, site, w, h) {
     const readme = fs.readFileSync(path.join(web, '..', 'README.md'), 'utf8');
     const lines = [/\n {4}(curl -fsSL \S+ \| sh)\n/.exec(readme)?.[1] ?? 'no curl line', /\n {4}(npx -y \S+)\n/.exec(readme)?.[1] ?? 'no npx line'];
     const hand = s.items.find((i) => /without an agent/.test(i.q));
-    check(`${tag} the FAQ has twelve rows and one of them holds the two install lines of the README for a setup without an agent`, s.items.length === 12 && !!hand && lines.every((l) => hand.a.includes(l)), hand ? hand.a : `${s.items.length} rows and no such row`);
+    check(`${tag} the FAQ has eleven rows and one of them holds the two install lines of the README for a setup without an agent`, s.items.length === 11 && !!hand && lines.every((l) => hand.a.includes(l)), hand ? hand.a : `${s.items.length} rows and no such row`);
     const boxes = await page.evaluate(() => {
       const ground = getComputedStyle(document.body).backgroundColor;
       const edge = document.querySelector('[data-site=faq]')?.getBoundingClientRect();
