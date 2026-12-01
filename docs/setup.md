@@ -116,4 +116,4 @@ With `uninstall` every entry of the install and the program folder `~/.agent-ctx
 
 ## Limits
 
-The setup is tested with the real program for Claude Code alone. The support for every other agent in the table is built from the documents of each vendor and is not yet tested with the real programs. The compiled program exists for macOS and Linux on x64 and arm64 processors alone, so Windows and musl systems such as Alpine depend on Node.
+The setup by an agent that follows this page is tested with the real program for Claude Code alone. The first paragraph of the README names the agents that were tested with the real programs, and the support for every other agent in the table is built from the documents of each vendor. The compiled program exists for macOS and Linux on x64 and arm64 processors alone, so Windows and musl systems such as Alpine depend on Node.
