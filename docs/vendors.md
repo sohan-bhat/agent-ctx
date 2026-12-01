@@ -59,7 +59,11 @@ Nothing is stated about an empty output, a failed command or a timeout, about a 
 
 ### Gemini CLI
 
-Google wrote on 2026-05-19 that requests from Gemini CLI are no longer served from 2026-06-18 for Google AI Pro and Ultra and for free use through Gemini Code Assist for individuals. Gemini CLI stays reachable with paid Gemini API keys and Gemini Enterprise Agent Platform keys, and access under a Gemini Code Assist Standard or Enterprise licence stays unchanged. Antigravity CLI is named as the successor. In Gemini CLI the MCP servers lay inside `~/.gemini/settings.json`, and for Antigravity the servers are read from `~/.gemini/config/mcp_config.json`. So the agent gemini stays in the installer for a home with `~/.gemini/settings.json`. A home with Antigravity alone has no such file and gets no Gemini CLI entry.
+Google wrote on 2026-05-19 that requests from Gemini CLI are no longer served from 2026-06-18 for Google AI Pro and Ultra and for free use through Gemini Code Assist for individuals. Gemini CLI stays reachable with paid Gemini API keys and Gemini Enterprise Agent Platform keys, and access under a Gemini Code Assist Standard or Enterprise licence stays unchanged. Antigravity CLI is named as the successor. In Gemini CLI the MCP servers lay inside `~/.gemini/settings.json`, and for Antigravity the servers are read from `~/.gemini/config/mcp_config.json`. So the agent gemini stays in the installer for a home with `~/.gemini/settings.json` or with the program `gemini` in a folder of `PATH`. A Gemini CLI that was installed and never set up has `~/.gemini` with `history`, `tmp` and `projects.json` and no `settings.json`, as seen with version 0.71.1 on 2026-11-30, and is found by the program alone. A home with Antigravity alone has neither sign and gets no Gemini CLI entry, and the three folders of Antigravity are no sign of Gemini CLI.
+
+### Codex
+
+The hook page was read on 2026-12-01, with "Before a non-managed hook can run, Codex requires you to review and trust the exact hook definition." and "If hooks need review at startup, Codex prints a warning that tells you to open `/hooks`." On the same page, "Codex records trust against the hook's current hash, so new or changed hooks are marked for review and skipped until trusted." So after an install that wrote `~/.codex/hooks.json`, and after a later install that changed the program path inside a hook, no agent-ctx hook is run until the person types `/hooks` in a Codex session and trusts each hook. That step is printed in the line before the last line of the install output and is part of step 5 of docs/setup.md. The flag `--dangerously-bypass-hook-trust` is documented for one run, and that flag is used only in the cross run of local/bench.mjs.
 
 ### Grok Build
 
@@ -75,22 +79,23 @@ The entries of agent-ctx are placed in the settings files of Claude Code, the Gr
 
 ## Twelve more agents on one computer
 
-Below is what each vendor published about twelve more agent products, read on 2026-11-28. The entries written by the installer for these twelve are built from the facts below alone, and none of the twelve was tested with the real program. No fact below was found only on a page of another publisher. Each product is found by the settings folder named in the first table, and a folder moved with a variable such as `COPILOT_HOME`, `VIBE_HOME` or `XDG_CONFIG_HOME` is not found by the installer.
+Below is what each vendor published about twelve more agent products, read on 2026-11-28. The entries written by the installer for these twelve are built from the facts below alone, and none of the twelve was tested with the real program. No fact below was found only on a page of another publisher. Each product is found by the settings folder named in the first table, and a folder moved with a variable such as `COPILOT_HOME`, `VIBE_HOME` or `XDG_CONFIG_HOME` is not found by the installer. Seven of the twelve are also found by the program, as written under Found by the program, and Warp has two rows, since the desktop app and the terminal agent have separate files.
 
 | Product | MCP settings for one user | Vendor command for adding a server | How the product is found |
 |---|---|---|---|
 | GitHub Copilot | `~/.copilot/mcp-config.json`, one file for Copilot CLI and for GitHub Copilot in Visual Studio Code. JSON with the key `mcpServers`, and a local entry has `type`, `command`, `args`, `env` and `tools`. The type is `local` on the GitHub page and `stdio` on the Visual Studio Code page | `copilot mcp add NAME -- COMMAND ARGS` | The folder `~/.copilot`. The program `copilot` comes from npm, Homebrew or an install script, with no folder named |
-| Devin | `~/.config/devin/mcp_config.json`, or `%APPDATA%\devin\mcp_config.json` on Windows, for Devin CLI and for Devin Local inside Devin Desktop, the former Windsurf. JSON with the key `mcpServers`, and a stdio entry has `command`, `args`, `env` and `disabled` | `devin mcp add -s user NAME -- COMMAND ARGS` | The folder `~/.config/devin`, or `%APPDATA%\devin` on Windows |
-| Kiro | `~/.kiro/settings/mcp.json`, shared by Kiro IDE and Kiro CLI. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env`, `disabled`, `autoApprove` and `disabledTools`. A top level `identityProvider` block may lie beside the servers | `kiro-cli mcp add --name NAME --scope global --command COMMAND --args ARGS` | The folder `~/.kiro` |
-| Junie | `~/.junie/mcp/mcp.json`, for Junie CLI and the Junie IDE plugin. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env` and `timeout` | None for a terminal. A server is added on the `/mcp` screen or by an edit of the file | The folder `~/.junie` |
-| OpenCode | `~/.config/opencode/opencode.json` or `opencode.jsonc`, JSON in which comments and trailing commas are allowed. In version 2 the servers lie under `mcp.servers`, and a local entry has `type` with the value `local` and `command` as one list of the program and the arguments. In version 1 the server names lie directly under `mcp`, and a local entry has `type`, `command`, `environment`, `enabled` and `timeout` | `opencode mcp add NAME --global -- COMMAND ARGS` in version 2. In version 1 the person is guided through each value of `opencode mcp add`, and no flag for a command is named | The folder `~/.config/opencode` |
+| Devin | `~/.config/devin/mcp_config.json`, or `%APPDATA%\devin\mcp_config.json` on Windows, for Devin CLI and for Devin Local inside Devin Desktop, the former Windsurf. JSON with the key `mcpServers`, and a stdio entry has `command`, `args`, `env` and `disabled` | `devin mcp add -s user NAME -- COMMAND ARGS` | The folder `~/.config/devin`, or `%APPDATA%\devin` on Windows, or the program `devin` |
+| Kiro | `~/.kiro/settings/mcp.json`, shared by Kiro IDE and Kiro CLI. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env`, `disabled`, `autoApprove` and `disabledTools`. A top level `identityProvider` block may lie beside the servers | `kiro-cli mcp add --name NAME --scope global --command COMMAND --args ARGS` | The folder `~/.kiro` or the program `kiro-cli` |
+| Junie | `~/.junie/mcp/mcp.json`, for Junie CLI and the Junie IDE plugin. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env` and `timeout` | None for a terminal. A server is added on the `/mcp` screen or by an edit of the file | The folder `~/.junie` or the program `junie` |
+| OpenCode | `~/.config/opencode/opencode.json` or `opencode.jsonc`, JSON in which comments and trailing commas are allowed. In version 2 the servers lie under `mcp.servers`, and a local entry has `type` with the value `local` and `command` as one list of the program and the arguments. In version 1 the server names lie directly under `mcp`, and a local entry has `type`, `command`, `environment`, `enabled` and `timeout` | `opencode mcp add NAME --global -- COMMAND ARGS` in version 2. In version 1 the person is guided through each value of `opencode mcp add`, and no flag for a command is named | The folder `~/.config/opencode`, or the program `opencode` in a folder of `PATH` or at `~/.opencode/bin/opencode` |
 | Zed | `~/.config/zed/settings.json` on macOS and Linux and `%APPDATA%\Zed\settings.json` on Windows, JSON with `//` comments and every other setting of the editor. The servers lie under `context_servers`, and a local entry has `command`, `args` and `env` | None. A server is added in the settings of the editor or by an edit of the file | The folder `~/.config/zed`, or `%APPDATA%\Zed` on Windows |
-| Cline | `~/.cline/data/settings/cline_mcp_settings.json`. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env`, `disabled` and `autoApprove` | `cline mcp add NAME --yes -- COMMAND ARGS` | The folder `~/.cline`, named for the IDE extension, the CLI and the SDK alike |
-| Warp | `~/.warp/.mcp.json`. JSON with the key `mcpServers`, and a local entry has `command`, `args` and `env`. A server in this file is started by default | None for a terminal. The same file is written through the skill `/agent-add-mcp` inside Warp | The folder `~/.warp` |
+| Cline | `~/.cline/data/settings/cline_mcp_settings.json`. JSON with the key `mcpServers`, and a local entry has `command`, `args`, `env`, `disabled` and `autoApprove` | `cline mcp add NAME --yes -- COMMAND ARGS` | The folder `~/.cline`, named for the IDE extension, the CLI and the SDK alike, or the program `cline` |
+| Warp desktop app | `~/.warp/.mcp.json`. JSON with the key `mcpServers`, and a local entry has `command`, `args` and `env`. A server in this file is started by default | None for a terminal. The same file is written through the skill `/agent-add-mcp` inside Warp | The folder `~/.warp` with any content other than `tui`, or the data folder of the app |
+| Warp terminal agent | `~/.warp_cli/.mcp.json` on macOS, in the format of the desktop app. No file is named for Linux or Windows, and no file inside a project is read | None on the pages read | The install folder `~/.warp/tui`, the settings folder `~/.warp_cli` on macOS or `~/.config/warp-terminal/cli` on Linux, or the program `warp` |
 | goose | `~/.config/goose/config.yaml` on macOS and Linux and `%APPDATA%\Block\goose\config\config.yaml` on Windows. YAML with the key `extensions`, and a stdio entry has `type`, `name`, `enabled`, `cmd`, `args`, `env_keys`, `envs` and `timeout` | None on the pages read | The folder of the settings file |
 | Amp | `~/.config/amp/settings.json` or `settings.jsonc`, with every other setting of Amp. The servers lie under the one top level key `amp.mcpServers`, and a local entry has `command`, `args` and `env` | `amp mcp add NAME -- COMMAND ARGS` | The folder `~/.config/amp` |
-| Droid | `~/.factory/mcp.json`. JSON with the key `mcpServers`, and a stdio entry has `type`, `command`, `args`, `env` and `disabled` | `droid mcp add NAME "COMMAND ARGS" --type stdio`, with the whole command in one quoted word | The folder `~/.factory` |
-| Mistral Vibe | `~/.vibe/config.toml`. TOML with one `[[mcp_servers]]` table per server, and a stdio table has `name`, `transport`, `command`, `args` and `env` | `vibe mcp add NAME --transport stdio --command COMMAND --arg ARG`, with `--arg` once per argument | The folder `~/.vibe` |
+| Droid | `~/.factory/mcp.json`. JSON with the key `mcpServers`, and a stdio entry has `type`, `command`, `args`, `env` and `disabled` | `droid mcp add NAME "COMMAND ARGS" --type stdio`, with the whole command in one quoted word | The folder `~/.factory` or the program `droid` |
+| Mistral Vibe | `~/.vibe/config.toml`. TOML with one `[[mcp_servers]]` table per server, and a stdio table has `name`, `transport`, `command`, `args` and `env` | `vibe mcp add NAME --transport stdio --command COMMAND --arg ARG`, with `--arg` once per argument | The folder `~/.vibe` or the program `vibe` |
 
 | Product | Hook with text for the model | Variable set by the product | Written by the installer |
 |---|---|---|---|
@@ -100,8 +105,9 @@ Below is what each vendor published about twelve more agent products, read on 20
 | Junie | `UserPromptSubmit` under `hooks` in `~/.junie/config.json`, in the Early Access Program, with `additionalContext` or plain stdout as the output | None documented | The server entry in `~/.junie/mcp/mcp.json` and no hook |
 | OpenCode | None as a shell command. A plugin is a code file in `~/.config/opencode/plugins` | None documented | The server entry under `mcp` for version 1 or under `mcp.servers` for version 2, and no hook |
 | Zed | None documented | None documented | The server entry under `context_servers` and no hook |
-| Cline | None with a published file format. A plugin is a code file in `~/.cline/plugins` | None documented | The server entry in `~/.cline/data/settings/cline_mcp_settings.json` and no hook |
-| Warp | None documented | None documented | The server entry in `~/.warp/.mcp.json` and no hook |
+| Cline | None with text for the model. Hook files lie in `~/.cline/hooks` for the CLI, and `PreToolUse` with the output `cancel` and `errorMessage` is the one event with a published form. A plugin is a code file with hook functions inside | None documented | The server entry in `~/.cline/data/settings/cline_mcp_settings.json` and no hook |
+| Warp desktop app | None documented | None documented | The server entry in `~/.warp/.mcp.json` and no hook, only when the desktop app is found |
+| Warp terminal agent | None documented | None documented | The server entry in `~/.warp_cli/.mcp.json` on macOS and no hook, only when the terminal agent is found. On Linux and Windows nothing is written, and one printed line contains the entry to add by hand |
 | goose | None. Hooks exist inside plugins, and most events are observed only | None documented | The block `agent-ctx` under `extensions` and no hook |
 | Amp | None as a shell command. A plugin is a code file in `~/.config/amp/plugins` | None documented | The server entry under `amp.mcpServers` and no hook |
 | Droid | `UserPromptSubmit` and `SessionStart` in `~/.factory/hooks.json`, with plain stdout or `hookSpecificOutput.additionalContext` as the output | `FACTORY_PROJECT_DIR`, `DROID_PROJECT_DIR` and `CLAUDE_PROJECT_DIR` in every hook process | The server entry in `~/.factory/mcp.json` and the agent-ctx hooks in `~/.factory/hooks.json` |
@@ -121,6 +127,12 @@ With `uninstall`, a file comes back byte for byte from the backup when the file,
     Warp            { "command": "PROGRAM", "args": ["mcp", "--agent", "warp"] }
     Droid           { "type": "stdio", "command": "PROGRAM", "args": ["mcp", "--agent", "droid"], "disabled": false }
 
+### Found by the program
+
+A product that was installed and never started may have no settings folder yet. The install scripts of OpenCode, Droid, Devin, Kiro, Mistral Vibe and Junie were read on 2026-12-01, and the settings folder of the product is created in none of the six, apart from `~/.junie/logs` for an upgrade log of Junie. After `npm i -g cline` no folder `~/.cline` exists, and Gemini CLI has no `settings.json` before the first setup. So Gemini CLI, Devin, Kiro, Junie, OpenCode, Cline, Droid and Mistral Vibe are also found by the program `gemini`, `devin`, `kiro-cli`, `junie`, `opencode`, `cline`, `droid` or `vibe`, under the rules of the OpenCode search. Only absolute folders of `PATH` are searched, the file must be executable, and no program is started. A folder made by the install for such a product is removed again at an uninstall when no file is left in that folder.
+
+For ten products the program is no sign. Wrappers named `codex`, `claude`, `amp`, `grok`, `muse` and `agy` are placed in a folder of `PATH` by the terminal app cmux with no agent behind the name, as seen on a Mac on 2026-12-01. `copilot` is also the program of AWS Copilot, `goose` of a database migration tool and `zed` of the ZFS event daemon, and `agent` is the program of both Grok Build products. The settings folder of the Grok Build terminal app exists after the install in any case, since the program lies in `~/.grok/bin`.
+
 ### GitHub Copilot
 
 A type of `stdio` written by Visual Studio Code stays as found, since both spellings are named for the same file. The hook page was read again on 2026-11-30. A user hook file is any `*.json` file in `~/.copilot/hooks`, with `"version": 1` and a `hooks` object, and the hooks of every source are run for the same event. A command hook has `type`, `bash` for macOS and Linux, `powershell` for Windows and `timeoutSec`, with 30 seconds as the default. With an event name in camel case, the input on stdin has `sessionId`, `timestamp` and `cwd` and no name of the event, so the name is written into each command as `--event NAME`. `userPromptSubmitted` has `prompt`, and the output of that event is dropped for a command hook. `postToolUse` has `toolName`, `toolArgs` and `toolResult`, and text for the model is taken there as `{ "additionalContext": "TEXT" }`, placed after the tool result on the same turn. `agentStop` has `transcriptPath`, `stopReason` and `stop_hook_active`, and no field of the last reply. Of the tool inputs only the input of `bash` is shown, with `toolArgs.command`, so commands of `bash` and `powershell` are stored and edited files are not. The hook file written by the installer has the form below, where HOOK stands for the hook command of the installed program, and on Windows each command is a `powershell` field with `&` in front.
@@ -135,6 +147,8 @@ A type of `stdio` written by Visual Studio Code stays as found, since both spell
     }
 
 Since the output of a submitted prompt is dropped, the prompt is stored on `userPromptSubmitted`, and the memory for that prompt arrives with the first `postToolUse` that follows, as in the Grok Build desktop app. `postToolUse` has no matcher, so the memory arrives after a tool of any kind. `sessionStart` has `additionalContext` as an output as well, but the sources there are `startup`, `resume` and `new`, and text from agent-ctx is given at a session start only after a clear or a compaction, so no `sessionStart` hook is written. No variable of a session is documented. A file named `agent-ctx.json` with a hook of another program is left alone with one printed line, and at an uninstall the file is removed, together with the folder `~/.copilot/hooks` when that folder was made by the install.
+
+The hook page was read once more on 2026-12-01. Hooks of the policy, of the user, of the project and of plugins are loaded in that order and combined, and the project place is any `*.json` file in `.github/hooks` at the root of the repository. On the same page a failed hook, with an exit code other than 0 and 2 or with a timeout, is logged and skipped for most events. A file with a structural error is skipped whole, and for each skipped file or entry the line `! Invalid hook configuration in FILE: REASON` is printed when the repository hooks are loaded. So in the hooks proof of local/bench.mjs the hook file of the installer lies in `.github/hooks/agent-ctx.json` of a temp repository, with `AGENT_CTX_HOME` set inside each command.
 
 ### Devin
 
@@ -167,6 +181,8 @@ The hook pages were read again on 2026-11-30. A global hook file is any `.json` 
 
 The memory arrives with each prompt as plain stdout, so no `SessionStart` hook is written. A file named `agent-ctx.json` with a hook of another program is left alone with one printed line, and at an uninstall the file is removed, together with the folder `~/.kiro/hooks` when that folder was made by the install.
 
+The hook page was read once more on 2026-12-01, with "Project Hook configurations are JSON files stored in `.kiro/hooks/`." and "Global and workspace Hooks run alongside each other." The workspace place is `.kiro/hooks` in the project root, in the format of IDE 1.0 and CLI V3. On the troubleshooting page nothing is stated about the words shown for a failed hook, apart from "Review STDERR output for error messages". So in the hooks proof of local/bench.mjs the hook file of the installer lies in `.kiro/hooks/agent-ctx.json` of a temp project, with `AGENT_CTX_HOME` set inside each command.
+
 ### Junie
 
 Hooks are part of the Early Access Program, so no hook is written. For a later version, the place of a hook is the `hooks` object in `~/.junie/config.json` in the nested form of Claude Code, with `UserPromptSubmit`, `PostToolUse` and `Stop`. The stdin has `hook_event_name`, `session_id`, `cwd` and `project_path`, and the prompt hook has `prompt`. On `UserPromptSubmit`, `additionalContext` or plain stdout is put in front of the prompt. Servers in `~/.jetbrains/mcp/mcp.json` are shared with the agents of JetBrains Air, and that file is not written.
@@ -183,7 +199,19 @@ Both settings files may contain comments and every other setting of the product,
 
 ### Warp
 
-Servers from `~/.claude.json`, `~/.codex/config.toml` and `~/.agents/.mcp.json` are found by Warp as well and are started only after the person turns on Auto-spawn servers from third-party agents. With that switch on, the agent-ctx entries of Claude Code and Codex are started inside Warp too, and how one server name in two files is treated is stated on no page.
+The pages of both Warp products were read again on 2026-12-01, and a separate MCP file is read for each product. For the desktop app the global file is `~/.warp/.mcp.json`, with no system named beside that path. For the terminal agent the configuration page has "on macOS, the file is `~/.warp_cli/.mcp.json`" and "Project-scoped MCP config files in repositories are not detected." The settings file of the terminal agent is `~/.warp_cli/settings.toml` on macOS and `~/.config/warp-terminal/cli/settings.toml` on Linux, and no MCP file is named for Linux or Windows. So on Linux and Windows nothing is written for the terminal agent, and one printed line contains the entry to add by hand. On the page about uninstalling, `~/.warp/.mcp.json` is listed as MCP config shared with other Warp agent surfaces, which differs from the configuration page, and the configuration page is taken as the rule for the terminal agent.
+
+The terminal agent is started with the program `warp` and is installed into `~/.warp/tui` on macOS and Linux and into `%LOCALAPPDATA%\Warp\tui` on Windows, with a link at `~/.local/bin/warp`. So the terminal agent is found by the install folder, by the settings folder or by the program `warp` in a folder of `PATH`. The desktop app is found by the folder `~/.warp` with any content other than `tui`, or by a data folder from the page about uninstalling, which is `~/Library/Group Containers/2BBY89MBSN.dev.warp` on macOS, `~/.local/state/warp-terminal` or `~/.local/share/warp-terminal` on Linux and `%LOCALAPPDATA%\warp\Warp` or `%APPDATA%\warp\Warp` on Windows. An entry is written only for a product that is found, both entries have the same form, and both are removed at an uninstall, together with the folder `~/.warp_cli` when that folder was made by the install.
+
+Servers from `~/.claude.json`, `~/.codex/config.toml` and `~/.agents/.mcp.json` are found by the desktop app as well and are started only after the person turns on Auto-spawn servers from third-party agents. With that switch on, the agent-ctx entries of Claude Code and Codex are started inside the desktop app too, and how one server name in two files is treated is stated on no page.
+
+### Cline
+
+The pages were read again on 2026-12-01. On the CLI reference the flag `--hooks-dir` is a "Directory path to additional hooks for runtime hook injection" with the default `~/.cline/hooks`, the variable `CLINE_HOOKS_DIR` is an "Additional hooks directory", and the command `cline hook` has the text "Handle a hook payload from stdin." `hooks` is one target of `cline config`. The page about hooks consists of the one sentence "See details under SDK Plugins page.", and on that page a hook is a function inside a plugin file, such as `beforeRun`, `afterTool` or `onEvent`. So no hook is written for Cline.
+
+### Cline hooks for a later version
+
+The one hook file with a published form is `PreToolUse.sh`, on the page about `.clineignore`. For the CLI the file lies in `.cline/hooks` of a project, in `~/.cline/hooks` or in a folder given with `--hooks-dir`. For the IDE extension the file lies in `.clinerules/hooks`, has the name of the event with no ending, a shebang line and the executable bit. The input arrives as JSON on stdin, with `tool_call.name` and `tool_call.input` in the CLI, `preToolUse.toolName` and `preToolUse.parameters` in the extension and `workspaceRoots` in both. The output is JSON on stdout with `cancel` and `errorMessage`. Hooks are off in the CLI under `--yolo`, and a line of the type `hook_event` with `hookEventName`, `agentId` and `taskId` is part of the JSON output of a run. No event for a submitted prompt, no event after a tool and no output with text for the model has a published form, so a Cline hook is written only after those three forms are published.
 
 ### goose
 
@@ -250,7 +278,7 @@ In proofs 2, 3 and 4 of local/e2e.mjs and in the real runs of local/bench.mjs, a
 | Muse Code | https://dev.meta.ai/docs/muse-code/changelog.md | Meta | 2026-11-27 |
 | Muse Code | https://codersera.com/blog/muse-code-complete-guide-2026/ | Third party | 2026-11-27 |
 | GitHub Copilot | https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers | GitHub | 2026-11-28 |
-| GitHub Copilot | https://docs.github.com/en/copilot/reference/hooks-configuration | GitHub | 2026-11-30 |
+| GitHub Copilot | https://docs.github.com/en/copilot/reference/hooks-configuration | GitHub | 2026-12-01 |
 | GitHub Copilot | https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-hooks | GitHub | 2026-11-30 |
 | GitHub Copilot | https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference | GitHub | 2026-11-28 |
 | GitHub Copilot | https://code.visualstudio.com/docs/agents/reference/mcp-configuration | Microsoft | 2026-11-28 |
@@ -260,7 +288,8 @@ In proofs 2, 3 and 4 of local/e2e.mjs and in the real runs of local/bench.mjs, a
 | Devin | https://docs.devin.ai/cli/reference/configuration/read-config-from | Cognition | 2026-11-28 |
 | Devin | https://docs.devin.ai/cli/reference/configuration/global-vs-local | Cognition | 2026-11-28 |
 | Kiro | https://kiro.dev/docs/mcp/configuration | Amazon Web Services | 2026-11-28 |
-| Kiro | https://kiro.dev/docs/hooks | Amazon Web Services | 2026-11-30 |
+| Kiro | https://kiro.dev/docs/hooks | Amazon Web Services | 2026-12-01 |
+| Kiro | https://kiro.dev/docs/hooks/troubleshooting/ | Amazon Web Services | 2026-12-01 |
 | Kiro | https://kiro.dev/docs/hooks/types | Amazon Web Services | 2026-11-30 |
 | Kiro | https://kiro.dev/docs/hooks/actions | Amazon Web Services | 2026-11-30 |
 | Kiro | https://kiro.dev/docs/hooks/examples | Amazon Web Services | 2026-11-30 |
@@ -279,7 +308,15 @@ In proofs 2, 3 and 4 of local/e2e.mjs and in the real runs of local/bench.mjs, a
 | Zed | https://zed.dev/docs/configuring-zed | Zed Industries | 2026-11-28 |
 | Cline | https://docs.cline.bot/mcp/mcp-overview | Cline Bot | 2026-11-28 |
 | Cline | https://docs.cline.bot/getting-started/config | Cline Bot | 2026-11-28 |
-| Warp | https://docs.warp.dev/agents/capabilities/mcp/ | Warp | 2026-11-28 |
+| Cline | https://docs.cline.bot/cli/cli-reference.md | Cline Bot | 2026-12-01 |
+| Cline | https://docs.cline.bot/customization/hooks.md | Cline Bot | 2026-12-01 |
+| Cline | https://docs.cline.bot/sdk/plugins.md | Cline Bot | 2026-12-01 |
+| Cline | https://docs.cline.bot/customization/clineignore.md | Cline Bot | 2026-12-01 |
+| Warp | https://docs.warp.dev/agents/capabilities/mcp/ | Warp | 2026-12-01 |
+| Warp | https://docs.warp.dev/agents/cli/ | Warp | 2026-12-01 |
+| Warp | https://docs.warp.dev/agents/cli/configuration/ | Warp | 2026-12-01 |
+| Warp | https://docs.warp.dev/agents/cli/quickstart/ | Warp | 2026-12-01 |
+| Warp | https://docs.warp.dev/support-and-community/troubleshooting-and-support/logging-out-and-uninstalling/ | Warp | 2026-12-01 |
 | goose | https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/config-files.md | Agentic AI Foundation | 2026-11-28 |
 | goose | https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/hooks.md | Agentic AI Foundation | 2026-11-28 |
 | Amp | https://ampcode.com/docs/customize/mcp | Amp | 2026-11-28 |
@@ -298,3 +335,11 @@ In proofs 2, 3 and 4 of local/e2e.mjs and in the real runs of local/bench.mjs, a
 | Kiro | https://kiro.dev/docs/cli/headless | Amazon Web Services | 2026-11-30 |
 | goose | https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/goose-cli-commands.md | Agentic AI Foundation | 2026-11-30 |
 | Grok Build | https://cursor.com/docs/cli/reference/parameters | Cursor | 2026-11-30 |
+| Codex | https://learn.chatgpt.com/docs/hooks | OpenAI | 2026-12-01 |
+| Gemini CLI | https://geminicli.com/docs/get-started/installation | Google | 2026-12-01 |
+| OpenCode | https://opencode.ai/install | Anomaly | 2026-12-01 |
+| Droid | https://app.factory.ai/cli | Factory | 2026-12-01 |
+| Devin | https://cli.devin.ai/install.sh | Cognition | 2026-12-01 |
+| Kiro | https://cli.kiro.dev/install | Amazon Web Services | 2026-12-01 |
+| Mistral Vibe | https://mistral.ai/vibe/install.sh | Mistral AI | 2026-12-01 |
+| Junie | https://junie.jetbrains.com/install.sh | JetBrains | 2026-12-01 |
