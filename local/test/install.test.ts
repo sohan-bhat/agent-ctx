@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep, win32 } from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { relaxed } from '../src/edit.ts';
 import { read } from '../src/hook.ts';
@@ -16,6 +16,7 @@ interface Kit {
   broken: Record<string, string>;
   ours(p: Paths, shown?: string): Files;
   both(p: Paths): Files;
+  own?: string[];
 }
 
 const NODE = '/opt/node/bin/node';
@@ -97,7 +98,9 @@ function env<T>(name: string, value: string | undefined, body: () => T): T {
 
 function suite(kit: Kit): void {
   const { agent } = kit;
-  const count = Object.keys(kit.seed).length;
+  const own = kit.own ?? [];
+  const count = Object.keys(kit.seed).length + own.length;
+  const mine = (p: Paths, file: string): boolean => own.includes(relative(p.home, file));
 
   test(`${agent} in a fresh home gets exactly the planned entries`, (t) => {
     const p = make(t);
@@ -120,8 +123,8 @@ function suite(kit: Kit): void {
     assert.equal(changes.length, count);
     check(p, kit.both(p));
     for (const change of changes) {
-      assert.equal(change.what.endsWith(` added to ${change.file}.`), true, change.what);
-      assert.equal(mode(change.file), 0o640);
+      assert.equal(mine(p, change.file) ? change.what.startsWith(`${change.file} is created with the `) : change.what.endsWith(` added to ${change.file}.`), true, change.what);
+      assert.equal(mode(change.file), mine(p, change.file) ? 0o600 : 0o640);
     }
   });
 
@@ -163,7 +166,7 @@ function suite(kit: Kit): void {
       assert.equal(changes.length, count);
       assert.deepEqual(tree(p.home), before);
       for (const change of changes) {
-        const want = seeded ? ` removed from ${change.file}.` : `${change.file} contained only agent-ctx entries and is removed.`;
+        const want = seeded && !mine(p, change.file) ? ` removed from ${change.file}.` : `${change.file} contained only agent-ctx entries and is removed.`;
         assert.equal(change.what.endsWith(want), true, change.what);
       }
       assert.deepEqual(unplan(agent, p), []);
@@ -760,6 +763,16 @@ const SPECS: Spec[] = [
   { agent: 'devin', file: '.config/devin/mcp_config.json', other: { command: 'node', args: ['/path/to/my-server.js'], env: {} } },
   { agent: 'droid', file: '.factory/mcp.json', lead: { type: 'stdio' }, tail: { disabled: false }, other: { command: 'npx', args: ['-y', '@playwright/mcp@latest'], disabled: false } },
 ];
+const PILOT_EVENTS = ['userPromptSubmitted', 'postToolUse', 'agentStop'];
+const pilotHooks = (lead: string, win = false): unknown => ({
+  version: 1,
+  hooks: Object.fromEntries(PILOT_EVENTS.map((event) => [event, [{ type: 'command', ...(win ? { powershell: `& ${lead} --agent copilot --event ${event}` } : { bash: `${lead} --agent copilot --event ${event}` }), timeoutSec: 5 }]])),
+});
+const kiroHooks = (lead: string): unknown => {
+  const action = { type: 'command', command: `${lead} --agent kiro` };
+  return { version: 'v1', hooks: [{ name: 'agent-ctx', trigger: 'UserPromptSubmit', action, timeout: 5 }, { name: 'agent-ctx-tool', trigger: 'PostToolUse', matcher: 'write', action, timeout: 5 }, { name: 'agent-ctx-stop', trigger: 'Stop', action, timeout: 5 }] };
+};
+const OWN_FILE: Partial<Record<Agent, [string, (lead: string) => unknown]>> = { copilot: ['.copilot/hooks/agent-ctx.json', (lead) => pilotHooks(lead)], kiro: ['.kiro/hooks/agent-ctx.json', kiroHooks] };
 const TURN_FILE: Partial<Record<Agent, string>> = { devin: '.config/devin/config.json', droid: '.factory/hooks.json' };
 const MATCHER: Partial<Record<Agent, string>> = { devin: '^exec$', droid: 'Create|Edit|Execute' };
 const CHECK = { matcher: 'exec', hooks: [{ type: 'command', command: './scripts/check-command.sh', timeout: 10 }] };
@@ -783,12 +796,15 @@ function plainKit(spec: Spec): Kit {
     const hooks = turnFile(agent, `${p.node} ${beside(p.app)}`, { PreToolUse: [CHECK] }, [REMIND]) as Files;
     return agent === 'devin' ? { read_config_from: { cursor: false }, ...hooks } : { hooksDisabled: false, ...hooks };
   };
+  const own = OWN_FILE[agent];
+  const owned = (p: Paths, shown: string): Files => (own ? { [own[0]]: own[1](`${p.node} ${shown}`) } : {});
   return {
     agent,
     seed: { [file]: { ...spec.extra, mcpServers: { files: spec.other } }, ...(turn ? { [turn]: kept } : {}) },
-    broken: { [file]: '{ "mcpServers": {', ...(turn ? { [turn]: '{ "Stop": [' } : {}) },
-    ours: (p, shown = beside(p.app)) => ({ [file]: { mcpServers: { 'agent-ctx': entryOf(spec, p) } }, ...(turn ? { [turn]: turnFile(agent, `${p.node} ${shown}`) } : {}) }),
-    both: (p) => ({ [file]: { ...spec.extra, mcpServers: { files: spec.other, 'agent-ctx': entryOf(spec, p) } }, ...(turn ? { [turn]: mixed(p) } : {}) }),
+    broken: { [file]: '{ "mcpServers": {', ...(turn ? { [turn]: '{ "Stop": [' } : {}), ...(own ? { [own[0]]: '{ "version": 1, "hooks": {' } : {}) },
+    ours: (p, shown = beside(p.app)) => ({ [file]: { mcpServers: { 'agent-ctx': entryOf(spec, p) } }, ...(turn ? { [turn]: turnFile(agent, `${p.node} ${shown}`) } : {}), ...owned(p, shown) }),
+    both: (p) => ({ [file]: { ...spec.extra, mcpServers: { files: spec.other, 'agent-ctx': entryOf(spec, p) } }, ...(turn ? { [turn]: mixed(p) } : {}), ...owned(p, beside(p.app)) }),
+    own: own ? [own[0]] : [],
   };
 }
 
@@ -812,7 +828,9 @@ describe('plain entries', () => {
       ['.config/devin/mcp_config.json', JSON.stringify({ command: NODE, args: [...server.args, 'devin'] })],
       ['.factory/mcp.json', JSON.stringify({ type: 'stdio', command: NODE, args: [...server.args, 'droid'], disabled: false })],
     ]);
-    assert.deepEqual(Object.keys(tree(p.home)).sort(), [...SPECS.map((spec) => spec.file), '.config/devin/config.json', '.factory/hooks.json'].sort());
+    assert.deepEqual(Object.keys(tree(p.home)).sort(), [...SPECS.map((spec) => spec.file), '.config/devin/config.json', '.factory/hooks.json', '.copilot/hooks/agent-ctx.json', '.kiro/hooks/agent-ctx.json'].sort());
+    assert.equal(text(join(p.home, '.copilot/hooks/agent-ctx.json')), `${JSON.stringify(pilotHooks(`${NODE} ${beside(APP)}`), null, 2)}\n`);
+    assert.equal(text(join(p.home, '.kiro/hooks/agent-ctx.json')), `${JSON.stringify(kiroHooks(`${NODE} ${beside(APP)}`), null, 2)}\n`);
     assert.equal(text(join(p.home, '.factory/hooks.json')), `${JSON.stringify(turnOf('droid', `${NODE} ${beside(APP)}`), null, 2)}\n`);
     assert.equal(text(join(p.home, '.config/devin/config.json')), `${JSON.stringify({ hooks: turnOf('devin', `${NODE} ${beside(APP)}`) }, null, 2)}\n`);
   });
@@ -894,6 +912,71 @@ describe('plain entries', () => {
       }
       for (const tool of ['read', 'Read', 'grep', 'ApplyPatch', 'executor']) assert.equal(read(agent, stdin('PostToolUse', tool)), null, tool);
     }
+  });
+
+  test('every hook of the own files of GitHub Copilot and Kiro is read by the hook as the planned event', (t) => {
+    const p = make(t);
+    connect('copilot', p);
+    connect('kiro', p);
+    const pilot = look(join(p.home, '.copilot/hooks/agent-ctx.json')) as { hooks: Record<string, { bash: string }[]> };
+    const want: Record<string, string> = { userPromptSubmitted: 'UserPromptSubmit', postToolUse: 'PostToolUse', agentStop: 'Stop' };
+    for (const [event, [one]] of Object.entries(pilot.hooks)) {
+      const words = one.bash.split(' ');
+      assert.deepEqual(words.slice(-4), ['--agent', 'copilot', '--event', event]);
+      const stdin = JSON.stringify({ sessionId: 'p-1', timestamp: 1, cwd: '/work/app', prompt: 'Add the gust filter', toolName: 'bash', toolArgs: { command: 'npm test' } });
+      assert.equal(read('copilot', stdin, words.at(-1))?.event, want[event], event);
+    }
+    const listed = (look(join(p.home, '.kiro/hooks/agent-ctx.json')) as { hooks: { trigger: string; matcher?: string; action: { command: string } }[] }).hooks;
+    assert.deepEqual(listed.map((hook) => [hook.trigger, hook.matcher ?? '']), [['UserPromptSubmit', ''], ['PostToolUse', 'write'], ['Stop', '']]);
+    for (const hook of listed) {
+      assert.equal(hook.action.command.endsWith(' --agent kiro'), true);
+      const stdin = JSON.stringify({ hook_event_name: hook.trigger, cwd: '/work/app', session_id: 'k-1', prompt: 'Add the gust filter', tool_name: 'fs_write', tool_input: { path: '/work/app/a.ts' } });
+      assert.equal(read('kiro', stdin)?.event, hook.trigger, hook.trigger);
+    }
+  });
+
+  test('an own hook file with hooks of another program is left alone at an install and at an uninstall', (t) => {
+    for (const [agent, file, body] of [
+      ['copilot', '.copilot/hooks/agent-ctx.json', { version: 1, hooks: { agentStop: [{ type: 'command', bash: './notify.sh', timeoutSec: 5 }] } }],
+      ['copilot', '.copilot/hooks/agent-ctx.json', { version: 1, hooks: { agentStop: [{ type: 'command', bash: `${NODE} ${beside(APP)} --agent copilot --event agentStop` }, { type: 'command', bash: './notify.sh' }] } }],
+      ['kiro', '.kiro/hooks/agent-ctx.json', { version: 'v1', hooks: [{ name: 'lint', trigger: 'Stop', action: { type: 'command', command: 'npm run lint' } }] }],
+      ['kiro', '.kiro/hooks/agent-ctx.json', { version: 'v1', hooks: [] }],
+      ['kiro', '.kiro/hooks/agent-ctx.json', { version: 'v1', hooks: [{ name: 'agent-ctx', trigger: 'Stop', action: { type: 'agent', prompt: 'Summarize' } }] }],
+    ] as [Agent, string, unknown][]) {
+      const p = make(t);
+      put(join(p.home, file), body);
+      const before = tree(p.home);
+      const change = plan(agent, p).find((one) => one.file === join(p.home, file));
+      assert.equal(change?.after, change?.before);
+      assert.equal(change?.what.startsWith(`${join(p.home, file)} has hooks of another program and was left alone. To connect by hand, add {`), true, change?.what);
+      apply(plan(agent, p));
+      apply(unplan(agent, p));
+      assert.deepEqual(text(join(p.home, file)), before[file]);
+    }
+  });
+
+  test('the own hook files and the hooks folders made by the install are removed at an uninstall', (t) => {
+    const p = noting(t, make(t));
+    fs.mkdirSync(join(p.home, '.copilot', 'hooks'), { recursive: true });
+    fs.mkdirSync(join(p.home, '.kiro'), { recursive: true });
+    const before = tree(p.home);
+    connect('copilot', p);
+    connect('kiro', p);
+    assert.deepEqual(look(join(p.home, '.kiro/hooks/agent-ctx.json')), kiroHooks(`${NODE} ${beside(APP)}`));
+    const gone = [...disconnect('copilot', p), ...disconnect('kiro', p)].map((change) => change.what);
+    assert.ok(gone.includes(`${join(p.home, '.copilot/hooks/agent-ctx.json')} contained only agent-ctx entries and is removed.`), gone.join('\n'));
+    assert.ok(gone.includes(`The folder ${join(p.home, '.kiro/hooks')} is removed, because no file is left in the folder.`), gone.join('\n'));
+    assert.deepEqual([tree(p.home), fs.existsSync(join(p.home, '.copilot', 'hooks')), fs.existsSync(join(p.home, '.kiro', 'hooks'))], [before, true, false]);
+  });
+
+  test('GitHub Copilot on Windows gets each hook as a powershell command', (t) => {
+    const p = { ...make(t), platform: 'win32' as const };
+    const changes = env('APPDATA', undefined, () => connect('copilot', p));
+    assert.deepEqual(changes.map((change) => relative(p.home, change.file)), ['.copilot/mcp-config.json', '.copilot/hooks/agent-ctx.json']);
+    assert.deepEqual(look(join(p.home, '.copilot/hooks/agent-ctx.json')), pilotHooks(`${NODE} ${win32.join(win32.dirname(APP), 'hook.mjs')}`, true));
+    assert.deepEqual(env('APPDATA', undefined, () => plan('copilot', p)), []);
+    env('APPDATA', undefined, () => disconnect('copilot', p));
+    assert.deepEqual(tree(p.home), {});
   });
 
   test('Droid hooks are left alone where an entry would turn off hooks of the person', (t) => {
@@ -1422,14 +1505,16 @@ describe('twenty agents', () => {
     const before = tree(p.home);
     assert.deepEqual(detect(p), ALL);
     const changes = ALL.flatMap((agent) => connect(agent, p));
+    const own = KITS.flatMap((kit) => kit.own ?? []);
     const written = changes.filter((change) => change.file).map((change) => relative(p.home, change.file));
+    const added = written.filter((file) => !own.includes(file));
     assert.equal(new Set(written).size, written.length);
-    assert.deepEqual(written.sort(), Object.keys(before).filter((file) => !file.includes('antigravity-cli')).sort());
-    assert.equal(written.length, 25);
+    assert.deepEqual(added.sort(), Object.keys(before).filter((file) => !file.includes('antigravity-cli')).sort());
+    assert.deepEqual([added.length, written.filter((file) => own.includes(file)).sort()], [25, ['.copilot/hooks/agent-ctx.json', '.kiro/hooks/agent-ctx.json']]);
     for (const kit of KITS) check(p, kit.both(p));
-    for (const change of changes.filter((one) => one.file)) assert.equal(change.what.endsWith(` added to ${change.file}.`), true, change.what);
+    for (const change of changes.filter((one) => one.file)) assert.equal(change.what.endsWith(` added to ${change.file}.`) !== own.includes(relative(p.home, change.file)), true, change.what);
     for (const agent of ALL.slice(1)) assert.deepEqual([plan(agent, p), connected(agent, p)], [[], true], agent);
-    assert.deepEqual(tree(p.home, true), Object.fromEntries(written.map((file) => [file + BACKUP, before[file]])));
+    assert.deepEqual(tree(p.home, true), Object.fromEntries(added.map((file) => [file + BACKUP, before[file]])));
     for (const agent of [...ALL].reverse()) disconnect(agent, p);
     assert.deepEqual(tree(p.home), before);
     for (const agent of ALL.slice(1)) assert.deepEqual(unplan(agent, p), [], agent);
@@ -1711,14 +1796,14 @@ describe('one program', () => {
       for (const agent of later) connect(agent, from);
       for (const agent of later) {
         const changes = connect(agent, to);
-        assert.equal(changes.length, agent === 'devin' || agent === 'droid' || agent === 'vibe' ? 2 : 1, agent);
+        assert.equal(changes.length, ['devin', 'droid', 'vibe', 'copilot', 'kiro'].includes(agent) ? 2 : 1, agent);
         for (const change of changes) assert.equal(change.what.endsWith(` updated in ${change.file} for the program path ${to.app}.`), true, change.what);
         assert.deepEqual(plan(agent, to), [], agent);
       }
       const all = Object.values(tree(home.home)).join('\n');
       assert.equal(first === 'script' ? /hook\.mjs|\/next\/|\bnode\b/.test(all) : all.includes(ONE), false, all);
-      assert.equal(all.split(first === 'script' ? `${ONE} hook --agent ` : `${beside(MOVED)} --agent `).length - 1, 10, all);
-      assert.equal(all.split(to.app).length - 1, first === 'script' ? 22 : 12, all);
+      assert.equal(all.split(first === 'script' ? `${ONE} hook --agent ` : `${beside(MOVED)} --agent `).length - 1, 16, all);
+      assert.equal(all.split(to.app).length - 1, first === 'script' ? 28 : 12, all);
       for (const agent of later) disconnect(agent, from);
       assert.deepEqual(tree(home.home), { [OPEN]: OPEN_TEXT });
     }

@@ -94,9 +94,9 @@ Below is what each vendor published about twelve more agent products, read on 20
 
 | Product | Hook with text for the model | Variable set by the product | Written by the installer |
 |---|---|---|---|
-| GitHub Copilot | `sessionStart` in a file of `~/.copilot/hooks`, with `additionalContext` as the output. The output of `userPromptSubmitted` is dropped | None documented | The server entry in `~/.copilot/mcp-config.json` and no hook |
+| GitHub Copilot | `sessionStart` and `postToolUse` in a file of `~/.copilot/hooks`, with `additionalContext` as the output. The output of `userPromptSubmitted` is dropped | None documented | The server entry in `~/.copilot/mcp-config.json` and the own hook file `~/.copilot/hooks/agent-ctx.json` |
 | Devin | `UserPromptSubmit`, `SessionStart` and `PostToolUse` under `hooks` in `~/.config/devin/config.json`, with `hookSpecificOutput.additionalContext` as the output | `DEVIN_PROJECT_DIR` in every hook process | The server entry in `~/.config/devin/mcp_config.json` and the agent-ctx hooks in `~/.config/devin/config.json` |
-| Kiro | `SessionStart` and `UserPromptSubmit` in a file of `~/.kiro/hooks`, documented for Kiro CLI V3, with plain stdout as the output | `USER_PROMPT` in a shell hook on a submitted prompt | The server entry in `~/.kiro/settings/mcp.json` and no hook |
+| Kiro | `SessionStart` and `UserPromptSubmit` in a file of `~/.kiro/hooks`, documented for Kiro CLI V3, with plain stdout as the output | `USER_PROMPT` in a shell hook on a submitted prompt | The server entry in `~/.kiro/settings/mcp.json` and the own hook file `~/.kiro/hooks/agent-ctx.json` |
 | Junie | `UserPromptSubmit` under `hooks` in `~/.junie/config.json`, in the Early Access Program, with `additionalContext` or plain stdout as the output | None documented | The server entry in `~/.junie/mcp/mcp.json` and no hook |
 | OpenCode | None as a shell command. A plugin is a code file in `~/.config/opencode/plugins` | None documented | The server entry under `mcp` for version 1 or under `mcp.servers` for version 2, and no hook |
 | Zed | None documented | None documented | The server entry under `context_servers` and no hook |
@@ -123,7 +123,18 @@ With `uninstall`, a file comes back byte for byte from the backup when the file,
 
 ### GitHub Copilot
 
-A type of `stdio` written by Visual Studio Code stays as found, since both spellings are named for the same file. For a later version, a hook is one own file `~/.copilot/hooks/agent-ctx.json` with `"version": 1` and a `hooks` object, in which a command hook has `type`, `bash` and `timeoutSec`. With an event name in camel case, the input on stdin has `sessionId`, `timestamp`, `cwd` and `source`, and `userPromptSubmitted` has `prompt`. Text for the model is taken on `sessionStart` alone, as `{ "additionalContext": "TEXT" }`, so stored memory can arrive once per session and never with a later prompt. The prompt can be stored on `userPromptSubmitted`. No field of the last reply and no variable of a session is documented.
+A type of `stdio` written by Visual Studio Code stays as found, since both spellings are named for the same file. The hook page was read again on 2026-11-30. A user hook file is any `*.json` file in `~/.copilot/hooks`, with `"version": 1` and a `hooks` object, and the hooks of every source are run for the same event. A command hook has `type`, `bash` for macOS and Linux, `powershell` for Windows and `timeoutSec`, with 30 seconds as the default. With an event name in camel case, the input on stdin has `sessionId`, `timestamp` and `cwd` and no name of the event, so the name is written into each command as `--event NAME`. `userPromptSubmitted` has `prompt`, and the output of that event is dropped for a command hook. `postToolUse` has `toolName`, `toolArgs` and `toolResult`, and text for the model is taken there as `{ "additionalContext": "TEXT" }`, placed after the tool result on the same turn. `agentStop` has `transcriptPath`, `stopReason` and `stop_hook_active`, and no field of the last reply. Of the tool inputs only the input of `bash` is shown, with `toolArgs.command`, so commands of `bash` and `powershell` are stored and edited files are not. The hook file written by the installer has the form below, where HOOK stands for the hook command of the installed program, and on Windows each command is a `powershell` field with `&` in front.
+
+    {
+      "version": 1,
+      "hooks": {
+        "userPromptSubmitted": [{ "type": "command", "bash": "HOOK --agent copilot --event userPromptSubmitted", "timeoutSec": 5 }],
+        "postToolUse": [{ "type": "command", "bash": "HOOK --agent copilot --event postToolUse", "timeoutSec": 5 }],
+        "agentStop": [{ "type": "command", "bash": "HOOK --agent copilot --event agentStop", "timeoutSec": 5 }]
+      }
+    }
+
+Since the output of a submitted prompt is dropped, the prompt is stored on `userPromptSubmitted`, and the memory for that prompt arrives with the first `postToolUse` that follows, as in the Grok Build desktop app. `postToolUse` has no matcher, so the memory arrives after a tool of any kind. `sessionStart` takes `additionalContext` as well, but the sources there are `startup`, `resume` and `new`, and text from agent-ctx is given at a session start only after a clear or a compaction, so no `sessionStart` hook is written. No variable of a session is documented. A file named `agent-ctx.json` with a hook of another program is left alone with one printed line, and at an uninstall the file is removed, together with the folder `~/.copilot/hooks` when the install made that folder.
 
 ### Devin
 
@@ -143,7 +154,18 @@ By default, MCP servers and hooks from the Claude Code files `~/.claude.json` an
 
 ### Kiro
 
-For a later version, a hook is one own file `~/.kiro/hooks/agent-ctx.json` with `"version": "v1"` and a list `hooks`, each with `name`, `trigger` and an `action` with `type` and `command`. Global hook files are documented for Kiro CLI V3 alone, and the IDE is documented for hooks inside a project. On `SessionStart` and `UserPromptSubmit`, the stdout of a hook with exit 0 is added to the context. The stdin has `hook_event_name`, `cwd` and `session_id`, and the prompt is in the variable `USER_PROMPT`. The example of the prompt input is empty on the page read, so a second look at that input comes first. `USER_PROMPT` is not on the list of session signs, since the name is too general.
+The hook pages were read again on 2026-11-30. A global hook file is any `.json` file in `~/.kiro/hooks`, loaded by Kiro CLI V3 in every workspace beside the hooks of the workspace, and the IDE is documented for hooks inside a project. A file has `"version": "v1"` and a list `hooks`, each with `name`, `trigger`, an optional `matcher`, an `action` with `type` and `command`, and `timeout` in seconds with 60 as the default. The example of the prompt input was empty in the Markdown form of the page, and in the CLI tab of the HTML page the same example has `hook_event_name`, `cwd`, `session_id` and `prompt`. On the page of examples the prompt is read with `jq -r '.prompt'` from that input as well, so the prompt is taken from `prompt`. `USER_PROMPT` is still not on the list of session signs, since the name is too general. On `SessionStart` and `UserPromptSubmit`, stdout with exit 0 is added to the context, and with a JSON block decision in that stdout the prompt is rejected in Kiro CLI 3.7 or later, so a text with `{` as the first character and `}` as the last is printed in the JSON form of Droid instead. `Stop` has `hook_event_name`, `cwd` and `session_id` and no text of the last reply. `PostToolUse` has `tool_name`, `tool_input` and `tool_response`, and only the input of `read_file` is shown, with `path`. The path of a file written through `fs_write`, `fs_append` or `str_replace` is taken from the same field `tool_input.path`, nothing is stored when that field is absent, and commands are not stored, since no input of `execute_bash` is shown. The matcher `write` is the tag of the write tools. In Kiro CLI 3.6 or later an output above 3,000 characters is saved to a file, and the agent gets the first part with the path of that file. The hook file written by the installer has the form below.
+
+    {
+      "version": "v1",
+      "hooks": [
+        { "name": "agent-ctx", "trigger": "UserPromptSubmit", "action": { "type": "command", "command": "HOOK --agent kiro" }, "timeout": 5 },
+        { "name": "agent-ctx-tool", "trigger": "PostToolUse", "matcher": "write", "action": { "type": "command", "command": "HOOK --agent kiro" }, "timeout": 5 },
+        { "name": "agent-ctx-stop", "trigger": "Stop", "action": { "type": "command", "command": "HOOK --agent kiro" }, "timeout": 5 }
+      ]
+    }
+
+The memory arrives with each prompt as plain stdout, so no `SessionStart` hook is written. A file named `agent-ctx.json` with a hook of another program is left alone with one printed line, and at an uninstall the file is removed, together with the folder `~/.kiro/hooks` when the install made that folder.
 
 ### Junie
 
@@ -224,7 +246,8 @@ A hook is one `[[hooks]]` table in `~/.vibe/hooks.toml` with `name`, `type` and 
 | Muse Code | https://dev.meta.ai/docs/muse-code/changelog.md | Meta | 2026-11-27 |
 | Muse Code | https://codersera.com/blog/muse-code-complete-guide-2026/ | Third party | 2026-11-27 |
 | GitHub Copilot | https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers | GitHub | 2026-11-28 |
-| GitHub Copilot | https://docs.github.com/en/copilot/reference/hooks-configuration | GitHub | 2026-11-28 |
+| GitHub Copilot | https://docs.github.com/en/copilot/reference/hooks-configuration | GitHub | 2026-11-30 |
+| GitHub Copilot | https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-hooks | GitHub | 2026-11-30 |
 | GitHub Copilot | https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference | GitHub | 2026-11-28 |
 | GitHub Copilot | https://code.visualstudio.com/docs/agents/reference/mcp-configuration | Microsoft | 2026-11-28 |
 | Devin | https://docs.devin.ai/cli/extensibility/mcp/configuration | Cognition | 2026-11-28 |
@@ -233,8 +256,12 @@ A hook is one `[[hooks]]` table in `~/.vibe/hooks.toml` with `name`, `type` and 
 | Devin | https://docs.devin.ai/cli/reference/configuration/read-config-from | Cognition | 2026-11-28 |
 | Devin | https://docs.devin.ai/cli/reference/configuration/global-vs-local | Cognition | 2026-11-28 |
 | Kiro | https://kiro.dev/docs/mcp/configuration | Amazon Web Services | 2026-11-28 |
-| Kiro | https://kiro.dev/docs/hooks | Amazon Web Services | 2026-11-28 |
-| Kiro | https://kiro.dev/docs/hooks/types | Amazon Web Services | 2026-11-28 |
+| Kiro | https://kiro.dev/docs/hooks | Amazon Web Services | 2026-11-30 |
+| Kiro | https://kiro.dev/docs/hooks/types | Amazon Web Services | 2026-11-30 |
+| Kiro | https://kiro.dev/docs/hooks/actions | Amazon Web Services | 2026-11-30 |
+| Kiro | https://kiro.dev/docs/hooks/examples | Amazon Web Services | 2026-11-30 |
+| Kiro | https://kiro.dev/docs/cli/v3/hooks-migration | Amazon Web Services | 2026-11-30 |
+| Kiro | https://kiro.dev/docs/tools | Amazon Web Services | 2026-11-30 |
 | Junie | https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html | JetBrains | 2026-11-28 |
 | Junie | https://junie.jetbrains.com/docs/junie-cli-hooks.html | JetBrains | 2026-11-28 |
 | OpenCode | https://opencode.ai/docs/mcp-servers/ | Anomaly | 2026-11-30 |

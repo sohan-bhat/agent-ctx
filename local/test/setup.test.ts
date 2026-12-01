@@ -65,7 +65,7 @@ function wanted(after: string): { keys: string[]; events: string[] } {
   const body = JSON.parse(after) as Record<string, Record<string, unknown> | number>;
   const bare = Object.values(body).every(Array.isArray);
   const hooks = bare ? body : body.hooks ?? body['agent-ctx'] ?? {};
-  return { keys: bare ? [] : Object.keys(body).filter((key) => key !== 'hooks'), events: Object.keys(hooks) };
+  return { keys: bare ? [] : Object.keys(body).filter((key) => key !== 'hooks'), events: Array.isArray(hooks) ? hooks.map((hook: { trigger: string }) => hook.trigger) : Object.keys(hooks) };
 }
 
 test('the setup document has the install lines of the README, the version of package.json and the Node of the engines field', () => {

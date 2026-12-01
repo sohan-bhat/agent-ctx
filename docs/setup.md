@@ -45,11 +45,13 @@ In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set
 | The Grok Build terminal app | `~/.grok/config.toml` | The table `[mcp_servers.agent-ctx]` |
 | Muse Code | `~/.config/muse/settings.json` | The server `agent-ctx` under `mcp_servers` and `"schema_version": 1` where that key is missing |
 | GitHub Copilot | `~/.copilot/mcp-config.json` | The server `agent-ctx` under `mcpServers` |
+| GitHub Copilot | `~/.copilot/hooks/agent-ctx.json` | The agent-ctx hooks for `userPromptSubmitted`, `postToolUse` and `agentStop`, with `"version": 1` |
 | Devin on macOS and Linux | `~/.config/devin/mcp_config.json` | The server `agent-ctx` under `mcpServers` |
 | Devin on macOS and Linux | `~/.config/devin/config.json` | The agent-ctx hooks for `UserPromptSubmit`, `PostToolUse` and `Stop` |
 | Devin on Windows | `%APPDATA%\devin\mcp_config.json` | The server `agent-ctx` under `mcpServers` |
 | Devin on Windows | `%APPDATA%\devin\config.json` | The agent-ctx hooks for `UserPromptSubmit`, `PostToolUse` and `Stop` |
 | Kiro | `~/.kiro/settings/mcp.json` | The server `agent-ctx` under `mcpServers` |
+| Kiro | `~/.kiro/hooks/agent-ctx.json` | The agent-ctx hooks for `UserPromptSubmit`, `PostToolUse` and `Stop`, with `"version": "v1"` |
 | Junie | `~/.junie/mcp/mcp.json` | The server `agent-ctx` under `mcpServers` |
 | OpenCode | `~/.config/opencode/opencode.json` | The server `agent-ctx` under `mcp` for OpenCode 1 and under `mcp.servers` for OpenCode 2, chosen by the version number of the installed program. A file named `opencode.jsonc` is used in the same way. With no version known, the server is written only into a file that already has `mcp.servers`, and otherwise one printed line contains the entry of each version to add by hand |
 | Zed on macOS and Linux | `~/.config/zed/settings.json` | The server `agent-ctx` under `context_servers`, with every comment kept |
@@ -83,7 +85,7 @@ Call `rule` when the person states a standing preference, with the rule in `text
 
 Never call `event`, because that tool exists for the hooks alone.
 
-With no call at all, the stored memory of the project arrives through a hook with the first prompt of a session in Claude Code, Codex, Gemini CLI, Antigravity, Devin and Droid, and stored memory that fits a later prompt arrives with that prompt. In the Grok Build desktop app the same text arrives after the first file edit or shell command that follows a prompt. Every other agent in the table gets the server alone and no hook, so memory arrives there only through `recall`. Through the same hooks, prompts, the working folder, the paths of edited files, commands and the last reply are saved with secrets removed, as far as those fields are present in the hook input of each agent. File contents and tool output are never saved.
+With no call at all, the stored memory of the project arrives through a hook with the first prompt of a session in Claude Code, Codex, Gemini CLI, Antigravity, Devin, Droid, Kiro and Mistral Vibe, and stored memory that fits a later prompt arrives with that prompt. In the Grok Build desktop app the same text arrives after the first file edit or shell command that follows a prompt, and in GitHub Copilot after the first tool call that follows a prompt. Every other agent in the table gets the server alone and no hook, so memory arrives there only through `recall`. Through the same hooks, prompts, the working folder, the paths of edited files, commands and the last reply are saved with secrets removed, as far as those fields are present in the hook input of each agent. File contents and tool output are never saved.
 
 ## Rules for agents
 

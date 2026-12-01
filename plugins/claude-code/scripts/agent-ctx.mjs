@@ -41759,7 +41759,7 @@ function split2(command2, win) {
 function shaped(command2, p) {
   const path = p.platform === "win32" ? win32 : posix;
   const [one = "", two = "", ...rest] = split2(command2, p.platform === "win32") ?? [];
-  const tail = rest[0] === "--agent" && IDS.includes(rest[1]) && (rest.length === 2 || rest.length === 4 && rest[1] === "antigravity" && rest[2] === "--event" && STEPS3.includes(rest[3]));
+  const tail = rest[0] === "--agent" && IDS.includes(rest[1]) && (rest.length === 2 || rest.length === 4 && rest[2] === "--event" && Object.hasOwn(NAMED3, rest[1]) && NAMED3[rest[1]].includes(rest[3]));
   if (!tail) return null;
   if (path.basename(two) === HOOK && `${word2(one, p)} ${word2(two, p)} ${rest.join(" ")}` === command2) return two;
   return two === "hook" && path.basename(one) === NAME && `${word2(one, p)} hook ${rest.join(" ")}` === command2 ? one : null;
@@ -42022,6 +42022,27 @@ function turns(hooks, mine, strict) {
       if (version2 && known3.sure && known3.made(["version"])) out = pull(out, ["version"], () => true);
       return { text: out, names };
     }
+  };
+}
+function sole(doc, events, items, mine) {
+  const names = [`the ${NAME} hooks for ${list2(events)}`];
+  const run4 = (item) => dig(item, "bash") ?? (typeof dig(item, "powershell") === "string" ? String(dig(item, "powershell")).replace(/^& /, "") : void 0) ?? dig(item, "action", "command");
+  const now = (text3) => {
+    exact(text3);
+    const had = loose(text3.startsWith(BOM) ? text3.slice(1) : text3);
+    const all = items(had);
+    if (!Array.isArray(all) || !all.length || !all.every((item) => mine({ command: run4(item) }))) throw new Odd(STRANGER);
+    return had;
+  };
+  return {
+    like: squeezed,
+    has,
+    add(text3) {
+      const mark2 = text3?.startsWith(BOM) ? BOM : "";
+      if (text3 === null || hollow(text3)) return { text: mark2 + print(doc, null), had: false, made: [], names };
+      return same3(now(text3), doc) ? null : { text: mark2 + print(doc, text3), had: true, made: [], names };
+    },
+    cut: (text3) => hollow(text3) ? null : (now(text3), { text: "", names })
   };
 }
 function block2(value, mine) {
@@ -42344,6 +42365,24 @@ function opencode(folder2, p, on, run4) {
   if (form) return fit2(file3, p, true, hand, craft(form));
   return version2 === null && same3(dig(relaxed(text3), "mcp", NAME, "command"), run4) ? [] : [alone(file3, text3, VERSION2, true, hand)];
 }
+function pilot(p) {
+  const win = p.platform === "win32";
+  const at2 = (event) => {
+    const run4 = `${line(p, "copilot")} --event ${event}`;
+    return { type: "command", ...win ? { powershell: `& ${run4}` } : { bash: run4 }, timeoutSec: WAIT2 };
+  };
+  const items = (doc) => {
+    const all = dig(doc, HOOKS);
+    return isObj(all) && Object.values(all).every(Array.isArray) ? Object.values(all).flat() : null;
+  };
+  return [{ version: 1, hooks: Object.fromEntries(PILOT.map((event) => [event, [at2(event)]])) }, PILOT, items];
+}
+function kiro(p) {
+  const action = { type: "command", command: line(p, "kiro") };
+  const hook = (name, trigger, more = {}) => ({ name, trigger, ...more, action, timeout: WAIT2 });
+  const doc = { version: "v1", hooks: [hook(NAME, TURN[0]), hook(`${NAME}-tool`, TURN[1], { matcher: "write" }), hook(`${NAME}-stop`, TURN[2])] };
+  return [doc, TURN, (one) => dig(one, HOOKS)];
+}
 function later(agent, p, on) {
   const [command2, args2] = launch(p, agent);
   const server = { command: command2, args: args2 };
@@ -42368,8 +42407,14 @@ function later(agent, p, on) {
     if (!empty.length) break;
     edits.push(...empty);
   }
-  if (agent !== "devin" && agent !== "droid") return edits;
   const apps = [p.app, ...former(dig(loose(load(file3, p)), SERVERS, NAME))];
+  if (agent === "copilot" || agent === "kiro") {
+    const target2 = join3(folder2, HOOKS, `${NAME}.json`);
+    const [doc, events, items] = agent === "copilot" ? pilot(p) : kiro(p);
+    const own4 = fit2(target2, p, on, `add ${JSON.stringify(doc)} as the whole file`, sole(doc, events, items, owned(p, apps)));
+    return [...edits, ...own4, ...on ? [] : tidy(dirname(target2), own4, p)];
+  }
+  if (agent !== "devin" && agent !== "droid") return edits;
   const group = { hooks: [{ type: "command", command: line(p, agent) }] };
   const groups = { PostToolUse: [{ matcher: agent === "devin" ? "^exec$" : "Create|Edit|Execute", ...group }] };
   const hooks = { events: TURN, nested: true, version: false, entry: group, groups, root: agent === "droid" };
@@ -42515,7 +42560,7 @@ function apply(changes2) {
     if (note2) remember(file3, note2);
   }
 }
-var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, SHOWN, WAITED, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3, HOOKS, TAKEN, VIBE_HOOKS;
+var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, SHOWN, WAITED, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, PILOT, NAMED3, STRANGER, WAIT2, LIMIT2, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3, HOOKS, TAKEN, VIBE_HOOKS;
 var init_install = __esm({
   "local/src/install.ts"() {
     "use strict";
@@ -42545,6 +42590,10 @@ var init_install = __esm({
     MENDED = `was not valid TOML after an earlier install of ${NAME} and is put back from`;
     IDS = ["claude-code", "cursor", "codex", "gemini", "antigravity", "grok", "muse", "copilot", "devin", "kiro", "junie", "opencode", "zed", "cline", "warp", "goose", "amp", "droid", "vibe", "claude-desktop"];
     STEPS3 = ["PreInvocation", "PostToolUse", "Stop"];
+    PILOT = ["userPromptSubmitted", "postToolUse", "agentStop"];
+    NAMED3 = { antigravity: STEPS3, copilot: PILOT };
+    STRANGER = "has hooks of another program";
+    WAIT2 = 5;
     LIMIT2 = 4 * 1024 * 1024;
     OLD = { strict: true, legacy: true };
     PLAIN2 = {

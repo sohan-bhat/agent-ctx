@@ -361,7 +361,7 @@ function later(seeded: boolean): Place {
   return where;
 }
 
-test('install connects the twelve later agents in both forms, a hook of Devin and of Droid stores a prompt, and uninstall leaves the home as before', () => {
+test('install connects the twelve later agents in both forms, a hook of Devin, Droid, GitHub Copilot and Kiro stores a prompt, and uninstall leaves the home as before', () => {
   for (const [form, seeded] of [['script', false], ['script', true], ['program', false], ['program', true]] as const) {
     const where = later(seeded);
     const before = tree(where.HOME);
@@ -375,7 +375,7 @@ test('install connects the twelve later agents in both forms, a hook of Devin an
     assert.deepEqual([r.code, r.err], [0, '']);
     const said = lines(r.out);
     assert.equal(said[0], `${LATER} were found on this computer.`);
-    assert.equal(said.length, 2 + 15 + 3, r.out);
+    assert.equal(said.length, 2 + 17 + 3, r.out);
     const started = [want('opencode').command, ...want('opencode').args];
     const either = `add "agent-ctx": ${JSON.stringify({ type: 'local', command: started, enabled: true })} under mcp for OpenCode 1 or "agent-ctx": ${JSON.stringify({ type: 'local', command: started })} under mcp.servers for OpenCode 2`;
     assert.equal(said.includes(`${join(where.HOME, '.config/opencode/opencode.json')} has no certain entry form for the OpenCode version on this computer and was left alone. To connect by hand, ${either}.`), !seeded, r.out);
@@ -399,6 +399,9 @@ test('install connects the twelve later agents in both forms, a hook of Devin an
     assert.deepEqual([hooks('.config/devin/config.json'), hooks('.factory/hooks.json')], ['devin', 'droid'].map((agent) => Array(3).fill(`${lead} --agent ${agent}`)));
     assert.deepEqual(Object.keys(JSON.parse(file('.factory/hooks.json')) as object), [...(seeded ? ['hooksDisabled'] : []), 'UserPromptSubmit', 'PostToolUse', 'Stop']);
     assert.deepEqual(Object.keys((JSON.parse(file('.config/devin/config.json')) as { hooks: object }).hooks), ['UserPromptSubmit', 'PostToolUse', 'Stop']);
+    const bash = [...file('.copilot/hooks/agent-ctx.json').matchAll(/"bash": "([^"]*)"/g)].map((m) => m[1]);
+    assert.deepEqual(bash, ['userPromptSubmitted', 'postToolUse', 'agentStop'].map((event) => `${lead} --agent copilot --event ${event}`));
+    assert.deepEqual(hooks('.kiro/hooks/agent-ctx.json'), Array(3).fill(`${lead} --agent kiro`));
     if (form === 'script') {
       const fire = (command: string, more: Record<string, string>, input: Record<string, unknown>): unknown[] => {
         const fired = spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8', env: envOf(where, more), input: JSON.stringify(input) });
@@ -406,7 +409,9 @@ test('install connects the twelve later agents in both forms, a hook of Devin an
       };
       assert.deepEqual(fire(hooks('.config/devin/config.json')[0], { DEVIN_PROJECT_DIR: KILN }, { hook_event_name: 'UserPromptSubmit', session_id: 'd-1', prompt_id: 'p-1', prompt: TILES }), [0, '', '']);
       assert.deepEqual(fire(hooks('.factory/hooks.json')[0], { FACTORY_PROJECT_DIR: KILN, DROID_PROJECT_DIR: KILN, CLAUDE_PROJECT_DIR: KILN }, { hook_event_name: 'UserPromptSubmit', session_id: 'f-1', cwd: KILN, prompt: RULE.words }), [0, '', '']);
-      assert.deepEqual(rows<{ agent: string; text: string }>(where, 'SELECT s.agent AS agent, e.text AS text FROM events e JOIN sessions s ON s.id = e.session ORDER BY s.agent'), [{ agent: 'devin', text: TILES }, { agent: 'droid', text: RULE.words }]);
+      assert.deepEqual(fire(bash[0], {}, { sessionId: 'p-1', timestamp: 1764489600000, cwd: KILN, prompt: TILES }), [0, '', '']);
+      assert.deepEqual(fire(hooks('.kiro/hooks/agent-ctx.json')[0], {}, { hook_event_name: 'UserPromptSubmit', cwd: KILN, session_id: 'k-1', prompt: RULE.words }), [0, '', '']);
+      assert.deepEqual(rows<{ agent: string; text: string }>(where, 'SELECT s.agent AS agent, e.text AS text FROM events e JOIN sessions s ON s.id = e.session ORDER BY s.agent'), [{ agent: 'copilot', text: TILES }, { agent: 'devin', text: TILES }, { agent: 'droid', text: RULE.words }, { agent: 'kiro', text: RULE.words }]);
     }
     const once = tree(where.HOME);
     assert.equal(lines(go(['install', '--yes']).out).at(-1), seeded ? `${LATER} are already connected, so nothing was changed.` : 'Nothing was changed.');
@@ -415,7 +420,7 @@ test('install connects the twelve later agents in both forms, a hook of Devin an
     const gone = go(['uninstall', '--yes']);
     assert.deepEqual([gone.code, gone.err], [0, '']);
     assert.deepEqual(tree(where.HOME), before);
-    assert.equal(lines(gone.out).filter((line) => / is removed, because no file is left in the folder\.$/.test(line)).length, seeded ? 0 : 4, gone.out);
+    assert.equal(lines(gone.out).filter((line) => / is removed, because no file is left in the folder\.$/.test(line)).length, seeded ? 2 : 6, gone.out);
     assert.equal(lines(gone.out).filter((line) => line.includes('.agent-ctx-backup is removed, because ')).length, seeded ? 14 : 0, gone.out);
     for (const line of lines(gone.out).slice(0, -1)) assert.equal(BANNED.exec(plain(line, where)), null, line);
     assert.deepEqual(calls(where), []);
