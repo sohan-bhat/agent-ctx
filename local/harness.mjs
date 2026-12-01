@@ -34,6 +34,12 @@ const CUTS = [
 const page = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const entry = (label, ctx) => ({ command: process.execPath, args: [MAIN, 'mcp', '--agent', label], env: { AGENT_CTX_HOME: ctx } });
 const line = (label, ctx) => `AGENT_CTX_HOME=${plain(ctx)} ${plain(process.execPath)} ${plain(HOOK)} --agent ${label}`;
+const pilot = (ctx) => page({ version: 1, hooks: Object.fromEntries(['userPromptSubmitted', 'postToolUse', 'agentStop'].map((event) => [event, [{ type: 'command', bash: `${line('copilot', ctx)} --event ${event}`, timeoutSec: 5 }]])) });
+
+function kiro(ctx) {
+  const action = { type: 'command', command: line('kiro', ctx) };
+  return page({ version: 'v1', hooks: [{ name: NAME, trigger: 'UserPromptSubmit', action, timeout: 5 }, { name: `${NAME}-tool`, trigger: 'PostToolUse', matcher: 'write', action, timeout: 5 }, { name: `${NAME}-stop`, trigger: 'Stop', action, timeout: 5 }] });
+}
 
 function loose(file) {
   try {
@@ -72,11 +78,11 @@ export const AGENTS = {
   copilot: {
     name: 'GitHub Copilot',
     bin: join(NODE_DIR, 'copilot'),
-    how: 'server through the flag --additional-mcp-config',
+    how: 'server through the flag --additional-mcp-config and hooks in .github/hooks of the project',
     list: ['mcp', 'list'],
     attach(ctx) {
       const { command, args, env } = entry('copilot', ctx);
-      return { args: ['--additional-mcp-config', JSON.stringify({ mcpServers: { [NAME]: { type: 'local', command, args, env, tools: ['*'] } } })] };
+      return { args: ['--additional-mcp-config', JSON.stringify({ mcpServers: { [NAME]: { type: 'local', command, args, env, tools: ['*'] } } })], hooks: { '.github/hooks/agent-ctx.json': pilot(ctx) } };
     },
     args: (o) => ['-p', o.prompt, '--allow-all-tools', '--trust-folder', '--output-format', 'json', '--no-auto-update', '--no-color', '--usage-output-file', join(o.side, 'usage.json')],
     side(dir) {
@@ -87,10 +93,10 @@ export const AGENTS = {
   kiro: {
     name: 'Kiro',
     bin: join(homedir(), '.local', 'bin', 'kiro-cli'),
-    how: 'server in .kiro/settings/mcp.json of the project',
+    how: 'server and hooks in .kiro of the project',
     list: ['mcp', 'list', 'global'],
-    attach: (ctx) => ({ files: { '.kiro/settings/mcp.json': page({ mcpServers: { [NAME]: { ...entry('kiro', ctx), disabled: false } } }) } }),
-    args: (o) => ['chat', '--no-interactive', '--trust-all-tools', '--trust-workspace', '--require-mcp-startup', '--output-format', 'stream-json', o.prompt],
+    attach: (ctx) => ({ files: { '.kiro/settings/mcp.json': page({ mcpServers: { [NAME]: { ...entry('kiro', ctx), disabled: false } } }) }, hooks: { '.kiro/hooks/agent-ctx.json': kiro(ctx) } }),
+    args: (o) => ['chat', '--no-interactive', '--trust-all-tools', '--trust-workspace', ...(o.part === 'hooks' ? [] : ['--require-mcp-startup']), '--output-format', 'stream-json', o.prompt],
   },
   cursor: {
     name: 'Grok Build',
@@ -433,22 +439,24 @@ export function workspace(TMP) {
   const calm = (home) => ({ ...Object.fromEntries(['USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG'].flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k]]]))), HOME: home ?? homedir(), PATH: `${NODE_DIR}:/usr/bin:/bin`, TERM: 'dumb', NO_COLOR: '1' });
   const own = (file, args, ctx, input = '') => spawnSync(process.execPath, [file, ...args], { env: { PATH: '/usr/bin:/bin', HOME: join(TMP, 'home'), AGENT_CTX_HOME: guard(ctx) }, input, encoding: 'utf8', timeout: 30000 }).stdout ?? '';
 
-  function attach(id, cwd, ctx) {
+  function attach(id, cwd, ctx, part) {
     const made = AGENTS[id].attach(guard(ctx), guard(cwd));
-    for (const [file, body] of Object.entries(made.files ?? {})) {
+    const only = part === 'hooks';
+    const files = only ? made.hooks ?? {} : { ...made.files, ...made.hooks };
+    for (const [file, body] of Object.entries(files)) {
       mkdirSync(dirname(join(guard(cwd), file)), { recursive: true });
       writeFileSync(join(cwd, file), body);
     }
-    const tops = [...new Set(Object.keys(made.files ?? {}).map((f) => f.split('/')[0]))];
+    const tops = [...new Set(Object.keys(files).map((f) => f.split('/')[0]))];
     if (tops.length && existsSync(join(cwd, '.git', 'info'))) writeFileSync(join(cwd, '.git', 'info', 'exclude'), tops.map((t) => `/${t}\n`).join(''), { flag: 'a' });
-    return { tops, args: made.args ?? [], env: made.env ?? {} };
+    return { tops, args: only ? [] : made.args ?? [], env: only ? {} : made.env ?? {} };
   }
 
   async function agent(id, o) {
     vet(id, o.home ?? homedir());
     const spec = AGENTS[id];
     if (spec.stop && !o.bin) throw new Error(`${spec.name} is never started, ${spec.stop}`);
-    const added = o.ctx ? attach(id, o.cwd, o.ctx) : { tops: [], args: [], env: {} };
+    const added = o.ctx ? attach(id, o.cwd, o.ctx, o.part) : { tops: [], args: [], env: {} };
     const argv = [...spec.args(o), ...added.args];
     const env = { ...calm(o.home), ...(typeof spec.env === 'function' ? spec.env(o) : spec.env), ...added.env, ...(o.ctx ? { AGENT_CTX_HOME: guard(o.ctx) } : {}) };
     const started = Date.now();

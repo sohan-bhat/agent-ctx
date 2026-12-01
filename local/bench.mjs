@@ -1473,12 +1473,13 @@ const TURN = {
   codex: { ask: 'UserPromptSubmit', tool: 'PostToolUse', end: 'Stop', did: (file) => ({ tool_name: 'Bash', tool_input: { command: `touch ${file}` } }), said: 'last_assistant_message' },
   gemini: { ask: 'BeforeAgent', tool: 'AfterTool', end: 'AfterAgent', did: (file) => ({ tool_name: 'write_file', tool_input: { file_path: file } }), said: 'prompt_response', framed: true },
   droid: { ask: 'UserPromptSubmit', tool: 'PostToolUse', end: 'Stop', did: (file) => ({ tool_name: 'Edit', tool_input: { file_path: file } }), said: 'last_assistant_message' },
+  kiro: { ask: 'UserPromptSubmit', tool: 'PostToolUse', end: 'Stop', did: (file) => ({ tool_name: 'fs_write', tool_input: { path: file } }), said: 'reply', run: (hooks, event) => hooks.find((hook) => hook.trigger === event).action.command },
 };
 
 const ACTORS = {
   antigravity: { ask: '--print', need: ['--output-format', 'stream-json', '--dangerously-skip-permissions', '--settings'], server: (cwd) => inside(cwd, '.agents', 'mcp_config.json')?.mcpServers?.['agent-ctx'], hooks: (cwd) => inside(cwd, '.agents', 'hooks.json')?.['agent-ctx'] },
-  copilot: { ask: '-p', need: ['--allow-all-tools', '--output-format', 'json', '--no-auto-update'], server: (_cwd, argv) => JSON.parse(next(argv, '--additional-mcp-config') ?? 'null')?.mcpServers?.['agent-ctx'] },
-  kiro: { need: ['chat', '--no-interactive', '--trust-all-tools', '--trust-workspace'], server: (cwd) => inside(cwd, '.kiro', 'settings', 'mcp.json')?.mcpServers?.['agent-ctx'] },
+  copilot: { ask: '-p', need: ['--allow-all-tools', '--output-format', 'json', '--no-auto-update'], server: (_cwd, argv) => JSON.parse(next(argv, '--additional-mcp-config') ?? 'null')?.mcpServers?.['agent-ctx'], hooks: (cwd) => inside(cwd, '.github', 'hooks', 'agent-ctx.json')?.hooks },
+  kiro: { need: ['chat', '--no-interactive', '--trust-all-tools', '--trust-workspace'], server: (cwd) => inside(cwd, '.kiro', 'settings', 'mcp.json')?.mcpServers?.['agent-ctx'], hooks: (cwd) => inside(cwd, '.kiro', 'hooks', 'agent-ctx.json')?.hooks },
   cursor: { ask: '-p', need: ['--output-format', 'stream-json', '--force', '--approve-mcps'], server: (cwd) => inside(cwd, '.cursor', 'mcp.json')?.mcpServers?.['agent-ctx'], hooks: (cwd) => inside(cwd, '.cursor', 'hooks.json')?.hooks },
   opencode: { ask: 'run', need: ['run', '--format', 'json', '--auto', '--model'], free: /-free$/, server: (cwd) => listedIn(inside(cwd, 'opencode.json')?.mcp?.['agent-ctx']) },
   vibe: { ask: '-p', need: ['--output', 'streaming', '--auto-approve', '--trust', '--max-price', '0'], server: tabled },
@@ -1514,7 +1515,9 @@ function actor(id, how, record, argv) {
     }
   };
   const talk = `stub-${process.pid}`;
-  const heard = (event, more) => fire(hooks[event][0].hooks[0].command, { session_id: talk, cwd, hook_event_name: event, ...more });
+  const heard = (event, more) => fire(turn.run ? turn.run(hooks, event) : hooks[event][0].hooks[0].command, { session_id: talk, cwd, hook_event_name: event, ...more });
+  const flown = { sessionId: talk, timestamp: Date.now(), cwd };
+  const shelled = (command) => ({ ...flown, toolName: 'bash', toolArgs: JSON.stringify({ command }), toolResult: { resultType: 'success' } });
   const told = id === 'cursor' ? { conversation_id: talk, generation_id: 'g-1', model: 'stub-model', cursor_version: '3.2.0', workspace_roots: [cwd] } : { conversationId: talk, workspacePaths: [cwd], transcriptPath: '', artifactDirectoryPath: '', modelName: 'stub-model', lastUserInput: prompt };
   const model = how === 'paid' ? 'big-model' : (next(argv, '--model') ?? 'stub-model');
   const lines = ['antigravity', 'vibe'].includes(id) ? [] : [SHAPES[id](null, model, how === 'paid' ? 0.01 : 0)];
@@ -1525,6 +1528,9 @@ function actor(id, how, record, argv) {
     fire(hooks.sessionStart[0].command, { ...told, hook_event_name: 'sessionStart' });
     fire(hooks.beforeSubmitPrompt[0].command, { ...told, hook_event_name: 'beforeSubmitPrompt', prompt });
     memory = read(fire(hooks.postToolUse[0].command, { ...told, hook_event_name: 'postToolUse', tool_name: 'Shell', tool_input: { command: 'ls' }, tool_use_id: 'use-1' }), ['additional_context']);
+  } else if (hooks && id === 'copilot') {
+    fire(hooks.userPromptSubmitted[0].bash, { ...flown, prompt });
+    memory = read(fire(hooks.postToolUse[0].bash, shelled('ls')), ['additionalContext']);
   } else if (hooks && turn) {
     const out = heard(turn.ask, { prompt });
     memory = turn.framed ? read(out, ['hookSpecificOutput', 'additionalContext']) : out;
@@ -1546,6 +1552,9 @@ function actor(id, how, record, argv) {
     fire(hooks.postToolUse[0].command, { ...told, hook_event_name: 'postToolUse', tool_name: 'Write', tool_input: { file_path: edited }, tool_use_id: 'use-2' });
     fire(hooks.afterAgentResponse[0].command, { ...told, hook_event_name: 'afterAgentResponse', text: reply });
     fire(hooks.stop[0].command, { ...told, hook_event_name: 'stop', status: 'completed' });
+  } else if (hooks && id === 'copilot') {
+    fire(hooks.postToolUse[0].bash, shelled(`touch ${edited}`));
+    fire(hooks.agentStop[0].bash, { ...flown, transcriptPath: '', stopReason: 'end_turn' });
   } else if (hooks && turn) {
     heard(turn.tool, turn.did(edited));
     heard(turn.end, { [turn.said]: reply });
@@ -1588,8 +1597,8 @@ function forms() {
     cline: same(served(mine('cline').files['.cline/cline_mcp_settings.json']), theirs('.cline/data/settings/cline_mcp_settings.json')) && mine('cline').env.CLINE_MCP_SETTINGS_PATH === join(TMP, 'forms', 'work', '.cline', 'cline_mcp_settings.json'),
     droid: same(served(mine('droid').files['.factory/mcp.json']), theirs('.factory/mcp.json')) && same(JSON.parse(bare(mine('droid').files['.factory/hooks.json'])), JSON.parse(placed('.factory/hooks.json'))),
     antigravity: same(served(mine('antigravity').files['.agents/mcp_config.json']), theirs('.gemini/config/mcp_config.json')) && same(JSON.parse(bare(mine('antigravity').files['.agents/hooks.json'])), JSON.parse(placed('.gemini/config/hooks.json'))),
-    copilot: same(served(mine('copilot').args[1]), theirs('.copilot/mcp-config.json')),
-    kiro: same(served(mine('kiro').files['.kiro/settings/mcp.json']), theirs('.kiro/settings/mcp.json')),
+    copilot: same(served(mine('copilot').args[1]), theirs('.copilot/mcp-config.json')) && same(JSON.parse(bare(mine('copilot').hooks['.github/hooks/agent-ctx.json'])), JSON.parse(placed('.copilot/hooks/agent-ctx.json'))),
+    kiro: same(served(mine('kiro').files['.kiro/settings/mcp.json']), theirs('.kiro/settings/mcp.json')) && same(JSON.parse(bare(mine('kiro').hooks['.kiro/hooks/agent-ctx.json'])), JSON.parse(placed('.kiro/hooks/agent-ctx.json'))),
     cursor: same(served(mine('cursor').files['.cursor/mcp.json']), theirs('.cursor/mcp.json')) && same(JSON.parse(bare(mine('cursor').files['.cursor/hooks.json'])), JSON.parse(placed('.cursor/hooks.json'))),
     opencode: same(JSON.parse(mine('opencode').files['opencode.json']).mcp['agent-ctx'], { type: 'local', command: [process.execPath, MAIN, 'mcp', '--agent', 'opencode'], environment: { AGENT_CTX_HOME: ctx } }),
     vibe: mine('vibe').files['.vibe/config.toml'].split('\n').filter((row) => !row.startsWith('env = ')).join('\n') === placed('.vibe/config.toml'),
