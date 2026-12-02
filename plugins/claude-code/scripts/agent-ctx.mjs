@@ -454,7 +454,8 @@ function resolveProject(input3, known3) {
 }
 function decideRule(ctx) {
   if (ctx.via === "page") return { status: "active", proof: "page", reason: "The person added the rule on the page, so the rule is active." };
-  if (ctx.via === "tool" && ctx.accepted === true) return { status: "active", proof: "elicit", reason: "The person accepted this exact rule in the agent, so the rule is active." };
+  if (ctx.via === "tool" && ctx.refused === true) return { status: "off", reason: TURNED_DOWN };
+  if (ctx.via === "tool" && ctx.accepted === true) return { status: "active", proof: "elicit", reason: `The person accepted this exact rule in the agent for ${ctx.scope === "project" ? "this project only" : "all projects"}, so the rule is active.` };
   return { status: "pending", reason: PENDING };
 }
 function readRule(body2) {
@@ -469,7 +470,7 @@ function ruleLine(body2) {
   const words3 = typeof body2.words === "string" ? body2.words : "";
   return quoted(words3.trim() ? words3 : body2.text ?? "");
 }
-var ITEM_BYTES, RESULT_CHARS, CALL_CHARS, FIRST_CHARS, RULE_MIN, RULE_MAX, RULE_PROMPT_MAX, RULES_AUTO_PER_DAY, RULES_SHOWN, STORE_BYTES, FOLD_AT, encoder, FLOOR, STEPS, REQUIRED, SCHEME2, SCP, DRIVE, PENDING;
+var ITEM_BYTES, RESULT_CHARS, CALL_CHARS, FIRST_CHARS, RULE_MIN, RULE_MAX, RULE_PROMPT_MAX, RULES_AUTO_PER_DAY, RULES_SHOWN, STORE_BYTES, FOLD_AT, encoder, FLOOR, STEPS, REQUIRED, SCHEME2, SCP, DRIVE, PENDING, TURNED_DOWN;
 var init_model = __esm({
   "core/src/model.ts"() {
     "use strict";
@@ -528,6 +529,7 @@ var init_model = __esm({
     SCP = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/\/)([^?#\s]+)/;
     DRIVE = /^[a-z]:(?:[\\/]|$)/i;
     PENDING = "Rule saved as pending. The person turns the rule on with Accept on the agent-ctx page.";
+    TURNED_DOWN = "The person turned this rule down, so the rule stays off.";
   }
 });
 
@@ -2215,6 +2217,7 @@ __export(src_exports, {
   SYN: () => SYN,
   TOPICS: () => TOPICS,
   TOPIC_CHARS: () => TOPIC_CHARS,
+  TURNED_DOWN: () => TURNED_DOWN,
   TYPO_MIN: () => TYPO_MIN,
   UNKNOWN: () => UNKNOWN,
   addedLines: () => addedLines,
@@ -3384,15 +3387,17 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           return this.write(c, now, "handoff", project, body2, "agent", memo3.marks, "Handoff saved for the next agent.");
         });
       }
-      draftRule(c, a, now) {
-        const scope = a.scope === "project" ? "project" : "all";
+      draftRule(c, a, now, kept) {
+        const scope = kept ?? (a.scope === "project" ? "project" : "all");
         const named2 = (v) => typeof v === "string" && v.trim() !== "";
-        if (scope === "project" && !named2(a.repo) && !named2(a.folder)) return { ok: false, text: SAY.where };
-        const project = scope === "all" ? "" : this.project(a, now);
-        if (project === null) return { ok: false, text: this.refusal ?? SAY.where };
+        const placed2 = named2(a.repo) || named2(a.folder);
+        if (scope === "project" && !placed2) return { ok: false, text: SAY.where };
+        const found = placed2 ? this.project(a, now) : "";
+        if (found === null && scope === "project") return { ok: false, text: this.refusal ?? SAY.where };
+        const project = found ?? "";
         const body2 = { text: typeof a.text === "string" ? a.text : "", words: typeof a.words === "string" ? a.words : "", scope, status: "pending" };
         try {
-          return { project, body: body2, clean: fit(sanitizeItem(newItem("rule", project, body2, this.origin(c, now, "tool", "agent", `g-${c.grant}`)))) };
+          return { project, body: body2, clean: fit(sanitizeItem(newItem("rule", project, body2, this.origin(c, now, "tool", "agent", `g-${c.grant}`)))), placed: project !== "" };
         } catch {
           return { ok: false, text: SAY.clean };
         }
@@ -3404,23 +3409,26 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           if (stop2) return stop2;
           const d = this.draftRule(c, a, now);
           if ("ok" in d) return d;
-          return { ok: true, text: "", line: ruleLine(d.clean.body), held: d.clean.held };
+          return { ok: true, text: "", line: ruleLine(d.clean.body), held: d.clean.held, placed: d.placed };
         });
       }
-      async rule(c, a, seen) {
+      async rule(c, a, seen, answer) {
         return this.measure(async () => {
           const now = this.now();
           const stop2 = await this.gate(c, now, "write", a);
           if (stop2) return stop2;
-          const d = this.draftRule(c, a, now);
+          const d = this.draftRule(c, a, now, answer === "all" || answer === "project" ? answer : void 0);
           if ("ok" in d) return d;
-          const accepted = typeof seen === "string" && !d.clean.held && ruleLine(d.clean.body) === seen;
-          const memo3 = this.remembered(c, "rule", d.project, [a.text, a.words, d.body.scope, accepted], a.key, now);
+          const read3 = typeof seen === "string" && !d.clean.held && ruleLine(d.clean.body) === seen;
+          const refused3 = read3 && answer === "off";
+          const accepted = read3 && answer !== "off" && answer !== "none";
+          const decision = decideRule({ via: "tool", accepted, refused: refused3, scope: d.body.scope });
+          const project = decision.status === "active" && d.body.scope === "all" ? "" : d.project;
+          const memo3 = this.remembered(c, "rule", project, [a.text, a.words, d.body.scope, accepted, refused3], a.key, now);
           if (memo3.hit) return memo3.hit;
-          const decision = decideRule({ via: "tool", accepted });
           const body2 = { ...d.body, status: decision.status, ...decision.proof ? { proof: decision.proof } : {} };
-          const text3 = decision.status === "active" ? decision.reason : `Rule saved as pending. The person turns the rule on with Accept at ${this.page?.address() ?? "the agent-ctx page"}.`;
-          return this.write(c, now, "rule", d.project, body2, accepted ? "person" : "agent", memo3.marks, text3);
+          const text3 = decision.status === "pending" ? `Rule saved as pending. The person turns the rule on with Accept at ${this.page?.address() ?? "the agent-ctx page"}.` : decision.reason;
+          return this.write(c, now, "rule", project, body2, accepted ? "person" : "agent", memo3.marks, text3);
         });
       }
       async event(c, a, part) {
@@ -3828,16 +3836,19 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         const r = this.save(newItem("rule", key, body2, origin), now, true);
         return r.item ? { ...r, item: view(r.item) } : r;
       }
-      async setRule(id2, status3, line3) {
+      async setRule(id2, status3, line3, scope) {
         if (status3 !== "active" && status3 !== "off") return null;
         const cur = this.store.item(id2);
         if (!cur || cur.kind !== "rule") return null;
         if (typeof line3 === "string" && ruleLine(cur.body) !== line3) return "changed";
+        const turned = status3 === "active" && cur.body.status !== "active";
+        if (turned && scope === "project" && !cur.project) return "placeless";
         return this.change(id2, (i) => {
           if (i.kind !== "rule") return null;
           const b = i.body;
           const on = status3 === "active" && b.status !== "active";
-          return { ...i, held: status3 === "active" ? false : i.held, body: { ...b, status: status3, ...on ? { proof: "page" } : {} } };
+          const next = { ...b, status: status3, ...on ? { proof: "page", ...scope ? { scope } : {} } : {} };
+          return { ...i, project: on && next.scope === "all" ? "" : i.project, held: status3 === "active" ? false : i.held, body: next };
         });
       }
       async mergeProjects(from, into) {
@@ -39737,19 +39748,24 @@ function lean(schema, open3 = false) {
   const wrapped = { "~standard": { ...std, jsonSchema: { input: (o) => strip(std.jsonSchema.input(o)), output: (o) => strip(std.jsonSchema.output(o)) } } };
   return wrapped;
 }
+function confirmSchema(placed2) {
+  const names = CHOICES.filter(([answer]) => placed2 || answer !== "project").map(([, name]) => name);
+  return { type: "object", properties: { keep: { type: "string", title: "Keep this standing rule", enum: names, default: names[0] } }, required: ["keep"] };
+}
 function confirmed(ctx) {
-  const answer = inputResponse(ctx.mcpReq?.inputResponses, CONFIRM);
-  if (answer.kind !== "elicit") return { asked: false };
-  if (answer.action !== "accept" || answer.content?.keep !== true) return { asked: true };
+  const given = inputResponse(ctx.mcpReq?.inputResponses, CONFIRM);
+  if (given.kind !== "elicit") return { asked: false };
+  const picked = given.action === "accept" ? CHOICES.find(([, name]) => name === given.content?.keep)?.[0] : void 0;
+  if (!picked) return { asked: true, answer: "none" };
   const state = ctx.mcpReq?.requestState?.();
-  return { asked: true, seen: typeof state === "string" ? state : void 0 };
+  return { asked: true, answer: picked, seen: typeof state === "string" ? state : void 0 };
 }
 function canAsk(server) {
   const caps = server.server.getClientCapabilities();
   return !!caps?.elicitation;
 }
-function askText(line3, scope) {
-  return `Keep this standing rule for ${scope === "project" ? "this project" : "all projects"}? Every agent you connect reads the rule as your own words. ${line3}`;
+function askText(line3) {
+  return `Keep this standing rule? Every agent you connect reads the rule as your own words. ${line3}`;
 }
 function reply(text3, isError = false) {
   return isError ? { content: [{ type: "text", text: text3 }], isError: true } : { content: [{ type: "text", text: text3 }] };
@@ -39821,8 +39837,8 @@ ${known3}` : INSTRUCTIONS, maxToolInputElements: 400, capabilities: { tools: { l
   server.registerTool("handoff", { description: DESCRIBE.handoff, inputSchema: SCHEMA3.handoff, annotations: WRITER }, (args2, ctx) => run2(reach, ctx, (s, who2) => s.handoff(who2, args2), void 0, args2));
   server.registerTool("rule", { description: DESCRIBE.rule, inputSchema: SCHEMA3.rule, annotations: WRITER }, async (args2, ctx) => {
     if (oversize(args2)) return reply(SAY.size, true);
-    const answer = confirmed(ctx);
-    if (answer.asked || !canAsk(server)) return run2(reach, ctx, (s, who2) => s.rule(who2, args2, answer.seen));
+    const said2 = confirmed(ctx);
+    if (said2.asked || !canAsk(server)) return run2(reach, ctx, (s, who2) => s.rule(who2, args2, said2.seen, said2.answer));
     const c = reach.caller(ctx);
     if (!c) return reply(FAILED3, true);
     try {
@@ -39830,7 +39846,7 @@ ${known3}` : INSTRUCTIONS, maxToolInputElements: 400, capabilities: { tools: { l
       if (!draft.ok) return reply(draft.text, true);
       if (!draft.line || draft.held) return run2(reach, ctx, (s, who2) => s.rule(who2, args2));
       const state = await reach.state().mint(draft.line, ctx);
-      return inputRequired({ inputRequests: { [CONFIRM]: inputRequired.elicit({ message: askText(draft.line, args2.scope), requestedSchema: CONFIRM_SCHEMA }) }, requestState: state });
+      return inputRequired({ inputRequests: { [CONFIRM]: inputRequired.elicit({ message: askText(draft.line), requestedSchema: confirmSchema(!!draft.placed) }) }, requestState: state });
     } catch {
       return reply(FAILED3, true);
     }
@@ -39861,7 +39877,7 @@ ${known3}` : INSTRUCTIONS, maxToolInputElements: 400, capabilities: { tools: { l
   server.registerPrompt("save", { description: "Save a checkpoint and a handoff for the next agent now.", argsSchema: PROMPT_ARGS }, async (args2) => user(saveText(args2)));
   return server;
 }
-var INSTRUCTIONS, CARRY_ON, START_FRESH, FAILED3, DESCRIBE, str, list, where, field, SCALAR, ZOD, SCHEMA3, WRITER, CONFIRM, CONFIRM_SCHEMA, BODY_MAX, ANNOTATIONS, ALWAYS_LOAD, META, PROMPT_ARGS, TOOL_CHARS, KNOWN;
+var INSTRUCTIONS, CARRY_ON, START_FRESH, FAILED3, DESCRIBE, str, list, where, field, SCALAR, ZOD, SCHEMA3, WRITER, CONFIRM, CHOICES, BODY_MAX, ANNOTATIONS, ALWAYS_LOAD, META, PROMPT_ARGS, TOOL_CHARS, KNOWN;
 var init_mcp = __esm({
   "service/src/mcp.ts"() {
     "use strict";
@@ -39889,7 +39905,7 @@ var init_mcp = __esm({
       recall: external_exports.strictObject({ ...where, query: str.optional(), dropped: external_exports.boolean().optional(), ids: external_exports.array(external_exports.string().refine((v) => v.length >= 8 && v.length <= 36)).max(6).optional() }),
       checkpoint: external_exports.strictObject({ ...where, goal: str.optional(), changed: list.optional(), decisions: list.optional(), commands: list.optional(), dead_ends: list.optional(), open: list.optional(), key: str.optional() }),
       handoff: external_exports.strictObject({ ...where, goal: str.optional(), done: str.optional(), next: str.optional(), blockers: list.optional(), files: list.optional(), check: str.optional(), question: str.optional(), key: str.optional() }),
-      rule: external_exports.strictObject({ ...where, text: str, words: str, scope: external_exports.enum(["project", "all"]), key: str.optional() }),
+      rule: external_exports.strictObject({ ...where, text: str, words: str, scope: external_exports.enum(["project", "all"]).optional(), key: str.optional() }),
       event: external_exports.strictObject({
         host: field,
         event: field,
@@ -39909,7 +39925,7 @@ var init_mcp = __esm({
     SCHEMA3 = { recall: lean(ZOD.recall), checkpoint: lean(ZOD.checkpoint), handoff: lean(ZOD.handoff), rule: lean(ZOD.rule), event: lean(ZOD.event, true) };
     WRITER = { destructiveHint: false, idempotentHint: true };
     CONFIRM = "keep";
-    CONFIRM_SCHEMA = { type: "object", properties: { keep: { type: "boolean", title: "Keep this standing rule", default: true } }, required: ["keep"] };
+    CHOICES = [["all", "All projects"], ["project", "Only this project"], ["off", "Do not keep"]];
     BODY_MAX = 64 * 1024;
     ANNOTATIONS = { recall: { readOnlyHint: true }, checkpoint: WRITER, handoff: WRITER, rule: WRITER, event: WRITER };
     ALWAYS_LOAD = { "anthropic/alwaysLoad": true };
@@ -40506,7 +40522,7 @@ ${rest.text}` } : rest;
     checkpoint: (c, a) => call((e) => e.checkpoint(c, placed(a, cwd))),
     handoff: (c, a) => call((e) => e.handoff(c, placed(a, cwd))),
     ruleDraft: (c, a) => call((e) => e.ruleDraft(c, placed(a, cwd))),
-    rule: (c, a, seen) => call((e) => e.rule(c, placed(a, cwd), seen)),
+    rule: (c, a, seen, answer) => call((e) => e.rule(c, placed(a, cwd), seen, answer)),
     event: (c, a) => call((e) => e.event(c, a))
   };
   const codec2 = createRequestStateCodec({ key: randomBytes(32), ttlSeconds: 600 });
@@ -46259,9 +46275,11 @@ function pageApi(door) {
   api.post("/rules/:id", async (c) => {
     const i = id(c.req.param("id"));
     const b = await body(c.req.raw);
-    if (!i || !b || b.status !== "active" && b.status !== "off" || b.line !== void 0 && typeof b.line !== "string") return err2(400, "Send status as active or off, and the line you saw.");
-    const item = await person(c).setRule(i, b.status, b.line);
+    const scoped = b?.scope === void 0 || b.scope === "all" || b.scope === "project";
+    if (!i || !b || !scoped || b.status !== "active" && b.status !== "off" || b.line !== void 0 && typeof b.line !== "string") return err2(400, "Send status as active or off, the line you saw, and scope as all or project.");
+    const item = await person(c).setRule(i, b.status, b.line, b.scope);
     if (item === "changed") return err2(409, "This rule changed. Read the rule again before you accept.");
+    if (item === "placeless") return err2(400, "No project is stored with this rule, so the rule is kept for all projects or turned down.");
     return item ? c.json(item) : err2(404, "No such rule.");
   });
   api.post("/projects/merge", async (c) => {
@@ -46521,7 +46539,7 @@ async function page(kit) {
     putBack: (item) => call((e) => e.putBack(item)),
     remove: (item) => call((e) => e.remove(item)),
     addRule: (rule) => call((e) => e.addRule(rule)),
-    setRule: (item, status3, line3) => call((e) => e.setRule(item, status3, line3)),
+    setRule: (item, status3, line3, scope) => call((e) => e.setRule(item, status3, line3, scope)),
     mergeProjects: (from, into) => call((e) => e.mergeProjects(from, into)),
     exportAll: () => call(async (e) => buildExport(e.exported()))
   };
@@ -46891,17 +46909,19 @@ function status2() {
 }
 async function rules(args2) {
   const me = typed();
-  const [verb, asked] = args2;
-  if (verb !== void 0 && (verb !== "accept" && verb !== "reject" || !asked)) {
-    say3(`Type ${me} rules to list the pending rules, ${me} rules accept ID to turn a rule on, or ${me} rules reject ID to turn a rule down.`);
+  const [verb, asked, last] = args2;
+  const scope = verb === "accept" && (last === void 0 || last === "all" || last === "project") ? last ?? "all" : null;
+  const fits2 = verb === void 0 || Object.hasOwn(TURNS, verb) && !!asked && (verb === "accept" ? scope !== null : last === void 0);
+  if (!fits2) {
+    say3(`Type ${me} rules to list the rules, ${me} rules accept ID to turn a pending rule on, ${me} rules reject ID to turn a pending rule down, or ${me} rules off ID to turn an active rule off.`);
     return 1;
   }
   if (verb && (!process.stdin.isTTY || !process.stdout.isTTY || SIGNS2.some((sign) => process.env[sign] !== void 0))) {
-    say3(`A rule is turned on or down by a person at a terminal, so type ${me} rules ${verb} ID in a terminal of your own.`);
+    say3(`A rule is ${TURNS[verb]} by a person at a terminal, so type ${me} rules ${verb} ID in a terminal of your own.`);
     return 1;
   }
   if (!fs4.existsSync(file())) {
-    say3("No rule is pending.");
+    say3(verb === "off" ? "No rule is active." : "No rule is pending.");
     return verb ? 1 : 0;
   }
   let db;
@@ -46914,33 +46934,43 @@ async function rules(args2) {
   try {
     return await caller(db)(async (engine) => {
       const all = engine.store.rules().sort((a, b) => a.created - b.created);
-      const waiting = all.filter((item) => item.body.status === "pending");
+      const body2 = (item) => item.body;
+      const active = all.filter((item) => body2(item).status === "active" && !item.held);
+      const waiting = all.filter((item) => body2(item).status === "pending");
       const pending = waiting.filter((item) => !item.held);
       const held3 = waiting.filter((item) => item.held);
       const ids = shortIds(all);
       const short = (item) => ids.get(item.id) ?? item.id;
+      const project = (item) => `the project ${projectName(item.project) || "unknown"}`;
       if (!verb) {
-        const rows = pending.map((item) => {
-          const body2 = item.body;
-          const where2 = body2.scope === "all" ? "all projects" : `the project ${projectName(item.project) || "unknown"}`;
-          return `${short(item)} ${ruleLine(body2)} for ${where2}, proposed in ${item.origin.agent} on ${new Date(item.created).toISOString().slice(0, 10)}`;
-        });
+        if (active.length) {
+          const rows2 = active.map((item) => `${short(item)} ${ruleLine(body2(item))} for ${body2(item).scope === "all" ? "all projects" : project(item)}`);
+          say3(`${lead(count3(active.length, "rule is", "rules are"))} active.`, ...rows2, `Type ${me} rules off ID to turn an active rule off.`);
+        }
+        const rows = pending.map((item) => `${short(item)} ${ruleLine(body2(item))} proposed in ${item.origin.agent} on ${new Date(item.created).toISOString().slice(0, 10)}${item.project ? `, in ${project(item)}` : ""}`);
         say3(pending.length ? `${lead(count3(pending.length, "rule is", "rules are"))} pending.` : "No rule is pending.", ...rows);
-        if (pending.length) say3(`Type ${me} rules accept ID to turn a rule on, or ${me} rules reject ID to turn a rule down.`);
+        if (pending.length) say3(`Type ${me} rules accept ID to turn a pending rule on for all projects, ${me} rules accept ID project for the project of that rule alone, or ${me} rules reject ID to turn a pending rule down.`);
         if (held3.length) say3(`${lead(count3(held3.length, "rule is", "rules are"))} held and ${held3.length === 1 ? "stays" : "stay"} off, ${HELD2}.`);
         return 0;
       }
-      const hit = resolveIds(waiting, [asked ?? ""])[0];
+      const hit = resolveIds(verb === "off" ? active : waiting, [asked ?? ""])[0];
       if (!hit) {
-        say3(`No pending rule has the id ${(asked ?? "").replace(/[^\w-]+/g, "").slice(0, 40)}. Type ${me} rules to list the pending rules.`);
+        say3(`No ${verb === "off" ? "active" : "pending"} rule has the id ${(asked ?? "").replace(/[^\w-]+/g, "").slice(0, 40)}. Type ${me} rules to list the ${verb === "off" ? "" : "pending "}rules.`);
         return 1;
       }
       if (verb === "accept" && hit.held) {
         say3(`Rule ${short(hit)} is held and stays off, ${HELD2}.`);
         return 1;
       }
-      await engine.setRule(hit.id, verb === "accept" ? "active" : "off");
-      say3(verb === "accept" ? `Rule ${short(hit)} is active, and every agent reads the rule as your own words from the next session on.` : `Rule ${short(hit)} is turned down and stays off.`);
+      if (scope === "project" && !hit.project) {
+        say3(`No project is stored with rule ${short(hit)}, so type ${me} rules accept ${short(hit)} to keep the rule for all projects.`);
+        return 1;
+      }
+      await engine.setRule(hit.id, verb === "accept" ? "active" : "off", void 0, scope ?? void 0);
+      if (verb === "off") say3(`Rule ${short(hit)} is off, and no agent reads the rule from the next session on.`);
+      else if (verb === "reject") say3(`Rule ${short(hit)} is turned down and stays off.`);
+      else if (scope === "project") say3(`Rule ${short(hit)} is active for ${project(hit)}, and every agent in that project reads the rule as your own words from the next session on.`);
+      else say3(`Rule ${short(hit)} is active for all projects, and every agent reads the rule as your own words from the next session on.`);
       return 0;
     });
   } finally {
@@ -46953,7 +46983,7 @@ function usage() {
     `The memory is kept in one file at ${file()} and nothing stays open in the background.`,
     "agent-ctx install      connect every agent found on this computer",
     "agent-ctx status       the memory file and the connected agents",
-    "agent-ctx rules        the pending rules, with accept ID and reject ID",
+    "agent-ctx rules        the active and pending rules, with accept ID, reject ID and off ID",
     "agent-ctx page         the memory in your browser, with the rules and the agents",
     "agent-ctx mirror       a copy of the memory in a folder or repository of your own",
     "agent-ctx uninstall    take agent-ctx out and keep the memory"
@@ -46980,7 +47010,7 @@ async function run3(args2) {
 `);
   return 1;
 }
-var NAMES, AGENTS2, BUILT, ONE, FILES, BACKUP3, DONE, SIGNS2, ASKS, HELD2, TRUST, say3, list3, lead, count3, named, text2, real4, source, about;
+var NAMES, AGENTS2, BUILT, ONE, FILES, BACKUP3, DONE, SIGNS2, ASKS, HELD2, TURNS, TRUST, say3, list3, lead, count3, named, text2, real4, source, about;
 var init_cli = __esm({
   "local/src/cli.ts"() {
     "use strict";
@@ -47019,6 +47049,7 @@ var init_cli = __esm({
     SIGNS2 = ["CLAUDECODE", "CURSOR_AGENT", "CODEX_SANDBOX", "GEMINI_CLI", "GROK_SESSION_ID", "MUSE_SESSION_ID", "DEVIN_PROJECT_DIR", "FACTORY_PROJECT_DIR", "DROID_PROJECT_DIR"];
     ASKS = AGENTS2.filter((agent) => agent !== "claude-code");
     HELD2 = "because the text has the form of an instruction to an agent";
+    TURNS = { accept: "turned on or down", reject: "turned on or down", off: "turned off" };
     TRUST = "In Codex the agent-ctx hooks stay off until you trust each hook, so type /hooks in the new Codex session and trust the agent-ctx hooks.";
     say3 = (...lines2) => void process.stdout.write(lines2.map((line3) => `${line3}
 `).join(""));

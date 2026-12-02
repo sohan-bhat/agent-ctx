@@ -245,7 +245,8 @@ function resolveProject(input2, known2) {
 }
 function decideRule(ctx) {
   if (ctx.via === "page") return { status: "active", proof: "page", reason: "The person added the rule on the page, so the rule is active." };
-  if (ctx.via === "tool" && ctx.accepted === true) return { status: "active", proof: "elicit", reason: "The person accepted this exact rule in the agent, so the rule is active." };
+  if (ctx.via === "tool" && ctx.refused === true) return { status: "off", reason: TURNED_DOWN };
+  if (ctx.via === "tool" && ctx.accepted === true) return { status: "active", proof: "elicit", reason: `The person accepted this exact rule in the agent for ${ctx.scope === "project" ? "this project only" : "all projects"}, so the rule is active.` };
   return { status: "pending", reason: PENDING };
 }
 function readRule(body) {
@@ -260,7 +261,7 @@ function ruleLine(body) {
   const words3 = typeof body.words === "string" ? body.words : "";
   return quoted(words3.trim() ? words3 : body.text ?? "");
 }
-var ITEM_BYTES, RESULT_CHARS, CALL_CHARS, FIRST_CHARS, RULE_MIN, RULE_MAX, RULE_PROMPT_MAX, RULES_AUTO_PER_DAY, RULES_SHOWN, STORE_BYTES, FOLD_AT, encoder, FLOOR, STEPS, REQUIRED, SCHEME2, SCP, DRIVE, PENDING;
+var ITEM_BYTES, RESULT_CHARS, CALL_CHARS, FIRST_CHARS, RULE_MIN, RULE_MAX, RULE_PROMPT_MAX, RULES_AUTO_PER_DAY, RULES_SHOWN, STORE_BYTES, FOLD_AT, encoder, FLOOR, STEPS, REQUIRED, SCHEME2, SCP, DRIVE, PENDING, TURNED_DOWN;
 var init_model = __esm({
   "core/src/model.ts"() {
     "use strict";
@@ -319,6 +320,7 @@ var init_model = __esm({
     SCP = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/\/)([^?#\s]+)/;
     DRIVE = /^[a-z]:(?:[\\/]|$)/i;
     PENDING = "Rule saved as pending. The person turns the rule on with Accept on the agent-ctx page.";
+    TURNED_DOWN = "The person turned this rule down, so the rule stays off.";
   }
 });
 
@@ -2006,6 +2008,7 @@ __export(src_exports, {
   SYN: () => SYN,
   TOPICS: () => TOPICS,
   TOPIC_CHARS: () => TOPIC_CHARS,
+  TURNED_DOWN: () => TURNED_DOWN,
   TYPO_MIN: () => TYPO_MIN,
   UNKNOWN: () => UNKNOWN,
   addedLines: () => addedLines,
@@ -3175,15 +3178,17 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           return this.write(c, now, "handoff", project, body, "agent", memo.marks, "Handoff saved for the next agent.");
         });
       }
-      draftRule(c, a, now) {
-        const scope = a.scope === "project" ? "project" : "all";
+      draftRule(c, a, now, kept) {
+        const scope = kept ?? (a.scope === "project" ? "project" : "all");
         const named = (v) => typeof v === "string" && v.trim() !== "";
-        if (scope === "project" && !named(a.repo) && !named(a.folder)) return { ok: false, text: SAY.where };
-        const project = scope === "all" ? "" : this.project(a, now);
-        if (project === null) return { ok: false, text: this.refusal ?? SAY.where };
+        const placed = named(a.repo) || named(a.folder);
+        if (scope === "project" && !placed) return { ok: false, text: SAY.where };
+        const found = placed ? this.project(a, now) : "";
+        if (found === null && scope === "project") return { ok: false, text: this.refusal ?? SAY.where };
+        const project = found ?? "";
         const body = { text: typeof a.text === "string" ? a.text : "", words: typeof a.words === "string" ? a.words : "", scope, status: "pending" };
         try {
-          return { project, body, clean: fit(sanitizeItem(newItem("rule", project, body, this.origin(c, now, "tool", "agent", `g-${c.grant}`)))) };
+          return { project, body, clean: fit(sanitizeItem(newItem("rule", project, body, this.origin(c, now, "tool", "agent", `g-${c.grant}`)))), placed: project !== "" };
         } catch {
           return { ok: false, text: SAY.clean };
         }
@@ -3195,23 +3200,26 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           if (stop) return stop;
           const d = this.draftRule(c, a, now);
           if ("ok" in d) return d;
-          return { ok: true, text: "", line: ruleLine(d.clean.body), held: d.clean.held };
+          return { ok: true, text: "", line: ruleLine(d.clean.body), held: d.clean.held, placed: d.placed };
         });
       }
-      async rule(c, a, seen) {
+      async rule(c, a, seen, answer) {
         return this.measure(async () => {
           const now = this.now();
           const stop = await this.gate(c, now, "write", a);
           if (stop) return stop;
-          const d = this.draftRule(c, a, now);
+          const d = this.draftRule(c, a, now, answer === "all" || answer === "project" ? answer : void 0);
           if ("ok" in d) return d;
-          const accepted = typeof seen === "string" && !d.clean.held && ruleLine(d.clean.body) === seen;
-          const memo = this.remembered(c, "rule", d.project, [a.text, a.words, d.body.scope, accepted], a.key, now);
+          const read2 = typeof seen === "string" && !d.clean.held && ruleLine(d.clean.body) === seen;
+          const refused = read2 && answer === "off";
+          const accepted = read2 && answer !== "off" && answer !== "none";
+          const decision = decideRule({ via: "tool", accepted, refused, scope: d.body.scope });
+          const project = decision.status === "active" && d.body.scope === "all" ? "" : d.project;
+          const memo = this.remembered(c, "rule", project, [a.text, a.words, d.body.scope, accepted, refused], a.key, now);
           if (memo.hit) return memo.hit;
-          const decision = decideRule({ via: "tool", accepted });
           const body = { ...d.body, status: decision.status, ...decision.proof ? { proof: decision.proof } : {} };
-          const text = decision.status === "active" ? decision.reason : `Rule saved as pending. The person turns the rule on with Accept at ${this.page?.address() ?? "the agent-ctx page"}.`;
-          return this.write(c, now, "rule", d.project, body, accepted ? "person" : "agent", memo.marks, text);
+          const text = decision.status === "pending" ? `Rule saved as pending. The person turns the rule on with Accept at ${this.page?.address() ?? "the agent-ctx page"}.` : decision.reason;
+          return this.write(c, now, "rule", project, body, accepted ? "person" : "agent", memo.marks, text);
         });
       }
       async event(c, a, part) {
@@ -3619,16 +3627,19 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         const r = this.save(newItem("rule", key, body, origin), now, true);
         return r.item ? { ...r, item: view(r.item) } : r;
       }
-      async setRule(id, status, line) {
+      async setRule(id, status, line, scope) {
         if (status !== "active" && status !== "off") return null;
         const cur = this.store.item(id);
         if (!cur || cur.kind !== "rule") return null;
         if (typeof line === "string" && ruleLine(cur.body) !== line) return "changed";
+        const turned = status === "active" && cur.body.status !== "active";
+        if (turned && scope === "project" && !cur.project) return "placeless";
         return this.change(id, (i) => {
           if (i.kind !== "rule") return null;
           const b = i.body;
           const on = status === "active" && b.status !== "active";
-          return { ...i, held: status === "active" ? false : i.held, body: { ...b, status, ...on ? { proof: "page" } : {} } };
+          const next = { ...b, status, ...on ? { proof: "page", ...scope ? { scope } : {} } : {} };
+          return { ...i, project: on && next.scope === "all" ? "" : i.project, held: status === "active" ? false : i.held, body: next };
         });
       }
       async mergeProjects(from, into) {
