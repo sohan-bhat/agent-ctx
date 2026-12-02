@@ -1,16 +1,33 @@
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import { cleanRemote } from '../../core/src/index.ts';
 import type { RecallArgs, Result } from '../../service/src/engine.ts';
-import { createServer, type Memory, type Reach } from '../../service/src/mcp.ts';
+import { createServer, type Asked, type Memory, type Reach } from '../../service/src/mcp.ts';
 import { createRequestStateCodec, serveStdio } from '../../service/src/stdio.ts';
-import { caller, open, who as named } from './db.ts';
+import { PROGRAM, caller, open, quote, who as named } from './db.ts';
+import { ABOUT, asked, type Word } from './install.ts';
 
 declare const VERSION: string;
 
 const HOOKED = new Set(['claude-code', 'antigravity']);
+const SHOWN = 'Give the person each line below as written.';
+const SILENT = 'The program printed no line.';
+const READ: Partial<Record<Word, string[]>> = { status: ['status'], memory: ['memory'], rules: ['rules', 'open'] };
+const SLOW = 60000;
+
+function ran(verb: string[]): Promise<string> {
+  const args = [...(PROGRAM ? [] : [process.argv[1]]), ...verb];
+  return new Promise((done) => execFile(process.execPath, args, { encoding: 'utf8', timeout: SLOW }, (_error, out) => done(`${SHOWN}\n\n${out.trim() || SILENT}`)));
+}
+
+function desk(): Record<string, Asked> {
+  const me = PROGRAM ? quote(PROGRAM) : `${quote(process.execPath)} ${quote(process.argv[1])}`;
+  const words: Word[] = ['status', 'memory', 'rules', 'mirror', 'uninstall'];
+  return Object.fromEntries(words.map((word): [string, Asked] => [word, { description: ABOUT[word], text: async () => (READ[word] ? ran(READ[word]) : asked(word, me)) }]));
+}
 
 function here(): string | null {
   try {
@@ -82,7 +99,7 @@ export function serve(name: string | undefined): void {
   const start = (known: string) => {
     if (known) opened = true;
     told = known;
-    serveStdio(() => createServer(reach, VERSION, known));
+    serveStdio(() => createServer(reach, VERSION, known, desk()));
   };
   if (!cwd || HOOKED.has(who.agent)) return start('');
   call((e) => e.recall(who, { folder: cwd }, false, true)).then(

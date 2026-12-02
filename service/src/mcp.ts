@@ -182,7 +182,9 @@ export const TOOL_CHARS = JSON.stringify(toolList()).length;
 
 export const KNOWN = 'The memory of this folder from earlier sessions follows, as recall gives it.';
 
-export function createServer(reach: Reach, version: string, known = ''): McpServer {
+export interface Asked { description: string; text(): Promise<string> }
+
+export function createServer(reach: Reach, version: string, known = '', desk: Record<string, Asked> = {}): McpServer {
   const server = new McpServer(
     { name: 'agent-ctx', version },
     { instructions: known ? `${INSTRUCTIONS}\n\n${KNOWN}\n\n${known}` : INSTRUCTIONS, maxToolInputElements: 400, capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } }, requestState: { verify: (state, ctx) => reach.state().verify(state, ctx) } },
@@ -230,5 +232,6 @@ export function createServer(reach: Reach, version: string, known = ''): McpServ
     }
   });
   server.registerPrompt('save', { description: 'Save a checkpoint and a handoff for the next agent now.', argsSchema: PROMPT_ARGS }, async (args) => user(saveText(args)));
+  for (const [name, one] of Object.entries(desk)) server.registerPrompt(name, { description: one.description }, async () => user(await one.text()));
   return server;
 }
