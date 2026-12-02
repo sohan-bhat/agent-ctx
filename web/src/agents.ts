@@ -42,8 +42,8 @@ export const PRODUCTS: Product[] = [
     id: 'codex',
     label: 'Codex',
     path: [
-      { type: 'copy', label: 'Type this command in a terminal', text: (a) => `codex mcp add agent-ctx --url ${a}` },
-      { type: 'copy', label: 'Then sign in', text: () => 'codex mcp login agent-ctx' },
+      { type: 'copy', label: 'Paste this line into Codex', text: (a) => `Run the command codex mcp add agent-ctx --url ${a}` },
+      { type: 'copy', label: 'Then paste this line and sign in', text: () => 'Run the command codex mcp login agent-ctx' },
     ],
   },
   {
@@ -54,8 +54,8 @@ export const PRODUCTS: Product[] = [
       { type: 'steps', items: ['Press New Connector', 'Choose Custom', 'Paste the address'] },
     ],
   },
-  { id: 'amp', label: 'Amp', path: [{ type: 'copy', label: 'Type this command in a terminal', text: (a) => `amp mcp remote --personal add agent-ctx ${a}` }] },
-  { id: 'gemini', label: 'Gemini CLI', path: [{ type: 'copy', label: 'Type this command in a terminal', text: (a) => `gemini mcp add --transport http agent-ctx ${a}` }] },
+  { id: 'amp', label: 'Amp', path: [{ type: 'copy', label: 'Paste this line into Amp', text: (a) => `Run the command amp mcp remote --personal add agent-ctx ${a}` }] },
+  { id: 'gemini', label: 'Gemini CLI', path: [{ type: 'copy', label: 'Paste this line into Gemini CLI', text: (a) => `Run the command gemini mcp add --transport http agent-ctx ${a}` }] },
   {
     id: 'antigravity',
     label: 'Antigravity',

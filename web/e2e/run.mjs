@@ -243,6 +243,26 @@ async function signedIn(b, url, w, h) {
     const href = await page.locator('[data-path=cursor] a').first().getAttribute('href');
     check(`${tag} the Grok Build entry links to cursor://`, href?.startsWith('cursor://'), href?.slice(0, 48));
     await page.getByRole('button', { name: 'All agents' }).click();
+    const at = `${new URL(url).origin}/mcp`;
+    const wanted = { Codex: [`codex mcp add agent-ctx --url ${at}`, 'codex mcp login agent-ctx'], Amp: [`amp mcp remote --personal add agent-ctx ${at}`], 'Gemini CLI': [`gemini mcp add --transport http agent-ctx ${at}`] };
+    const pasted = [];
+    for (const [id, name] of [['codex', 'Codex'], ['amp', 'Amp'], ['gemini', 'Gemini CLI']]) {
+      await page.locator(`[data-product=${id}]`).click();
+      const path = page.locator(`[data-path=${id}]`);
+      pasted.push({ name, labels: await path.locator('p').allTextContents(), lines: await path.locator('code').allTextContents() });
+      await page.getByRole('button', { name: 'All agents' }).click();
+    }
+    const said = [];
+    for (const id of await page.locator('[data-product]').evaluateAll((all) => all.map((e) => e.getAttribute('data-product')))) {
+      await page.locator(`[data-product=${id}]`).click();
+      said.push(...(await page.locator(`[data-path=${id}]`).locator('p, li, a').allTextContents()));
+      await page.getByRole('button', { name: 'All agents' }).click();
+    }
+    check(
+      `${tag} Codex, Amp and Gemini CLI each have one line to paste into that agent with the command of the vendor, and no step of any product names a terminal`,
+      pasted.every((x) => x.labels[0] === `Paste this line into ${x.name}` && x.labels.length === x.lines.length && x.lines.join(' | ') === wanted[x.name].map((line) => `Run the command ${line}`).join(' | ')) && pasted[0].labels[1] === 'Then paste this line and sign in' && said.length >= 12 && !said.some((line) => /terminal|shell|command line/i.test(line)),
+      pasted.map((x) => `${x.name} has ${x.labels.join(' and ')} with ${x.lines.join(' and ')}`).join(' | '),
+    );
     await page.locator('[data-product=gemini]').click();
     await page.locator('[data-path=gemini]').getByRole('button', { name: 'Copy' }).click();
     const t0 = Date.now();
