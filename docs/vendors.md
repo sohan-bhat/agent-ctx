@@ -339,6 +339,37 @@ Each row has what the vendor asks of a person after another program wrote a serv
 
 A question from the server to the person, named elicitation in the protocol, is documented for Claude Code, Codex behind `approval_policy.granular.mcp_elicitations`, the Grok Build desktop app, Kiro CLI from 2.34, OpenCode 2, goose and Amp. Elicitation is named as missing on the Zed page, and no vendor page was found for the other agents. With no such question, a pending rule is answered on the memory page.
 
+### Update of the Claude Code plugin
+
+During an install over a plugin of an older version, two commands of Claude Code are run in the order `claude plugin marketplace update agent-ctx` and then `claude plugin update agent-ctx@agent-ctx`. The sentences below were read on 2026-12-02, and the record file under the home folder of a person was never opened for these facts.
+
+| Fact | Sentence on the vendor page | Page | Read on |
+|---|---|---|---|
+| The first command | `Refresh one marketplace, or every marketplace, from its source to fetch new plugins and versions.` | https://code.claude.com/docs/en/plugins/cli-reference.md | 2026-12-02 |
+| The second command | `Update a plugin to the latest version its marketplace offers. The new version loads in your next session, or after you run /reload-plugins in a running one.` | https://code.claude.com/docs/en/plugins/cli-reference.md | 2026-12-02 |
+| The result of a command | `Exit codes: 0 on success and 1 on failure.` | https://code.claude.com/docs/en/plugins/cli-reference.md | 2026-12-02 |
+| A plugin with no newer version | `When nothing is newer, it prints formatter is already at the latest version (1.0.0). and exits 0` | https://code.claude.com/docs/en/plugins/cli-reference.md | 2026-12-02 |
+| The scope of the update | `If you omit --scope, the command updates the plugin at the most specific scope it's installed at for your current project, checking local, project, user, then managed.` | https://code.claude.com/docs/en/plugins/cli-reference.md | 2026-12-02 |
+| The place of both commands | `Run claude plugin <subcommand> from your shell or a script, outside a Claude Code session.` | https://code.claude.com/docs/en/plugins/cli-reference.md | 2026-12-02 |
+| The record file | `installed_plugins.json records each install with its scope, installPath, and version` | https://code.claude.com/docs/en/plugins/loading.md | 2026-12-02 |
+| The recorded version | `The version field in the plugin's manifest comes first` and, with no version field, the row for a relative path inside a marketplace on a Git host has `The commit SHA of the installed directory` | https://code.claude.com/docs/en/plugins/loading.md | 2026-12-02 |
+| An update with the same version | `claude plugin update and background auto-update compute the version again and don't replace the cached copy when it matches what installed_plugins.json records.` | https://code.claude.com/docs/en/plugins/loading.md | 2026-12-02 |
+| Open sessions | `After you install, update, enable, or disable a plugin outside the /plugin panel, run /reload-plugins in the session or start a new session` | https://code.claude.com/docs/en/plugins/loading.md | 2026-12-02 |
+
+The JSON layout of `~/.claude/plugins/installed_plugins.json` is shown on no vendor page read here. In the reader of the installer the layout of the earlier tests is assumed, with the key `plugins`, one key per plugin id and a list of installs under that key, and the fields `scope` and `version` are read as named on the vendor page. Only installs of the user scope under the id `agent-ctx@agent-ctx` are compared, because the plugin is installed by the installer in the user scope, and with no `--scope` an install of a project in the working folder would be updated first. With a recorded version below the version of the program, both commands are run. With a recorded version that lacks the form 1.2.3, such as a commit SHA or `unknown`, both commands are run as well, because an update of a current plugin ends with exit code 0 and changes nothing. With a recorded version equal to the version of the program or above, no command is run. After a failed command the install goes on with one printed line, and the plugin stays at the older version until the next install.
+
+### Lines for Codex, Amp and Gemini CLI on the hosted page
+
+In the Add agent list of the hosted page, the person pastes one line into Codex, Amp or Gemini CLI, and the agent runs the command of the vendor for a remote server. The pages below were read on 2026-12-02. Each vendor names shell commands as work of the agent, and on no page read is the own `mcp add` command named as usable or as unusable from inside a session. So each line is built from the sentences of the row, and none of the three lines was tested with the real program.
+
+| Product | Line pasted into the agent | Sentences on the vendor pages | Pages |
+|---|---|---|---|
+| Codex | `Run the command codex mcp add agent-ctx --url ADDRESS` and then `Run the command codex mcp login agent-ctx` | `those commands run inside a constrained environment instead of running with full access by default`, `When it needs to go beyond them, the approval flow takes over.` and `For a server that supports OAuth, run codex mcp login <server-name>.` | https://learn.chatgpt.com/docs/sandboxing.md and https://learn.chatgpt.com/docs/extend/mcp.md |
+| Amp | `Run the command amp mcp remote --personal add agent-ctx ADDRESS` | `Amp runs tools and shell commands on your behalf to inspect code, run tests, and iterate quickly.` and `You can manage them in MCP server settings or with amp mcp remote.` | https://ampcode.com/docs/markdown/tools and https://ampcode.com/docs/markdown/customize/mcp |
+| Gemini CLI | `Run the command gemini mcp add --transport http agent-ctx ADDRESS` | `The run_shell_command tool allows the Gemini model to execute commands directly on your system's shell.` and `The add command configures a new MCP server in your settings.json.` | https://geminicli.com/docs/tools/shell.md and https://geminicli.com/docs/tools/mcp-server.md |
+
+Under the Codex sentences the person may be asked for an approval before either command is run, because the settings file of Codex lies outside the project folder.
+
 ## Runs with the real home folder
 
 In proofs 2, 3 and 4 of local/e2e.mjs and in the real runs of local/bench.mjs, agent programs are started with the real home folder, and the flags for leaving the global servers and hooks out of one run were read on 2026-11-30. In Claude Code the user settings are left out with `--setting-sources project`, together with the hooks in `~/.claude/settings.json`. With `--strict-mcp-config` the servers of `~/.claude.json` and of every plugin are left out, the plugin of the run included, and with `--bare` or `--safe-mode` every plugin, hook and server is left out. An installed plugin with no entry in `enabledPlugins` is enabled through the default value of `defaultEnabled`. In GitHub Copilot one server is left out by name with `--disable-mcp-server NAME`, the server of the run under the same name included, and `disableAllHooks` is a key in a file and no flag. For Kiro, OpenCode, goose, Antigravity, Mistral Vibe and the Grok Build desktop app no such flag is named on the pages read, and with `--pure` of OpenCode only external plugins are left out. So a run is stopped before the start when an entry named agent-ctx is found by the reader of the installer, apart from Claude Code hooks in `~/.claude/settings.json`.
@@ -478,3 +509,10 @@ In proofs 2, 3 and 4 of local/e2e.mjs and in the real runs of local/bench.mjs, a
 | Amp | https://ampcode.com/docs/customize/skills | Amp | 2026-12-01 |
 | Droid | https://docs.factory.com/harness/skills.md | Factory | 2026-12-01 |
 | Mistral Vibe | https://docs.mistral.ai/llms/vibe/code/cli/skills/llms.txt | Mistral AI | 2026-12-01 |
+| Claude Code | https://code.claude.com/docs/en/plugins/cli-reference.md | Anthropic | 2026-12-02 |
+| Claude Code | https://code.claude.com/docs/en/plugins/loading.md | Anthropic | 2026-12-02 |
+| Codex | https://learn.chatgpt.com/docs/extend/mcp.md | OpenAI | 2026-12-02 |
+| Codex | https://learn.chatgpt.com/docs/sandboxing.md | OpenAI | 2026-12-02 |
+| Amp | https://ampcode.com/docs/markdown/tools | Amp | 2026-12-02 |
+| Amp | https://ampcode.com/docs/markdown/customize/mcp | Amp | 2026-12-02 |
+| Gemini CLI | https://geminicli.com/docs/tools/shell.md | Google | 2026-12-02 |
