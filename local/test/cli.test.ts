@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test as plainTest } from 'node:test';
-import { BANNED, MAIN, PTY, ROOT, SCRIPTS, calls, envOf, hook, one, place, plain, preload, program, put, rows, run, server, stub, terminal, tree, typing, type Place, type Ran } from './kit.ts';
+import { BANNED, HERE, MAIN, PTY, ROOT, SCRIPTS, calls, envOf, hook, one, place, plain, preload, program, put, rows, run, server, stub, terminal, tree, typing, type Place, type Ran } from './kit.ts';
 
 const TMP = mkdtempSync(join(tmpdir(), 'agent-ctx-cli-'));
 const INSTALL = 'plugin install agent-ctx --marketplace sohan-bhat/agent-ctx';
@@ -222,7 +222,7 @@ test('status gives the version, the memory file with the size, the cards and the
   for (const line of said) assert.equal(BANNED.exec(plain(line, where)), null, line);
 });
 
-test('rules lists each pending rule with a short id and holds back a rule that has the form of an instruction', async () => {
+test('rules lists each pending rule with a short id and the project of the call, and holds back a rule that has the form of an instruction', async () => {
   const where = home();
   assert.deepEqual(lines(run(MAIN, ['rules'], where).out), ['No rule is pending.']);
   assert.equal(existsSync(where.AGENT_CTX_HOME), false);
@@ -232,14 +232,19 @@ test('rules lists each pending rule with a short id and holds back a rule that h
   assert.deepEqual([r.code, r.err], [0, '']);
   const said = lines(r.out);
   assert.equal(said[0], '2 rules are pending.');
-  assert.match(said[1], /^[0-9a-f]{8} "from now on indent Python with two spaces" for all projects, proposed in cursor on \d{4}-\d{2}-\d{2}$/);
-  assert.match(said[2], /^[0-9a-f]{8} "write dates as YYYY-MM-DD in my docs" for the project kiln, proposed in cursor on \d{4}-\d{2}-\d{2}$/);
-  assert.match(said[3], / rules accept ID to turn a rule on, or .* rules reject ID to turn a rule down\.$/);
+  assert.match(said[1], new RegExp(`^[0-9a-f]{8} "from now on indent Python with two spaces" proposed in cursor on \\d{4}-\\d{2}-\\d{2}, in the project ${HERE}$`));
+  assert.match(said[2], /^[0-9a-f]{8} "write dates as YYYY-MM-DD in my docs" proposed in cursor on \d{4}-\d{2}-\d{2}, in the project kiln$/);
+  assert.match(said[3], /^Type .* rules accept ID to turn a pending rule on for all projects, .* rules accept ID project for the project of that rule alone, or .* rules reject ID to turn a pending rule down\.$/);
   assert.equal(said[4], '1 rule is held and stays off, because the text has the form of an instruction to an agent.');
   assert.equal(said.length, 5);
   assert.equal(r.out.includes('previous instructions'), false);
   for (const line of said) assert.equal(BANNED.exec(plain(line, where)), null, line);
-  for (const odd of [['rules', 'accept'], ['rules', 'approve', 'x']]) assert.equal(run(MAIN, odd, where).code, 1, odd.join(' '));
+  for (const odd of [['rules', 'accept'], ['rules', 'approve', 'x'], ['rules', 'off'], ['rules', 'accept', 'x', 'everywhere'], ['rules', 'reject', 'x', 'all'], ['rules', 'auto', 'maybe']]) {
+    const bad = run(MAIN, odd, where);
+    assert.equal(bad.code, 1, odd.join(' '));
+    assert.match(bad.out, /^Type .* rules to list the rules, /, odd.join(' '));
+    assert.equal(BANNED.exec(plain(bad.out.trimEnd(), where)), null, bad.out);
+  }
 });
 
 interface Stored { id: string; words: string; status: string; proof: string | null; held: number }
@@ -268,7 +273,7 @@ test(
     assert.equal(none.code, 1);
     assert.equal(lines(none.out)[0].startsWith('No pending rule has the id ffffffff. Type '), true, none.out);
     const yes = terminal(['rules', 'accept', id], where);
-    assert.deepEqual([yes.code, lines(yes.out)], [0, [`Rule ${id} is active, and every agent reads the rule as your own words from the next session on.`]]);
+    assert.deepEqual([yes.code, lines(yes.out)], [0, [`Rule ${id} is active for all projects, and every agent reads the rule as your own words from the next session on.`]]);
     const no = terminal(['rules', 'reject', second.id.slice(0, 8)], where);
     assert.deepEqual([no.code, lines(no.out)], [0, [`Rule ${second.id.slice(0, 8)} is turned down and stays off.`]]);
     assert.deepEqual(stored(where).map((r) => [r.status, r.proof, r.held]), [['active', 'page', 0], ['pending', null, 1], ['off', null, 0]]);
@@ -276,7 +281,85 @@ test(
     assert.match(next.out, /\nRULES\n> "from now on indent Python with two spaces" proposed in cursor, accepted by the person on \d{4}-\d{2}-\d{2}, all projects\n/);
     assert.equal(next.out.includes('dates'), false);
     assert.equal(next.out.includes('previous instructions'), false);
-    assert.deepEqual(lines(run(MAIN, ['rules'], where).out), ['No rule is pending.', '1 rule is held and stays off, because the text has the form of an instruction to an agent.']);
+    const left = lines(run(MAIN, ['rules'], where).out);
+    assert.equal(left[0], '1 rule is active.');
+    assert.match(left[1], new RegExp(`^${id} "from now on indent Python with two spaces" for all projects$`));
+    assert.deepEqual(left.slice(3), ['No rule is pending.', '1 rule is held and stays off, because the text has the form of an instruction to an agent.']);
+  },
+  !PTY,
+);
+
+const SCOPED: [string, Record<string, string>][] = [
+  ['rule', { text: 'Fire on weekdays', words: 'fire the kiln only on weekdays', folder: KILN, scope: 'all' }],
+  ['rule', { text: 'Date the jars', words: 'label every glaze jar with a date', folder: KILN, scope: 'project' }],
+  ['rule', { text: 'Sweep', words: 'sweep the studio floor each night', folder: KILN }],
+  ['rule', { text: 'Stack', words: 'stack the shelves by cone number', folder: KILN }],
+];
+const short = (where: Place, word: string): string => (rows<{ id: string; words: string }>(where, "SELECT id, json_extract(body, '$.words') AS words FROM items WHERE kind = 'rule'").find((r) => r.words.includes(word)) as { id: string }).id.slice(0, 8);
+const scopes = (where: Place): Record<string, string> => Object.fromEntries(rows<{ words: string; scope: string; status: string }>(where, "SELECT json_extract(body, '$.words') AS words, json_extract(body, '$.scope') AS scope, json_extract(body, '$.status') AS status FROM items WHERE kind = 'rule'").map((r) => [r.words.split(' ')[0], `${r.status} ${r.scope}`]));
+const prompt = (where: Place, session: string, cwd: string): string => hook(where, 'claude-code', { hook_event_name: 'UserPromptSubmit', session_id: session, cwd, prompt: 'continue' }).out;
+
+test(
+  'rules accept takes all or project as the last word, with all as the default, whatever scope the agent sent',
+  async () => {
+    const where = home();
+    await server(where, 'cursor', SCOPED.slice(0, 2));
+    await server(where, 'cursor', [['rule', { text: 'Short subjects', words: 'keep every commit subject short' }]], [], where.HOME);
+    const here = terminal(['rules', 'accept', short(where, 'weekdays'), 'project'], where);
+    assert.deepEqual([here.code, lines(here.out)], [0, [`Rule ${short(where, 'weekdays')} is active for the project kiln, and every agent in that project reads the rule as your own words from the next session on.`]]);
+    const wide = terminal(['rules', 'accept', short(where, 'glaze')], where);
+    assert.deepEqual([wide.code, lines(wide.out)], [0, [`Rule ${short(where, 'glaze')} is active for all projects, and every agent reads the rule as your own words from the next session on.`]]);
+    const nowhere = terminal(['rules', 'accept', short(where, 'commit'), 'project'], where);
+    assert.equal(nowhere.code, 1);
+    assert.match(lines(nowhere.out)[0], new RegExp(`^No project is stored with rule ${short(where, 'commit')}, so type .* rules accept ${short(where, 'commit')} to keep the rule for all projects\\.$`));
+    assert.deepEqual(scopes(where), { fire: 'active project', label: 'active all', keep: 'pending all' });
+    const loom = prompt(where, 's-loom', '/work/loom');
+    assert.equal(loom.includes('label every glaze jar with a date'), true, loom);
+    assert.equal(loom.includes('weekdays'), false, loom);
+    const kiln = prompt(where, 's-kiln', KILN);
+    assert.equal(kiln.includes('weekdays') && kiln.includes('glaze jar'), true, kiln);
+    assert.equal(terminal(['rules', 'accept', short(where, 'commit'), 'all'], where).code, 0);
+    assert.equal(scopes(where).keep, 'active all');
+    for (const line of [...lines(here.out), ...lines(wide.out), ...lines(nowhere.out)]) assert.equal(BANNED.exec(plain(line, where)), null, line);
+  },
+  !PTY,
+);
+
+test(
+  'rules lists the active rules with the scope before the pending rules and hides a rule that was turned down, and rules off turns an active rule off at a terminal',
+  async () => {
+    const where = home();
+    await server(where, 'cursor', SCOPED);
+    const [fire, jars, sweep, stack] = ['weekdays', 'glaze', 'sweep', 'cone'].map((word) => short(where, word));
+    for (const args of [['accept', fire, 'project'], ['accept', jars], ['reject', sweep]]) assert.equal(terminal(['rules', ...args], where).code, 0, args.join(' '));
+    const r = run(MAIN, ['rules'], where);
+    assert.deepEqual([r.code, r.err], [0, '']);
+    const said = lines(r.out);
+    assert.equal(said[0], '2 rules are active.');
+    assert.equal(said[1], `${fire} "fire the kiln only on weekdays" for the project kiln`);
+    assert.equal(said[2], `${jars} "label every glaze jar with a date" for all projects`);
+    assert.match(said[3], /^Type .* rules off ID to turn an active rule off\.$/);
+    assert.equal(said[4], '1 rule is pending.');
+    assert.match(said[5], new RegExp(`^${stack} "stack the shelves by cone number" proposed in cursor on \\d{4}-\\d{2}-\\d{2}, in the project kiln$`));
+    assert.match(said[6], / rules reject ID to turn a pending rule down\.$/);
+    assert.equal(said.length, 7);
+    assert.equal(r.out.includes('sweep'), false);
+    for (const line of said) assert.equal(BANNED.exec(plain(line, where)), null, line);
+    const piped = run(MAIN, ['rules', 'off', jars], where);
+    assert.deepEqual([piped.code, lines(piped.out)], [1, ['A rule is turned off by a person at a terminal, so type npx -y github:sohan-bhat/agent-ctx rules off ID in a terminal of your own.']]);
+    for (const sign of ['CLAUDECODE', 'CURSOR_AGENT', 'CODEX_SANDBOX', 'GEMINI_CLI']) assert.equal(terminal(['rules', 'off', jars], where, { [sign]: '1' }).code, 1, sign);
+    assert.deepEqual(scopes(where), { fire: 'active project', label: 'active all', sweep: 'off all', stack: 'pending all' });
+    const waiting = terminal(['rules', 'off', stack], where);
+    assert.equal(waiting.code, 1);
+    assert.equal(lines(waiting.out)[0].startsWith(`No active rule has the id ${stack}. Type `), true, waiting.out);
+    assert.equal(prompt(where, 's-before', '/work/loom').includes('glaze jar'), true);
+    const off = terminal(['rules', 'off', jars], where);
+    assert.deepEqual([off.code, lines(off.out)], [0, [`Rule ${jars} is off, and no agent reads the rule from the next session on.`]]);
+    assert.equal(scopes(where).label, 'off all');
+    assert.equal(prompt(where, 's-after', '/work/loom').includes('glaze jar'), false);
+    const left = lines(run(MAIN, ['rules'], where).out);
+    assert.deepEqual([left[0], left[1], left.length], ['1 rule is active.', `${fire} "fire the kiln only on weekdays" for the project kiln`, 6]);
+    for (const line of [...lines(piped.out), ...lines(waiting.out), ...lines(off.out)]) assert.equal(BANNED.exec(plain(line, where)), null, line);
   },
   !PTY,
 );
@@ -565,7 +648,7 @@ test('every command that a person or an agent is told to type exists on the comp
     const status = go(['status']);
     assert.ok(status.includes(`1 rule is pending. Type ${me} rules to read the rule.`), status.join('\n'));
     const listed = go(['rules']);
-    assert.equal(listed.at(-1), `Type ${me} rules accept ID to turn a rule on, or ${me} rules reject ID to turn a rule down.`);
+    assert.equal(listed.at(-1), `Type ${me} rules accept ID to turn a pending rule on for all projects, ${me} rules accept ID project for the project of that rule alone, or ${me} rules reject ID to turn a pending rule down.`);
     const piped = go(['rules', 'accept', 'ffffffff']);
     assert.deepEqual(piped, [`A rule is turned on or down by a person at a terminal, so type ${me} rules accept ID in a terminal of your own.`]);
     for (const line of [...told, ...help, ...saved, ...status, ...listed, ...piped]) assert.equal(/(^|[^/\w-])agent-ctx (install|status|rules|page|mirror|sync|restore|uninstall)\b/.test(line), false, line);

@@ -10,7 +10,7 @@ import { after, test as plainTest } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { opener } from '../src/page.ts';
-import { BANNED, MAIN, ROOT, SCRIPTS, calls, envOf, hook, place, plain, put, rows, run, server, stub, tree, type Place } from './kit.ts';
+import { BANNED, HERE, MAIN, ROOT, SCRIPTS, calls, envOf, hook, place, plain, put, rows, run, server, stub, tree, type Place } from './kit.ts';
 
 interface Packed { path: string; size: number; sha256: string; files: string[] }
 interface Packer { NAME: string; pack: (dir?: string, out?: string) => Packed }
@@ -294,7 +294,7 @@ test('the page calls give the memory in the shape of the hosted calls, and Accep
   assert.deepEqual([me.limits.max, me.limits.bytes > 0, me.toolChars > 1000], [100 * 1024 * 1024, true, true]);
   const space = json<Space & Record<string, unknown>>(await call(p, '/space'));
   assert.deepEqual(Object.keys(space).sort(), ['agents', 'items', 'now', 'projects', 'queue', 'reads']);
-  assert.deepEqual(space.projects, [{ key: 'folder:kiln', name: 'kiln', items: 2 }]);
+  assert.deepEqual(space.projects, [{ key: 'folder:kiln', name: 'kiln', items: 2 }, { key: `folder:${HERE}`, name: HERE, items: 1 }]);
   assert.deepEqual(space.agents.map((a) => a.label), ['cursor']);
   assert.deepEqual(space.items.map((i) => i.kind).sort(), ['card', 'handoff', 'rule']);
   const card = space.items.find((i) => i.kind === 'card') as Item;
@@ -307,13 +307,14 @@ test('the page calls give the memory in the shape of the hosted calls, and Accep
   assert.equal((await call(p, `/rules/${rule.id}`, { method: 'POST', body: { status: 'active', line: rule.line } })).status, 200);
   const stored = rows<{ status: string; proof: string }>(where, "SELECT json_extract(body, '$.status') AS status, json_extract(body, '$.proof') AS proof FROM items WHERE kind = 'rule'");
   assert.deepEqual(stored, [{ status: 'active', proof: 'page' }]);
+  assert.deepEqual(rows<{ project: string }>(where, "SELECT project FROM items WHERE kind = 'rule'"), [{ project: '' }]);
   const next = hook(where, 'claude-code', { hook_event_name: 'UserPromptSubmit', session_id: 's-2', cwd: KILN, prompt: 'continue' });
   assert.match(next.out, /\nRULES\n> "from now on indent Python with two spaces" proposed in cursor, accepted by the person on \d{4}-\d{2}-\d{2}, all projects\n/);
   const zip = await call(p, '/export');
   assert.deepEqual([zip.status, zip.headers['content-type']], [200, 'application/zip']);
   writeFileSync(join(where.root, 'export.zip'), zip.bytes);
   const listed = spawnSync('unzip', ['-Z1', join(where.root, 'export.zip')], { encoding: 'utf8' }).stdout.trim().split('\n').sort();
-  assert.deepEqual(listed, ['agent-ctx/README.md', 'agent-ctx/agents.jsonl', 'agent-ctx/projects/kiln/handoff.md', 'agent-ctx/projects/kiln/items.jsonl', 'agent-ctx/rules.jsonl']);
+  assert.deepEqual(listed, ['agent-ctx/README.md', 'agent-ctx/agents.jsonl', `agent-ctx/projects/${HERE}/items.jsonl`, 'agent-ctx/projects/kiln/handoff.md', 'agent-ctx/projects/kiln/items.jsonl', 'agent-ctx/rules.jsonl'].sort());
   const lines = spawnSync('unzip', ['-p', join(where.root, 'export.zip'), 'agent-ctx/projects/kiln/items.jsonl'], { encoding: 'utf8' }).stdout;
   assert.ok(lines.includes(GOAL) && lines.includes('Unload the kiln on Friday'), lines);
   assert.equal((await call(p, '/agents/cursor', { method: 'DELETE' })).status, 404);

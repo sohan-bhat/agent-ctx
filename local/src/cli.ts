@@ -25,6 +25,7 @@ const DONE: Record<string, string> = { install: 'installed', uninstall: 'removed
 const SIGNS = ['CLAUDECODE', 'CURSOR_AGENT', 'CODEX_SANDBOX', 'GEMINI_CLI', 'GROK_SESSION_ID', 'MUSE_SESSION_ID', 'DEVIN_PROJECT_DIR', 'FACTORY_PROJECT_DIR', 'DROID_PROJECT_DIR'];
 const ASKS: Agent[] = AGENTS.filter((agent) => agent !== 'claude-code');
 const HELD = 'because the text has the form of an instruction to an agent';
+const TURNS: Record<string, string> = { accept: 'turned on or down', reject: 'turned on or down', off: 'turned off' };
 const TRUST = 'In Codex the agent-ctx hooks stay off until you trust each hook, so type /hooks in the new Codex session and trust the agent-ctx hooks.';
 
 type Row = { kind: string; status: string | null; held: number; n: number };
@@ -241,17 +242,19 @@ function status(): number {
 
 async function rules(args: string[]): Promise<number> {
   const me = typed();
-  const [verb, asked] = args;
-  if (verb !== undefined && ((verb !== 'accept' && verb !== 'reject') || !asked)) {
-    say(`Type ${me} rules to list the pending rules, ${me} rules accept ID to turn a rule on, or ${me} rules reject ID to turn a rule down.`);
+  const [verb, asked, last] = args;
+  const scope = verb === 'accept' && (last === undefined || last === 'all' || last === 'project') ? (last ?? 'all') : null;
+  const fits = verb === undefined || (Object.hasOwn(TURNS, verb) && !!asked && (verb === 'accept' ? scope !== null : last === undefined));
+  if (!fits) {
+    say(`Type ${me} rules to list the rules, ${me} rules accept ID to turn a pending rule on, ${me} rules reject ID to turn a pending rule down, or ${me} rules off ID to turn an active rule off.`);
     return 1;
   }
   if (verb && (!process.stdin.isTTY || !process.stdout.isTTY || SIGNS.some((sign) => process.env[sign] !== undefined))) {
-    say(`A rule is turned on or down by a person at a terminal, so type ${me} rules ${verb} ID in a terminal of your own.`);
+    say(`A rule is ${TURNS[verb]} by a person at a terminal, so type ${me} rules ${verb} ID in a terminal of your own.`);
     return 1;
   }
   if (!fs.existsSync(file())) {
-    say('No rule is pending.');
+    say(verb === 'off' ? 'No rule is active.' : 'No rule is pending.');
     return verb ? 1 : 0;
   }
   let db: Db;
@@ -264,33 +267,43 @@ async function rules(args: string[]): Promise<number> {
   try {
     return await caller(db)(async (engine) => {
       const all = engine.store.rules().sort((a, b) => a.created - b.created);
-      const waiting = all.filter((item) => (item.body as RuleBody).status === 'pending');
+      const body = (item: Item): RuleBody => item.body as RuleBody;
+      const active = all.filter((item) => body(item).status === 'active' && !item.held);
+      const waiting = all.filter((item) => body(item).status === 'pending');
       const pending = waiting.filter((item) => !item.held);
       const held = waiting.filter((item) => item.held);
       const ids = shortIds(all);
       const short = (item: Item): string => ids.get(item.id) ?? item.id;
+      const project = (item: Item): string => `the project ${projectName(item.project) || 'unknown'}`;
       if (!verb) {
-        const rows = pending.map((item) => {
-          const body = item.body as RuleBody;
-          const where = body.scope === 'all' ? 'all projects' : `the project ${projectName(item.project) || 'unknown'}`;
-          return `${short(item)} ${ruleLine(body)} for ${where}, proposed in ${item.origin.agent} on ${new Date(item.created).toISOString().slice(0, 10)}`;
-        });
+        if (active.length) {
+          const rows = active.map((item) => `${short(item)} ${ruleLine(body(item))} for ${body(item).scope === 'all' ? 'all projects' : project(item)}`);
+          say(`${lead(count(active.length, 'rule is', 'rules are'))} active.`, ...rows, `Type ${me} rules off ID to turn an active rule off.`);
+        }
+        const rows = pending.map((item) => `${short(item)} ${ruleLine(body(item))} proposed in ${item.origin.agent} on ${new Date(item.created).toISOString().slice(0, 10)}${item.project ? `, in ${project(item)}` : ''}`);
         say(pending.length ? `${lead(count(pending.length, 'rule is', 'rules are'))} pending.` : 'No rule is pending.', ...rows);
-        if (pending.length) say(`Type ${me} rules accept ID to turn a rule on, or ${me} rules reject ID to turn a rule down.`);
+        if (pending.length) say(`Type ${me} rules accept ID to turn a pending rule on for all projects, ${me} rules accept ID project for the project of that rule alone, or ${me} rules reject ID to turn a pending rule down.`);
         if (held.length) say(`${lead(count(held.length, 'rule is', 'rules are'))} held and ${held.length === 1 ? 'stays' : 'stay'} off, ${HELD}.`);
         return 0;
       }
-      const hit = resolveIds(waiting, [asked ?? ''])[0];
+      const hit = resolveIds(verb === 'off' ? active : waiting, [asked ?? ''])[0];
       if (!hit) {
-        say(`No pending rule has the id ${(asked ?? '').replace(/[^\w-]+/g, '').slice(0, 40)}. Type ${me} rules to list the pending rules.`);
+        say(`No ${verb === 'off' ? 'active' : 'pending'} rule has the id ${(asked ?? '').replace(/[^\w-]+/g, '').slice(0, 40)}. Type ${me} rules to list the ${verb === 'off' ? '' : 'pending '}rules.`);
         return 1;
       }
       if (verb === 'accept' && hit.held) {
         say(`Rule ${short(hit)} is held and stays off, ${HELD}.`);
         return 1;
       }
-      await engine.setRule(hit.id, verb === 'accept' ? 'active' : 'off');
-      say(verb === 'accept' ? `Rule ${short(hit)} is active, and every agent reads the rule as your own words from the next session on.` : `Rule ${short(hit)} is turned down and stays off.`);
+      if (scope === 'project' && !hit.project) {
+        say(`No project is stored with rule ${short(hit)}, so type ${me} rules accept ${short(hit)} to keep the rule for all projects.`);
+        return 1;
+      }
+      await engine.setRule(hit.id, verb === 'accept' ? 'active' : 'off', undefined, scope ?? undefined);
+      if (verb === 'off') say(`Rule ${short(hit)} is off, and no agent reads the rule from the next session on.`);
+      else if (verb === 'reject') say(`Rule ${short(hit)} is turned down and stays off.`);
+      else if (scope === 'project') say(`Rule ${short(hit)} is active for ${project(hit)}, and every agent in that project reads the rule as your own words from the next session on.`);
+      else say(`Rule ${short(hit)} is active for all projects, and every agent reads the rule as your own words from the next session on.`);
       return 0;
     });
   } finally {
@@ -304,7 +317,7 @@ function usage(): string[] {
     `The memory is kept in one file at ${file()} and nothing stays open in the background.`,
     'agent-ctx install      connect every agent found on this computer',
     'agent-ctx status       the memory file and the connected agents',
-    'agent-ctx rules        the pending rules, with accept ID and reject ID',
+    'agent-ctx rules        the active and pending rules, with accept ID, reject ID and off ID',
     'agent-ctx page         the memory in your browser, with the rules and the agents',
     'agent-ctx mirror       a copy of the memory in a folder or repository of your own',
     'agent-ctx uninstall    take agent-ctx out and keep the memory',

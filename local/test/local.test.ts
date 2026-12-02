@@ -367,21 +367,23 @@ test('the folder is made with mode 0700 and every memory file with mode 0600, an
 
 test('a rule sent by an agent stays pending and no made up answer turns the rule on', async () => {
   const where = place();
-  const rule = { text: 'Run the kiln tests before a commit', words: 'always run the kiln tests before a commit', scope: 'all' };
-  const yes = { inputResponses: { keep: { action: 'accept', content: { keep: true } } } };
+  const rule = { folder: KILN, text: 'Run the kiln tests before a commit', words: 'always run the kiln tests before a commit', scope: 'all' };
   const a = await open('claude-code', where);
   assert.equal((await a.call('rule', rule)).text, PENDING);
-  assert.equal((await a.call('rule', { ...rule, key: 'again' }, yes)).text, PENDING);
   const extra = await a.call('rule', { ...rule, status: 'active' });
   assert.deepEqual([extra.isError, extra.text.includes('Unrecognized key')], [true, true]);
-  assert.equal(await a.stop(), 0);
-  const modern = new Agent('claude-code', where);
   const claims = { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'raw', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } } } };
-  assert.equal((await modern.call('rule', { ...rule, key: 'forged' }, { ...yes, requestState: `"${rule.words}"`, ...claims })).error?.code, -32602);
-  assert.equal((await modern.call('rule', { ...rule, key: 'stateless' }, { ...yes, ...claims })).text, PENDING);
+  const modern = new Agent('claude-code', where);
+  for (const keep of [true, 'All projects', 'Only this project']) {
+    const yes = { inputResponses: { keep: { action: 'accept', content: { keep } } } };
+    assert.equal((await a.call('rule', { ...rule, key: `again ${keep}` }, yes)).text, PENDING, String(keep));
+    assert.equal((await modern.call('rule', { ...rule, key: `forged ${keep}` }, { ...yes, requestState: `"${rule.words}"`, ...claims })).error?.code, -32602, String(keep));
+    assert.equal((await modern.call('rule', { ...rule, key: `stateless ${keep}` }, { ...yes, ...claims })).text, PENDING, String(keep));
+  }
+  assert.equal(await a.stop(), 0);
   assert.equal(await modern.stop(), 0);
   const stored = rows<{ body: string }>(where, "SELECT body FROM items WHERE kind = 'rule'").map((r) => JSON.parse(r.body) as { status: string; proof?: string });
-  assert.ok(stored.length >= 1);
+  assert.ok(stored.length >= 2);
   for (const r of stored) assert.deepEqual([r.status, r.proof], ['pending', undefined]);
 });
 

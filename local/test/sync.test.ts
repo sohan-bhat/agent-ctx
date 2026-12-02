@@ -210,7 +210,7 @@ test('a rule accepted on one computer arrives pending on the other and is active
   const there = (): Row | undefined => items(b).find((i) => i.id === id);
   assert.deepEqual([rule(there()).status, rule(there()).proof, there()?.project], ['pending', undefined, '']);
   assert.equal(prompt(b, 's-b1').includes('\nRULES\n'), false);
-  assert.match(said(cli(b, 'rules'))[1], /^[0-9a-f]{8} "from now on indent Python with two spaces" for all projects, proposed in cursor on /);
+  assert.match(said(cli(b, 'rules'))[1], /^[0-9a-f]{8} "from now on indent Python with two spaces" proposed in cursor on \d{4}-\d{2}-\d{2}$/);
   await engine(b, (e) => e.setRule(id, 'active'));
   assert.match(prompt(b, 's-b2'), /\nRULES\n> "from now on indent Python with two spaces" /);
   for (const where of [b, a, b, a]) cli(where, 'sync');

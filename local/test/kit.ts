@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const SCRIPTS = join(ROOT, 'plugins', 'claude-code', 'scripts');
 export const MAIN = join(SCRIPTS, 'agent-ctx.mjs');
 export const HOOK = join(SCRIPTS, 'hook.mjs');
+export const HERE = basename(realpathSync(process.cwd())).toLowerCase();
 export const BANNED = /\b(it|its|itself|it's|they|them)\b|[—–;:()]| - /i;
 
 export interface Place { root: string; HOME: string; AGENT_CTX_HOME: string; bin: string; log: string }
@@ -148,8 +149,8 @@ export function plain(out: string, where: Place): string {
   return out.split(where.root).join('').replace(/"[^"\n]*": \{"[^\n]*?\}(?= under )/g, 'DATA').replace(/\S*\/node\b/g, 'node').replace(/npx -y github:\S+/g, 'COMMAND').replace(/"[^"\n]*"/g, 'WORDS');
 }
 
-export async function server(where: Place, agent: string, calls: [string, Json][], node: string[] = []): Promise<string[]> {
-  const child = spawn(process.execPath, [...node, MAIN, 'mcp', '--agent', agent], { env: envOf(where), stdio: ['pipe', 'pipe', 'pipe'] });
+export async function server(where: Place, agent: string, calls: [string, Json][], node: string[] = [], cwd?: string): Promise<string[]> {
+  const child = spawn(process.execPath, [...node, MAIN, 'mcp', '--agent', agent], { env: envOf(where), cwd, stdio: ['pipe', 'pipe', 'pipe'] });
   const answers = new Map<number, string>();
   let buffer = '';
   let done: () => void = () => undefined;
