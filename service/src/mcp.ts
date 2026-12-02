@@ -201,7 +201,7 @@ export function createServer(reach: Reach, version: string, known = ''): McpServ
     try {
       const draft = await c.memory().ruleDraft(c.who, args);
       if (!draft.ok) return reply(draft.text, true);
-      if (!draft.line || draft.held) return run(reach, ctx, (s, who) => s.rule(who, args));
+      if (!draft.line || draft.held || draft.auto) return run(reach, ctx, (s, who) => s.rule(who, args));
       const state = await reach.state().mint(draft.line, ctx as never);
       return inputRequired({ inputRequests: { [CONFIRM]: inputRequired.elicit({ message: askText(draft.line), requestedSchema: confirmSchema(!!draft.placed) }) }, requestState: state });
     } catch {

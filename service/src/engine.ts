@@ -2,12 +2,17 @@ import {
   FOLD_AT,
   FOOTER,
   HEADER,
+  RULE_MAX,
+  RULE_MIN,
+  RULE_PROMPT_MAX,
+  RULES_AUTO_PER_DAY,
   autoCard,
   autoHandoff,
   bytes,
   isProtected,
   mergeCard,
   overlap,
+  plainWords,
   sameCard,
   clean,
   cut,
@@ -56,7 +61,7 @@ export interface RecallArgs extends Where { query?: string; dropped?: boolean; i
 export interface CheckpointArgs extends Where { goal?: string; changed?: string[]; decisions?: string[]; commands?: string[]; dead_ends?: string[]; open?: string[]; key?: string }
 export interface HandoffArgs extends Where { goal?: string; done?: string; next?: string; blockers?: string[]; files?: string[]; check?: string; question?: string; task?: string; key?: string }
 export interface RuleArgs extends Where { text: string; words: string; scope?: 'project' | 'all'; key?: string }
-export type Draft = Result & { line?: string; held?: boolean; placed?: boolean };
+export type Draft = Result & { line?: string; held?: boolean; placed?: boolean; auto?: boolean };
 export interface EventArgs { host?: string; event?: string; session?: string; cwd?: string; prompt?: string; tool?: string; file?: string; command?: string; message?: string; summary?: string; reason?: string; source?: string; model?: string }
 export type Part = 'store' | 'recall';
 export type ItemView = Item & { line?: string };
@@ -101,6 +106,8 @@ export const NOTHING_NEW = 'Nothing new found. Every line came from agent-ctx me
 const KEPT_FLAGS = new Set(['role', 'override', 'shell']);
 const NOTE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/;
 const NOTE_PROJECT = 'inbox';
+export const AUTO_RULES = 'auto-rules';
+const TYPED_WINDOW = 30 * MINUTE;
 
 function val(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined;
@@ -793,8 +800,34 @@ export class Engine {
       if (stop) return stop;
       const d = this.draftRule(c, a, now);
       if ('ok' in d) return d;
-      return { ok: true, text: '', line: ruleLine(d.clean.body as RuleBody), held: d.clean.held, placed: d.placed };
+      return { ok: true, text: '', line: ruleLine(d.clean.body as RuleBody), held: d.clean.held, placed: d.placed, auto: this.typed(c, d.clean, now) };
     });
+  }
+
+  rulesAuto(): boolean {
+    return this.store.meta<boolean>(AUTO_RULES, false) === true;
+  }
+
+  setRulesAuto(on: boolean): boolean {
+    this.store.setMeta(AUTO_RULES, on === true);
+    return on === true;
+  }
+
+  private typed(c: Caller, clean: Item, now: number): boolean {
+    if (clean.held || clean.flags.length || !this.rulesAuto()) return false;
+    const body = clean.body as RuleBody;
+    const words = plainWords(body.words);
+    if (words.length < RULE_MIN || words.length > RULE_MAX) return false;
+    const rules = this.rulesList().map((r) => ({ body: r.body as RuleBody, created: r.created }));
+    if (rules.some((r) => r.body.status === 'off' && ruleLine(r.body) === ruleLine(body))) return false;
+    if (rules.filter((r) => r.body.proof === 'typed' && now - r.created < DAY).length >= RULES_AUTO_PER_DAY) return false;
+    const since = now - TYPED_WINDOW;
+    for (const { id } of this.store.q<{ id: string }>('SELECT id FROM sessions WHERE grant_id = ? AND last >= ?', c.grant, since - MINUTE)) {
+      for (const r of this.eventCache.get(id) ?? this.store.sessionEvents(id)) {
+        if (r.t === 'prompt' && r.ok === 1 && r.at >= since && r.text && ` ${plainWords(r.text)} `.includes(` ${words} `)) return true;
+      }
+    }
+    return false;
   }
 
   async rule(c: Caller, a: RuleArgs, seen?: string, answer?: Answer): Promise<Result> {
@@ -807,17 +840,19 @@ export class Engine {
       const read = typeof seen === 'string' && !d.clean.held && ruleLine(d.clean.body as RuleBody) === seen;
       const refused = read && answer === 'off';
       const accepted = read && answer !== 'off' && answer !== 'none';
-      const decision = decideRule({ via: 'tool', accepted, refused, scope: d.body.scope });
-      const project = decision.status === 'active' && d.body.scope === 'all' ? '' : d.project;
-      const memo = this.remembered(c, 'rule', project, [a.text, a.words, d.body.scope, accepted, refused], a.key, now);
+      const typed = !read && answer === undefined && this.typed(c, d.clean, now);
+      const scope = typed ? 'all' : d.body.scope;
+      const decision = decideRule({ via: 'tool', accepted, refused, typed, scope });
+      const project = decision.status === 'active' && scope === 'all' ? '' : d.project;
+      const memo = this.remembered(c, 'rule', project, [a.text, a.words, scope, accepted, refused, typed], a.key, now);
       if (memo.hit) return memo.hit;
-      const body: RuleBody = { ...d.body, status: decision.status, ...(decision.proof ? { proof: decision.proof } : {}) };
+      const body: RuleBody = { ...d.body, scope, status: decision.status, ...(decision.proof ? { proof: decision.proof } : {}) };
       const text = decision.status === 'pending' ? `Rule saved as pending. The person turns the rule on with Accept at ${this.page?.address() ?? 'the agent-ctx page'}.` : decision.reason;
-      return this.write(c, now, 'rule', project, body, accepted ? 'person' : 'agent', memo.marks, text);
+      return this.write(c, now, 'rule', project, body, accepted || typed ? 'person' : 'agent', memo.marks, text);
     });
   }
 
-  async event(c: Caller, a: EventArgs, part?: Part): Promise<Result> {
+  async event(c: Caller, a: EventArgs, part?: Part, typed = false): Promise<Result> {
     return this.measure(async () => {
       const now = this.now();
       const stop = await this.gate(c, now, 'write', a);
@@ -826,7 +861,7 @@ export class Engine {
       const host = val(a.host) ?? '';
       const asks = name === 'UserPromptSubmit' || name === 'SessionStart';
       try {
-        return { ok: true, text: this.onEvent(c, a, name, host, now, part) };
+        return { ok: true, text: this.onEvent(c, a, name, host, now, part, typed) };
       } catch {
         return { ok: true, text: asks ? hookOutput(host, name, FAILED) : '' };
       }
@@ -900,7 +935,7 @@ export class Engine {
     return row;
   }
 
-  private onEvent(c: Caller, a: EventArgs, name: string, host: string, now: number, part?: Part): string {
+  private onEvent(c: Caller, a: EventArgs, name: string, host: string, now: number, part?: Part, typed = false): string {
     const sid = val(a.session);
     if (!sid || sid.length > ID_MAX) return '';
     const tool = val(a.tool);
@@ -921,7 +956,7 @@ export class Engine {
         if (!first || !stripped.trim() || /^[/!#]/.test(stripped.trim())) return '';
       } else {
         if (part !== 'recall') {
-          const row = this.addEvent(s, 'prompt', now, { text: stripped, limit: stripped.length <= PROMPT_LONG ? undefined : PROMPT_KEPT });
+          const row = this.addEvent(s, 'prompt', now, { text: stripped, limit: stripped.length <= PROMPT_LONG ? undefined : PROMPT_KEPT, ok: typed && stripped.length <= RULE_PROMPT_MAX ? true : undefined });
           if (!row) return '';
           kept = row.text ?? undefined;
         }

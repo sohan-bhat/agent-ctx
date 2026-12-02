@@ -83,7 +83,7 @@ async function run(): Promise<string> {
       const c = who(host);
       const send = async (args: EventArgs, part?: Part): Promise<string> => {
         const fit = fitEvent({ ...args, host: FRAME });
-        return fit ? local(plain((await engine.event(c, fit, part)).text)) : '';
+        return fit ? local(plain((await engine.event(c, fit, part, true)).text)) : '';
       };
       const known = !!a.session && a.session.length <= ID_MAX;
       const late = !hears(host, 'UserPromptSubmit') && known;
