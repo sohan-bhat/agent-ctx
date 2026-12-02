@@ -114,11 +114,18 @@ function home(name) {
   return where;
 }
 
-function expectRun(args, ctx) {
-  const file = join(TMP, 'terminal.exp');
-  writeFileSync(file, ['set timeout 60', 'spawn -noecho {*}$argv', 'expect eof', 'catch wait result', 'exit [lindex $result 3]', ''].join('\n'));
-  const r = spawnSync('expect', [file, ...main(...args).flat()], { env: { PATH: '/usr/bin:/bin', HOME: join(TMP, 'home'), AGENT_CTX_HOME: guard(ctx) }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  return { code: r.status, out: r.stdout.replaceAll('\r', '') };
+async function accept(ctx, id) {
+  const kept = process.env.AGENT_CTX_HOME;
+  process.env.AGENT_CTX_HOME = guard(ctx);
+  const { caller, open } = await import('./src/db.ts');
+  const db = open();
+  try {
+    return await caller(db)((engine) => engine.setRule(engine.store.rules().find((rule) => rule.id.startsWith(id))?.id ?? '', 'active', undefined, 'all'));
+  } finally {
+    db.close();
+    if (kept === undefined) delete process.env.AGENT_CTX_HOME;
+    else process.env.AGENT_CTX_HOME = kept;
+  }
 }
 
 const state = {};
@@ -138,11 +145,12 @@ async function install() {
   const paths = written.flatMap((text) => [...text.matchAll(/[^\s"']+\/app\/(?:agent-ctx(?:\.mjs)?|hook\.mjs)(?![\w.-])/g)].map((m) => m[0]));
   const inApp = paths.length >= 36 && paths.every((p) => dirname(p) === app && existsSync(p));
   const bare = !PROGRAM || (readdirSync(app).join() === 'agent-ctx' && written.every((text) => !/\bnode\b|\.mjs/.test(text.split(TMP).join(''))));
+  const slashed = ['.agents/skills/agent-ctx-memory/SKILL.md', '.gemini/config/skills/agent-ctx-memory/SKILL.md', '.config/devin/skills/agent-ctx-memory/SKILL.md', '.cline/skills/agent-ctx-memory/SKILL.md', '.config/opencode/commands/agent-ctx-memory.md', '.gemini/commands/agent-ctx/memory.toml'].filter((f) => existsSync(join(where.HOME, f)) && /app\/agent-ctx(\.mjs)?\\?"? memory/.test(readFileSync(join(where.HOME, f), 'utf8')));
   const calls = readFileSync(where.log, 'utf8').trim().split('\n');
   const want = PROGRAM ? `mcp add --scope user agent-ctx -- ${join(app, 'agent-ctx')} mcp --agent claude-code` : 'plugin install agent-ctx --marketplace sohan-bhat/agent-ctx';
-  const pass = first.code === 0 && second.code === 0 && same && inApp && bare && noted && calls.length === 1 && calls[0] === want && second.out.includes('already connected, so nothing was changed.');
+  const pass = first.code === 0 && second.code === 0 && same && inApp && bare && noted && slashed.length === 6 && !/\bType \S+ |in a terminal/.test(first.out) && calls.length === 1 && calls[0] === want && second.out.includes('already connected, so nothing was changed.');
   const form = PROGRAM ? `with one program of ${statSync(PROGRAM).size.toLocaleString('en-US')} bytes and no node on PATH, every written command is free of node and of script files ${bare}. ` : '';
-  return { pass, evidence: `${form}the stub got "claude ${calls.join(' | ')}", ${written.length} files were written for ${PROGRAM ? 'Claude Code, ' : ''}the Grok Build desktop app, Codex, Gemini CLI, Antigravity, the Grok Build terminal app, Muse Code, GitHub Copilot, Devin, Kiro, Junie, OpenCode, Zed, Cline, Warp, goose, Amp, Droid and Mistral Vibe, all ${paths.length} program paths lie in ${relative(TMP, app)}, every comment line of the Zed and OpenCode files is still there ${noted}, and the second run printed "${second.out.trim().split('\n').pop()}" with every file unchanged ${same}` };
+  return { pass, evidence: `${form}the stub got "claude ${calls.join(' | ')}", ${written.length} files were written for ${PROGRAM ? 'Claude Code, ' : ''}the Grok Build desktop app, Codex, Gemini CLI, Antigravity, the Grok Build terminal app, Muse Code, GitHub Copilot, Devin, Kiro, Junie, OpenCode, Zed, Cline, Warp, goose, Amp, Droid and Mistral Vibe, all ${paths.length} program paths lie in ${relative(TMP, app)}, every comment line of the Zed and OpenCode files is still there ${noted}, the memory slash command lies in ${slashed.length} of 6 vendor places, and the second run printed "${second.out.trim().split('\n').pop()}" with every file unchanged ${same}` };
 }
 
 async function removal() {
@@ -155,7 +163,7 @@ async function removal() {
   const app = existsSync(join(where.ctx, 'app'));
   const kept = existsSync(join(where.ctx, 'memory.db')) ? rows(where.ctx, 'SELECT COUNT(*) AS n FROM events')[0].n : -1;
   const command = r.out.trim().split('\n').pop();
-  const pass = r.code === 0 && same && !app && kept === 1 && command === `To delete the memory, type rm -f ${join(where.ctx, 'memory.db')}*`;
+  const pass = r.code === 0 && same && !app && kept === 1 && command === `To delete the memory as well, ask an agent to run rm -f ${join(where.ctx, 'memory.db')}*`;
   return { pass, evidence: `${Object.keys(state.before).length} entries of the temp home are byte for byte as before the install ${same}, the app folder exists ${app}, the memory file still has ${kept} stored event, and the last line is "${command.replace(TMP, '')}"` };
 }
 
@@ -202,17 +210,17 @@ async function rules() {
   const id = (listed[1] ?? '').split(' ')[0];
   const control = await claude('rule-control', { cwd: project('lantern-kit'), ctx, plugin: state.a, tools: ['Read', 'Write', 'Edit'], prompt: ask });
   const piped = program(['rules', 'accept', id], { PATH: '/usr/bin:/bin', HOME: join(TMP, 'home'), AGENT_CTX_HOME: ctx });
-  const accepted = expectRun(['rules', 'accept', id], ctx);
+  const accepted = await accept(ctx, id);
   const active = stored();
   const after = await claude('rule-follow', { cwd: project('lantern-two'), ctx, plugin: state.a, tools: ['Read', 'Write', 'Edit'], prompt: ask });
   const told = (run) => run.hooks.map((h) => String(h.stdout ?? h.output ?? '')).find((t) => /\nRULES\n/.test(t)) ?? '';
   const line = told(after).split('\n').find((l) => l.startsWith('> "')) ?? '';
   const before = indent(join(TMP, 'work', 'lantern-kit', 'calc.py'));
   const with2 = indent(join(TMP, 'work', 'lantern-two', 'calc.py'));
-  const pass = pending.length === 1 && pending[0].status === 'pending' && pending[0].agent === 'cursor' && piped.code === 1 && accepted.code === 0 && active[0]?.status === 'active' && active[0]?.proof === 'page' && !told(control) && !!line && before === '4 spaces' && with2 === '2 spaces';
+  const pass = pending.length === 1 && pending[0].status === 'pending' && pending[0].agent === 'cursor' && piped.code === 1 && !!accepted && active[0]?.status === 'active' && active[0]?.proof === 'page' && !told(control) && !!line && before === '4 spaces' && with2 === '2 spaces';
   return {
     pass,
-    evidence: `the agent under the label cursor called ${proposer.calls.map((c) => c.tool).join(', ') || 'no tool'} and the rule was stored as ${pending.map((r) => r.status).join() || 'nothing'}. The control agent under claude-code, run while the rule was pending, got no RULES text and wrote calc.py with ${before}. rules accept ${id} with no terminal ended with exit ${piped.code}, and at a terminal the answer was "${accepted.out.trim()}". The next agent under claude-code got the hook line ${line.slice(0, 150)} and wrote calc.py with ${with2}`,
+    evidence: `the agent under the label cursor called ${proposer.calls.map((c) => c.tool).join(', ') || 'no tool'} and the rule was stored as ${pending.map((r) => r.status).join() || 'nothing'}. The control agent under claude-code, run while the rule was pending, got no RULES text and wrote calc.py with ${before}. rules accept ${id} as a command ended with exit ${piped.code} and the line "${piped.out.trim()}", and the rule was then accepted through the call of the memory page ${!!accepted}. The next agent under claude-code got the hook line ${line.slice(0, 150)} and wrote calc.py with ${with2}`,
   };
 }
 
