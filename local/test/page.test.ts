@@ -21,11 +21,13 @@ interface Page extends Started { base: string; port: number; token: string; line
 interface Item { id: string; kind: string; line?: string; body: { goal?: string; status?: string } }
 interface Space { items: Item[]; projects: { key: string; name: string; items: number }[]; agents: { label: string }[] }
 interface Plan { connected: boolean; lines: string[]; command: string | null; ready: boolean }
+interface Weights { projects: { key: string; name: string; items: number; chars: number; start: number; own: number; newest: number }[]; rules: { items: number; chars: number }; now: number }
 
 const TMP = mkdtempSync(join(tmpdir(), 'agent-ctx-page-'));
 const FILES = join(TMP, 'files');
 const OUTSIDE = 'a line that lies outside the page folder';
 const KILN = '/work/kiln';
+const LOOM = '/work/loom';
 const GOAL = 'Glaze the kiln shelf with the cone 6 mix';
 const RULE = { text: 'Indent Python with two spaces', words: 'from now on indent Python with two spaces', scope: 'all' };
 const FILES_SERVER = { mcpServers: { files: { command: 'npx', args: ['-y', 'files-server'] } } };
@@ -338,6 +340,48 @@ test('the page calls give the memory in the shape of the hosted calls, and Accep
   assert.ok(lines.includes(GOAL) && lines.includes('Unload the kiln on Friday'), lines);
   assert.equal((await call(p, '/agents/cursor', { method: 'DELETE' })).status, 404);
   assert.equal((await call(p, '/nothing')).status, 404);
+  await stop(p);
+});
+
+test('the map call gives the stored characters of each project and the characters of a first prompt, and writes nothing', async () => {
+  const where = home();
+  await seed(where);
+  const more = await server(where, 'cursor', [['checkpoint', { folder: LOOM, goal: 'Warp the loom for the twill sample', decisions: ['use the eight shaft draft because the four shaft draft has floats'], changed: ['drafts/twill.wif'] }]]);
+  assert.equal(more.filter(Boolean).length, 1);
+  const weaving = { session_id: 's-loom', cwd: LOOM };
+  hook(where, 'claude-code', { ...weaving, hook_event_name: 'UserPromptSubmit', prompt: 'please thread the heddles for the twill sample on the loom' });
+  hook(where, 'claude-code', { ...weaving, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: 'drafts/threading.wif' } });
+  hook(where, 'claude-code', { ...weaving, hook_event_name: 'Stop', last_assistant_message: 'The heddles are threaded for the twill sample.' });
+  const p = await start(where);
+  const kept = (): string => JSON.stringify(rows(where, "SELECT 'delivered' AS t, reader AS k, items AS v FROM delivered UNION ALL SELECT 'meta', k, v FROM meta WHERE k = 'reads' UNION ALL SELECT 'queue', item, at FROM queue ORDER BY 1, 2"));
+  const before = kept();
+  const map = json<Weights>(await call(p, '/map'));
+  assert.equal(kept(), before, 'the map call left the delivered lists, the reads and the queue alone');
+  const strings = (v: unknown): number => (typeof v === 'string' ? v.length : v && typeof v === 'object' ? Object.values(v).reduce((n: number, x) => n + strings(x), 0) : 0);
+  const stored = rows<{ project: string; kind: string; body: string; created: number }>(where, 'SELECT project, kind, body, created FROM items');
+  const chars = (key: string): number => stored.filter((i) => i.project === key).reduce((n, i) => n + (i.kind === 'rule' ? `"${RULE.words}"`.length : strings(JSON.parse(i.body))), 0);
+  const newest = (key: string): number => Math.max(0, ...stored.filter((i) => i.project === key && i.kind !== 'rule').map((i) => i.created));
+  assert.deepEqual(map.projects.map((x) => [x.key, x.name, x.items, x.chars, x.newest]), [['folder:kiln', 'kiln', 2, chars('folder:kiln'), newest('folder:kiln')], [`folder:${HERE}`, HERE, 1, `"${RULE.words}"`.length, 0], ['folder:loom', 'loom', 3, chars('folder:loom'), newest('folder:loom')]]);
+  assert.ok(chars('folder:kiln') > 100 && chars('folder:loom') > 100, 'the bodies were read');
+  assert.ok(stored.some((i) => i.project === 'folder:loom' && /"auto":true/.test(i.body)), 'one stored body has a value that is no text');
+  assert.deepEqual(map.rules, { items: 0, chars: 0 });
+  const [kiln, here, loom] = map.projects;
+  assert.deepEqual([here.start, here.own], [0, 0], 'a project with one pending rule hands nothing to a new session');
+  assert.deepEqual([kiln.own, loom.own], [kiln.start, loom.start], 'with no rule for all projects the whole first text belongs to the project');
+  const rule = json<Space>(await call(p, '/space')).items.find((i) => i.kind === 'rule') as Item;
+  assert.equal((await call(p, `/rules/${rule.id}`, { method: 'POST', body: { status: 'active', line: rule.line, scope: 'all' } })).status, 200);
+  const ruled = json<Weights>(await call(p, '/map'));
+  assert.deepEqual(ruled.rules, { items: 1, chars: `"${RULE.words}"`.length });
+  assert.deepEqual(ruled.projects.map((x) => x.key), ['folder:kiln', `folder:${HERE}`, 'folder:loom']);
+  assert.deepEqual([ruled.projects[1].items, ruled.projects[1].chars], [0, 0], 'a rule for all projects lies in no project');
+  assert.ok(ruled.projects[0].start > kiln.start + RULE.words.length && ruled.projects[2].start > loom.start + RULE.words.length, 'the rule for all projects is part of every first text');
+  assert.ok(ruled.projects[0].own < ruled.projects[0].start && ruled.projects[0].own <= kiln.own && ruled.projects[0].own > kiln.own - 400, `${ruled.projects[0].own} of ${ruled.projects[0].start}, ${kiln.own} before the rule`);
+  for (const [folder, at] of [[KILN, 0], [LOOM, 2]] as const) {
+    const first = hook(where, 'claude-code', { hook_event_name: 'UserPromptSubmit', session_id: `s-map-${at}`, cwd: folder, prompt: 'continue' });
+    assert.ok(first.out.includes('\nRULES\n') && first.out.includes('\nEARLIER\n'), first.out);
+    assert.equal(ruled.projects[at].start, first.out.length, 'the start characters are the characters of the text that the hook hands to a first prompt');
+  }
+  assert.equal((await ask(p.port, '/api/map')).status, 403);
   await stop(p);
 });
 
