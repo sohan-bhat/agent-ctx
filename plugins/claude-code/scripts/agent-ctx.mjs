@@ -456,6 +456,7 @@ function decideRule(ctx) {
   if (ctx.via === "page") return { status: "active", proof: "page", reason: "The person added the rule on the page, so the rule is active." };
   if (ctx.via === "tool" && ctx.refused === true) return { status: "off", reason: TURNED_DOWN };
   if (ctx.via === "tool" && ctx.accepted === true) return { status: "active", proof: "elicit", reason: `The person accepted this exact rule in the agent for ${ctx.scope === "project" ? "this project only" : "all projects"}, so the rule is active.` };
+  if (ctx.via === "tool" && ctx.typed === true) return { status: "active", proof: "typed", reason: "The person typed these words in a prompt and the automatic mode is on, so the rule is active for all projects." };
   return { status: "pending", reason: PENDING };
 }
 function readRule(body2) {
@@ -1218,6 +1219,7 @@ function ruleTail(i) {
   const b = i.body;
   const date5 = day(i.created);
   if (b.proof === "elicit") return `accepted by the person in ${agentOf(i)} on ${date5}`;
+  if (b.proof === "typed") return `typed by the person in ${agentOf(i)} on ${date5}`;
   if (b.proof !== "page") return null;
   if (i.origin?.via === "page") return `added by the person on ${date5}`;
   return `proposed in ${agentOf(i)}, accepted by the person on ${date5}`;
@@ -2789,7 +2791,7 @@ function keep(m, k, v, cap) {
   while (m.size > cap) m.delete(m.keys().next().value);
   return v;
 }
-var MINUTE, DAY3, LIVE2, AGENT_LIVE, SAME_GRANT_WAIT, KEEP_EVENTS, EVENTS_PER_SESSION, POOL, SPACE_ITEMS, READS_KEPT, POOLS_KEPT, SESSIONS_KEPT, EVENT_SESSIONS_KEPT, WALK_PAGE, OWN_TOOL, PATH_MAX, ID_MAX, MAX_PROJECTS, ROW, STOP_CHARS, SUMMARY_CHARS, PROMPT_KEPT, PROMPT_LONG, COMMAND_CHARS, PLACEHOLDER, FAILED2, NOT_STATED, SAME_CARD, ADDED_CARD, NOTHING_NEW, KEPT_FLAGS, NOTE_ID, NOTE_PROJECT, Engine;
+var MINUTE, DAY3, LIVE2, AGENT_LIVE, SAME_GRANT_WAIT, KEEP_EVENTS, EVENTS_PER_SESSION, POOL, SPACE_ITEMS, READS_KEPT, POOLS_KEPT, SESSIONS_KEPT, EVENT_SESSIONS_KEPT, WALK_PAGE, OWN_TOOL, PATH_MAX, ID_MAX, MAX_PROJECTS, ROW, STOP_CHARS, SUMMARY_CHARS, PROMPT_KEPT, PROMPT_LONG, COMMAND_CHARS, PLACEHOLDER, FAILED2, NOT_STATED, SAME_CARD, ADDED_CARD, NOTHING_NEW, KEPT_FLAGS, NOTE_ID, NOTE_PROJECT, AUTO_RULES, TYPED_WINDOW, Engine;
 var init_engine = __esm({
   "service/src/engine.ts"() {
     "use strict";
@@ -2829,6 +2831,8 @@ var init_engine = __esm({
     KEPT_FLAGS = /* @__PURE__ */ new Set(["role", "override", "shell"]);
     NOTE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/;
     NOTE_PROJECT = "inbox";
+    AUTO_RULES = "auto-rules";
+    TYPED_WINDOW = 30 * MINUTE;
     Engine = class {
       store;
       limits;
@@ -3409,8 +3413,31 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           if (stop2) return stop2;
           const d = this.draftRule(c, a, now);
           if ("ok" in d) return d;
-          return { ok: true, text: "", line: ruleLine(d.clean.body), held: d.clean.held, placed: d.placed };
+          return { ok: true, text: "", line: ruleLine(d.clean.body), held: d.clean.held, placed: d.placed, auto: this.typed(c, d.clean, now) };
         });
+      }
+      rulesAuto() {
+        return this.store.meta(AUTO_RULES, false) === true;
+      }
+      setRulesAuto(on) {
+        this.store.setMeta(AUTO_RULES, on === true);
+        return on === true;
+      }
+      typed(c, clean2, now) {
+        if (clean2.held || clean2.flags.length || !this.rulesAuto()) return false;
+        const body2 = clean2.body;
+        const words3 = plainWords(body2.words);
+        if (words3.length < RULE_MIN || words3.length > RULE_MAX) return false;
+        const rules2 = this.rulesList().map((r) => ({ body: r.body, created: r.created }));
+        if (rules2.some((r) => r.body.status === "off" && ruleLine(r.body) === ruleLine(body2))) return false;
+        if (rules2.filter((r) => r.body.proof === "typed" && now - r.created < DAY3).length >= RULES_AUTO_PER_DAY) return false;
+        const since = now - TYPED_WINDOW;
+        for (const { id: id2 } of this.store.q("SELECT id FROM sessions WHERE grant_id = ? AND last >= ?", c.grant, since - MINUTE)) {
+          for (const r of this.eventCache.get(id2) ?? this.store.sessionEvents(id2)) {
+            if (r.t === "prompt" && r.ok === 1 && r.at >= since && r.text && ` ${plainWords(r.text)} `.includes(` ${words3} `)) return true;
+          }
+        }
+        return false;
       }
       async rule(c, a, seen, answer) {
         return this.measure(async () => {
@@ -3422,16 +3449,18 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           const read3 = typeof seen === "string" && !d.clean.held && ruleLine(d.clean.body) === seen;
           const refused3 = read3 && answer === "off";
           const accepted = read3 && answer !== "off" && answer !== "none";
-          const decision = decideRule({ via: "tool", accepted, refused: refused3, scope: d.body.scope });
-          const project = decision.status === "active" && d.body.scope === "all" ? "" : d.project;
-          const memo3 = this.remembered(c, "rule", project, [a.text, a.words, d.body.scope, accepted, refused3], a.key, now);
+          const typed2 = !read3 && answer === void 0 && this.typed(c, d.clean, now);
+          const scope = typed2 ? "all" : d.body.scope;
+          const decision = decideRule({ via: "tool", accepted, refused: refused3, typed: typed2, scope });
+          const project = decision.status === "active" && scope === "all" ? "" : d.project;
+          const memo3 = this.remembered(c, "rule", project, [a.text, a.words, scope, accepted, refused3, typed2], a.key, now);
           if (memo3.hit) return memo3.hit;
-          const body2 = { ...d.body, status: decision.status, ...decision.proof ? { proof: decision.proof } : {} };
+          const body2 = { ...d.body, scope, status: decision.status, ...decision.proof ? { proof: decision.proof } : {} };
           const text3 = decision.status === "pending" ? `Rule saved as pending. The person turns the rule on with Accept at ${this.page?.address() ?? "the agent-ctx page"}.` : decision.reason;
-          return this.write(c, now, "rule", project, body2, accepted ? "person" : "agent", memo3.marks, text3);
+          return this.write(c, now, "rule", project, body2, accepted || typed2 ? "person" : "agent", memo3.marks, text3);
         });
       }
-      async event(c, a, part) {
+      async event(c, a, part, typed2 = false) {
         return this.measure(async () => {
           const now = this.now();
           const stop2 = await this.gate(c, now, "write", a);
@@ -3440,7 +3469,7 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           const host = val(a.host) ?? "";
           const asks = name === "UserPromptSubmit" || name === "SessionStart";
           try {
-            return { ok: true, text: this.onEvent(c, a, name, host, now, part) };
+            return { ok: true, text: this.onEvent(c, a, name, host, now, part, typed2) };
           } catch {
             return { ok: true, text: asks ? hookOutput(host, name, FAILED2) : "" };
           }
@@ -3510,7 +3539,7 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         if (s.n > EVENTS_PER_SESSION) this.events(s, now);
         return row;
       }
-      onEvent(c, a, name, host, now, part) {
+      onEvent(c, a, name, host, now, part, typed2 = false) {
         const sid = val(a.session);
         if (!sid || sid.length > ID_MAX) return "";
         const tool = val(a.tool);
@@ -3531,7 +3560,7 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
             if (!first || !stripped.trim() || /^[/!#]/.test(stripped.trim())) return "";
           } else {
             if (part !== "recall") {
-              const row = this.addEvent(s, "prompt", now, { text: stripped, limit: stripped.length <= PROMPT_LONG ? void 0 : PROMPT_KEPT });
+              const row = this.addEvent(s, "prompt", now, { text: stripped, limit: stripped.length <= PROMPT_LONG ? void 0 : PROMPT_KEPT, ok: typed2 && stripped.length <= RULE_PROMPT_MAX ? true : void 0 });
               if (!row) return "";
               kept = row.text ?? void 0;
             }
@@ -4187,7 +4216,7 @@ async function run() {
       const c = who2(host);
       const send = async (args2, part) => {
         const fit3 = fitEvent2({ ...args2, host: FRAME });
-        return fit3 ? local3(plain((await engine.event(c, fit3, part)).text)) : "";
+        return fit3 ? local3(plain((await engine.event(c, fit3, part, true)).text)) : "";
       };
       const known3 = !!a.session && a.session.length <= ID_MAX2;
       const late = !hears(host, "UserPromptSubmit") && known3;
@@ -39844,7 +39873,7 @@ ${known3}` : INSTRUCTIONS, maxToolInputElements: 400, capabilities: { tools: { l
     try {
       const draft = await c.memory().ruleDraft(c.who, args2);
       if (!draft.ok) return reply(draft.text, true);
-      if (!draft.line || draft.held) return run2(reach, ctx, (s, who2) => s.rule(who2, args2));
+      if (!draft.line || draft.held || draft.auto) return run2(reach, ctx, (s, who2) => s.rule(who2, args2));
       const state = await reach.state().mint(draft.line, ctx);
       return inputRequired({ inputRequests: { [CONFIRM]: inputRequired.elicit({ message: askText(draft.line), requestedSchema: confirmSchema(!!draft.placed) }) }, requestState: state });
     } catch {
@@ -42723,7 +42752,7 @@ function asBody(kind2, b) {
     must("text", "words");
     out.scope = b.scope === "all" ? "all" : "project";
     out.status = b.status === "active" || b.status === "off" ? b.status : "pending";
-    if (b.proof === "hook" || b.proof === "elicit" || b.proof === "page") out.proof = b.proof;
+    if (b.proof === "hook" || b.proof === "elicit" || b.proof === "page" || b.proof === "typed") out.proof = b.proof;
   } else {
     must("label", "text");
     out.size = typeof b.size === "number" && Number.isFinite(b.size) ? b.size : 0;
@@ -42928,12 +42957,12 @@ function handoffBlock(i) {
 }
 function activeRule(i) {
   const b = i.body;
-  return i.kind === "rule" && b.status === "active" && (b.proof === "elicit" || b.proof === "page");
+  return i.kind === "rule" && b.status === "active" && (b.proof === "elicit" || b.proof === "page" || b.proof === "typed");
 }
 function ruleRow(i) {
   const b = i.body;
   const on = day2(i.created);
-  const tail = b.proof === "elicit" ? `accepted by the person in ${agentOf2(i)} on ${on}` : i.origin?.via === "page" ? `added by the person on ${on}` : `proposed in ${agentOf2(i)}, accepted by the person on ${on}`;
+  const tail = b.proof === "elicit" || b.proof === "typed" ? `${b.proof === "typed" ? "typed" : "accepted"} by the person in ${agentOf2(i)} on ${on}` : i.origin?.via === "page" ? `added by the person on ${on}` : `proposed in ${agentOf2(i)}, accepted by the person on ${on}`;
   return `> ${flat(ruleLine(b))} ${tail}, ${b.scope === "all" ? "all projects" : "this project"}`;
 }
 function fileNames(keys) {
@@ -46565,6 +46594,13 @@ async function page(kit) {
     }
     return c.json({ v });
   });
+  api.get("/auto-rules", async (c) => c.json({ on: await call(async (e) => e.rulesAuto()) }));
+  api.post("/auto-rules", async (c) => {
+    const b = await body(c.req.raw);
+    if (!b || typeof b.on !== "boolean") return err2(400, "Send on as true or false.");
+    const on = b.on;
+    return c.json({ on: await call(async (e) => e.setRulesAuto(on)) });
+  });
   api.get("/agents", (c) => c.json({ agents: detect(p).map((agent) => ({ id: agent, connected: !plan(agent, p).length })) }));
   api.get("/agents/:id/plan", (c) => {
     const agent = found(c.req.param("id"));
@@ -46871,6 +46907,9 @@ async function uninstall(yes) {
   say3(...memory);
   return 0;
 }
+function personal() {
+  return !!process.stdin.isTTY && !!process.stdout.isTTY && !SIGNS2.some((sign) => process.env[sign] !== void 0);
+}
 function size2(bytes2) {
   if (bytes2 < 1024) return count3(bytes2, "byte");
   const kb = bytes2 / 1024;
@@ -46892,6 +46931,8 @@ function status2() {
         lines2.push(`The memory file is ${path} with ${size2(bytes2)}.`);
         lines2.push(`The memory has ${count3(sum((row) => row.kind === "card"), "card")}, ${count3(sum((row) => row.kind === "handoff"), "handoff")} and ${count3(sum((row) => row.kind === "rule" && row.status === "active" && !row.held), "active rule")}.`);
         if (pending) lines2.push(`${lead(count3(pending, "rule is", "rules are"))} pending. Type ${typed()} rules to read ${pending === 1 ? "the rule" : "each rule"}.`);
+        const auto = db.exec("SELECT v FROM meta WHERE k = ?", AUTO_RULES).toArray()[0];
+        lines2.push(`The automatic mode for rules is ${auto?.v === "true" ? "on" : "off"}.`);
       } finally {
         db.close();
       }
@@ -46907,16 +46948,45 @@ function status2() {
   say3(...lines2);
   return 0;
 }
+async function automatic(word3, me) {
+  const told = (on) => `The automatic mode for rules is ${on ? "on" : "off"}, so type ${me} rules auto ${on ? "off to answer for every rule again" : "on to keep a rule in words you typed with no question"}.`;
+  if (word3 === void 0 && !fs4.existsSync(file())) {
+    say3(told(false));
+    return 0;
+  }
+  if (word3 && !personal()) {
+    say3(`The automatic mode is turned on or off by a person at a terminal, so type ${me} rules auto ${word3} in a terminal of your own.`);
+    return 1;
+  }
+  let db;
+  try {
+    db = open();
+  } catch (error62) {
+    say3(error62 instanceof Refusal ? error62.message : `The memory file at ${file()} could not be opened.`);
+    return 1;
+  }
+  try {
+    return await caller(db)(async (engine) => {
+      if (word3 === void 0) say3(told(engine.rulesAuto()));
+      else if (engine.setRulesAuto(word3 === "on")) say3("The automatic mode is on, and a rule in words you typed in a prompt is kept for all projects with no question.");
+      else say3("The automatic mode is off, and every rule from an agent stays pending until you accept the rule.");
+      return 0;
+    });
+  } finally {
+    db.close();
+  }
+}
 async function rules(args2) {
   const me = typed();
   const [verb, asked, last] = args2;
+  if (verb === "auto" && last === void 0 && (asked === void 0 || asked === "on" || asked === "off")) return automatic(asked, me);
   const scope = verb === "accept" && (last === void 0 || last === "all" || last === "project") ? last ?? "all" : null;
   const fits2 = verb === void 0 || Object.hasOwn(TURNS, verb) && !!asked && (verb === "accept" ? scope !== null : last === void 0);
   if (!fits2) {
-    say3(`Type ${me} rules to list the rules, ${me} rules accept ID to turn a pending rule on, ${me} rules reject ID to turn a pending rule down, or ${me} rules off ID to turn an active rule off.`);
+    say3(`Type ${me} rules to list the rules, ${me} rules accept ID to turn a pending rule on, ${me} rules reject ID to turn a pending rule down, ${me} rules off ID to turn an active rule off, or ${me} rules auto on to keep a rule in words you typed with no question.`);
     return 1;
   }
-  if (verb && (!process.stdin.isTTY || !process.stdout.isTTY || SIGNS2.some((sign) => process.env[sign] !== void 0))) {
+  if (verb && !personal()) {
     say3(`A rule is ${TURNS[verb]} by a person at a terminal, so type ${me} rules ${verb} ID in a terminal of your own.`);
     return 1;
   }
@@ -46983,7 +47053,7 @@ function usage() {
     `The memory is kept in one file at ${file()} and nothing stays open in the background.`,
     "agent-ctx install      connect every agent found on this computer",
     "agent-ctx status       the memory file and the connected agents",
-    "agent-ctx rules        the active and pending rules, with accept ID, reject ID and off ID",
+    "agent-ctx rules        the active and pending rules, with accept ID, reject ID, off ID and auto on",
     "agent-ctx page         the memory in your browser, with the rules and the agents",
     "agent-ctx mirror       a copy of the memory in a folder or repository of your own",
     "agent-ctx uninstall    take agent-ctx out and keep the memory"
@@ -47015,6 +47085,7 @@ var init_cli = __esm({
   "local/src/cli.ts"() {
     "use strict";
     init_src();
+    init_engine();
     init_db();
     init_install();
     init_sync();
