@@ -69,6 +69,33 @@ const PLAIN: Record<Plain, { at: string[]; lead?: Obj; tail?: Obj }> = {
   droid: { at: ['mcp.json'], lead: { type: 'stdio' }, tail: { disabled: false } },
 };
 
+const OTHER = `has text of another program in the place of an ${NAME} slash command`;
+const SKILL = 'SKILL.md';
+const SHARED: Agent[] = ['cursor', 'codex', 'grok', 'muse', 'copilot', 'kiro', 'junie', 'zed', 'cline', 'warp', 'droid', 'vibe'];
+const ASKED = 'and give the person each printed line as written.';
+const RUNS: Record<Exclude<Word, 'continue' | 'save'>, [string, string]> = {
+  status: ['status', ''],
+  memory: ['memory', `, which opens the memory page of ${NAME} in the browser of the person,`],
+  rules: ['rules open', ''],
+  mirror: ['mirror', ''],
+  uninstall: ['uninstall --yes', `, which takes ${NAME} out of every agent on this computer and keeps the memory,`],
+};
+const FORMS = 'The printed lines name the forms mirror on github, mirror on icloud and mirror on FOLDER, so ask the person for one of the three and run that form.';
+const CONTINUE = `Call recall of the ${NAME} server with repo and folder, then carry on from the latest handoff in the result after checking the current files. With no memory in the result, start the task fresh.`;
+const SAVE = `Save this session to ${NAME} now. Call checkpoint with goal, changed, decisions, dead_ends and open, then call handoff with goal, done, next, blockers, files, check and question, written for an agent that has none of this context.`;
+
+export const WORDS = ['status', 'memory', 'rules', 'continue', 'save', 'mirror', 'uninstall'] as const;
+export type Word = (typeof WORDS)[number];
+export const ABOUT: Record<Word, string> = {
+  status: 'The version, the memory file with the size, the counts and the connected agents.',
+  memory: 'Open the memory page in the browser, with the rules and the automatic mode.',
+  rules: 'List the active and the pending rules, and open the memory page when a rule is pending.',
+  continue: 'Pick up the work where another agent of this person stopped.',
+  save: 'Save a checkpoint and a handoff for the next agent now.',
+  mirror: 'Keep a copy of the memory in a private repository or a synced folder.',
+  uninstall: `Take ${NAME} out of every agent on this computer and keep the memory.`,
+};
+
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const read = (file: string): string | null => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
 const list = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
@@ -186,6 +213,17 @@ function launch(p: Paths, agent: Agent): [string, string[]] {
 
 function line(p: Paths, agent: Agent): string {
   return p.node ? `${word(p.node, p)} ${word(beside(p.app, p), p)} --agent ${agent}` : `${word(p.app, p)} hook --agent ${agent}`;
+}
+
+export function program(p: Paths): string {
+  return p.node ? `${word(p.node, p)} ${word(p.app, p)}` : word(p.app, p);
+}
+
+export function asked(word: Word, me: string): string {
+  if (word === 'continue') return CONTINUE;
+  if (word === 'save') return SAVE;
+  const [verb, more] = RUNS[word];
+  return `Run the command below${more} ${ASKED}${word === 'mirror' ? ` ${FORMS}` : ''}\n\n    ${me} ${verb}`;
 }
 
 function former(server: unknown): string[] {
@@ -778,6 +816,93 @@ function vibeHooks(target: string, p: Paths, on: boolean): Change[] {
   });
 }
 
+function whole(body: string): Craft {
+  const names = [`one ${NAME} slash command`];
+  const ours = (text: string): void => {
+    if (!text.includes(NAME)) throw new Odd(OTHER);
+  };
+  return {
+    like: (text) => text.trim(),
+    has: () => false,
+    add(text) {
+      if (text === body) return null;
+      if (text !== null && text.trim()) ours(text);
+      return { text: body, had: text !== null && text.trim() !== '', made: [], names };
+    },
+    cut: (text) => (text.trim() ? (ours(text), { text: '', names }) : null),
+  };
+}
+
+interface Slash { folder: string; file(word: Word): string[]; body(word: Word, me: string): string; typed(word: Word): string }
+
+function skill(folder: string, mark = '/'): Slash {
+  const name = (word: Word): string => `${NAME}-${word}`;
+  return {
+    folder,
+    file: (word) => [name(word), SKILL],
+    body: (word, me) => `---\nname: ${name(word)}\ndescription: ${ABOUT[word]} Use only when the person types this command.\ndisable-model-invocation: true\n---\n\n${asked(word, me)}\n`,
+    typed: (word) => `${mark}${name(word)}`,
+  };
+}
+
+function slashes(agent: Agent, p: Paths, on: boolean): Slash | null {
+  if (SHARED.includes(agent)) return skill(join(p.home, '.agents', 'skills'), agent === 'codex' ? '$' : '/');
+  if (agent === 'claude-code') return on && (p.node || !plugin(p, true).length) ? null : skill(join(p.home, '.claude', 'skills'));
+  if (agent === 'antigravity') return skill(join(p.home, '.gemini', 'config', 'skills'));
+  if (agent === 'devin') return skill(join(folders(p).devin, 'skills'));
+  if (agent === 'opencode') return { folder: join(folders(p).opencode, 'commands'), file: (word) => [`${NAME}-${word}.md`], body: (word, me) => `---\ndescription: ${ABOUT[word]}\n---\n\n${asked(word, me)}\n`, typed: (word) => `/${NAME}-${word}` };
+  if (agent === 'gemini') return { folder: join(p.home, '.gemini', 'commands', NAME), file: (word) => [`${word}.toml`], body: (word, me) => `description = ${JSON.stringify(ABOUT[word])}\nprompt = ${JSON.stringify(asked(word, me))}\n`, typed: (word) => `/${NAME}:${word}` };
+  return null;
+}
+
+export function slash(agent: Agent, p: Paths, word: Word): string | null {
+  if (agent === 'goose') return `/prompt ${word}`;
+  if (agent === 'claude-code' && (p.node || !plugin(p, true).length)) return `/${NAME}:${word}`;
+  return slashes(agent, p, true)?.typed(word) ?? null;
+}
+
+const told = (folder: string, on: boolean): string => `The ${NAME} slash commands are ${on ? 'written to' : 'removed from'} ${folder}.`;
+
+function hushed(changes: Change[], folder: string): Change[] {
+  return changes.map((change) => (change.folder && (change.file === folder || dirname(change.file) === folder) ? { ...change, what: told(folder, false) } : change));
+}
+
+function written(set: Slash, p: Paths, on: boolean): Change[] {
+  const me = program(p);
+  const what = told(set.folder, on);
+  return WORDS.flatMap((word) => {
+    const edits = fit(join(set.folder, ...set.file(word)), p, on, `write the text of the ${NAME} slash command ${word} as the whole file`, whole(set.body(word, me)));
+    return edits.map((change) => (change.after !== change.before ? { ...change, what } : change));
+  });
+}
+
+function commands(agent: Agent, p: Paths, on: boolean): Change[] {
+  const set = slashes(agent, p, on);
+  if (!set) return [];
+  const joined = (one: Agent): boolean => one !== agent && detect(p).includes(one) && core(one, p, true).every((change) => !change.file && !change.run);
+  return !on && SHARED.includes(agent) && SHARED.some(joined) ? [] : written(set, p, on);
+}
+
+export function shared(p: Paths): Change[] {
+  const folder = join(p.home, '.agents', 'skills');
+  return hushed(swept(written(skill(folder), p, false), p), folder);
+}
+
+function swept(edits: Change[], p: Paths): Change[] {
+  const out = [...edits];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const { file, before, after } of [...out]) {
+      const dir = dirname(file);
+      if (!file || before === null || after !== null || dir === p.home || out.some((change) => change.file === dir)) continue;
+      const empty = tidy(dir, out, p);
+      out.push(...empty);
+      grew ||= empty.length > 0;
+    }
+  }
+  return out;
+}
+
 function tidy(folder: string, edits: Change[], p: Paths): Change[] {
   const gone = edits.filter((change) => change.before !== null && change.after === null).map((change) => change.file);
   const record = book(p);
@@ -950,6 +1075,11 @@ function later(agent: Later, p: Paths, on: boolean): Change[] {
 }
 
 function changes(agent: Agent, p: Paths, on: boolean): Change[] {
+  const all = [...core(agent, p, on), ...commands(agent, p, on)];
+  return on ? all : hushed(swept(all, p), slashes(agent, p, false)?.folder ?? '');
+}
+
+function core(agent: Agent, p: Paths, on: boolean): Change[] {
   if (agent === 'claude-code') return claude(p, on);
   if (Object.hasOwn(folders(p), agent)) return later(agent as Later, p, on);
   const [command, args] = launch(p, agent);

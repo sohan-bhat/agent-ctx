@@ -146,7 +146,7 @@ export function rows<T>(where: Place, query: string, ...args: (string | number)[
 }
 
 export function plain(out: string, where: Place): string {
-  return out.split(where.root).join('').replace(/"[^"\n]*": \{"[^\n]*?\}(?= under )/g, 'DATA').replace(/\S*\/node\b/g, 'node').replace(/npx -y github:\S+/g, 'COMMAND').replace(/"[^"\n]*"/g, 'WORDS');
+  return out.split(where.root).join('').replace(/\/agent-ctx:[a-z]+/g, 'SLASH').replace('https://sohanbhat.me/agent-ctx/setup.md', 'ADDRESS').replace(/"[^"\n]*": \{"[^\n]*?\}(?= under )/g, 'DATA').replace(/\S*\/node\b/g, 'node').replace(/npx -y github:\S+/g, 'COMMAND').replace(/"[^"\n]*"/g, 'WORDS');
 }
 
 export async function server(where: Place, agent: string, calls: [string, Json][], node: string[] = [], cwd?: string): Promise<string[]> {
