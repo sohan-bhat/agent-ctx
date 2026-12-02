@@ -274,6 +274,25 @@ test('no file, no tool answer and no hook output carries the port or the token',
   await stop(p);
 });
 
+test('the page reads and flips the automatic mode for rules, and a call with no token cannot', async () => {
+  const where = home();
+  const p = await start(where);
+  assert.deepEqual(json(await call(p, '/auto-rules')), { on: false });
+  assert.equal((await ask(p.port, '/api/auto-rules', { method: 'POST', body: { on: true }, headers: { origin: `http://127.0.0.1:${p.port}` } })).status, 403);
+  assert.equal((await call(p, '/auto-rules', { method: 'POST', body: { on: 'yes' } })).status, 400);
+  assert.equal((await ask(p.port, `/${p.token}/api/auto-rules`, { method: 'POST', body: { on: true } })).status, 403, 'a write with no Origin');
+  assert.deepEqual(json(await call(p, '/auto-rules')), { on: false });
+  assert.deepEqual(json(await call(p, '/auto-rules', { method: 'POST', body: { on: true } })), { on: true });
+  assert.deepEqual(json(await call(p, '/auto-rules')), { on: true });
+  assert.ok(said(run(MAIN, ['status'], where).out).includes('The automatic mode for rules is on.'));
+  hook(where, 'claude-code', { hook_event_name: 'UserPromptSubmit', session_id: 's-1', cwd: KILN, prompt: 'from now on fire the kiln only on weekdays' });
+  const told = await server(where, 'claude-code', [['rule', { folder: KILN, text: 'Weekdays', words: 'fire the kiln only on weekdays' }]]);
+  assert.deepEqual(told, ['The person typed these words in a prompt and the automatic mode is on, so the rule is active for all projects.']);
+  assert.deepEqual(json(await call(p, '/auto-rules', { method: 'POST', body: { on: false } })), { on: false });
+  assert.ok(said(run(MAIN, ['status'], where).out).includes('The automatic mode for rules is off.'));
+  await stop(p);
+});
+
 test('a start inside an agent session prints no address and starts no server', async () => {
   const where = home();
   for (const sign of ['CLAUDECODE', 'CURSOR_AGENT', 'CODEX_SANDBOX', 'GEMINI_CLI']) {

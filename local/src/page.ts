@@ -259,6 +259,15 @@ export async function page(kit: Kit): Promise<number> {
     return c.json({ v });
   });
 
+  api.get('/auto-rules', async (c) => c.json({ on: await call(async (e) => e.rulesAuto()) }));
+
+  api.post('/auto-rules', async (c) => {
+    const b = await body(c.req.raw);
+    if (!b || typeof b.on !== 'boolean') return err(400, 'Send on as true or false.');
+    const on = b.on;
+    return c.json({ on: await call(async (e) => e.setRulesAuto(on)) });
+  });
+
   api.get('/agents', (c) => c.json({ agents: detect(p).map((agent) => ({ id: agent, connected: !plan(agent, p).length })) }));
 
   api.get('/agents/:id/plan', (c) => {

@@ -5,6 +5,7 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { projectName, resolveIds, ruleLine, shortIds, type Item, type RuleBody } from '../../core/src/index.ts';
+import { AUTO_RULES } from '../../service/src/engine.ts';
 import { PROGRAM, Refusal, caller, file, folder, open, quote, typed, type Db } from './db.ts';
 import { apply, connected, detect, plan, unplan, type Agent, type Change, type Paths } from './install.ts';
 import { command as mirror } from './sync.ts';
@@ -202,6 +203,10 @@ async function uninstall(yes: boolean): Promise<number> {
   return 0;
 }
 
+function personal(): boolean {
+  return !!process.stdin.isTTY && !!process.stdout.isTTY && !SIGNS.some((sign) => process.env[sign] !== undefined);
+}
+
 function size(bytes: number): string {
   if (bytes < 1024) return count(bytes, 'byte');
   const kb = bytes / 1024;
@@ -224,6 +229,8 @@ function status(): number {
         lines.push(`The memory file is ${path} with ${size(bytes)}.`);
         lines.push(`The memory has ${count(sum((row) => row.kind === 'card'), 'card')}, ${count(sum((row) => row.kind === 'handoff'), 'handoff')} and ${count(sum((row) => row.kind === 'rule' && row.status === 'active' && !row.held), 'active rule')}.`);
         if (pending) lines.push(`${lead(count(pending, 'rule is', 'rules are'))} pending. Type ${typed()} rules to read ${pending === 1 ? 'the rule' : 'each rule'}.`);
+        const auto = db.exec('SELECT v FROM meta WHERE k = ?', AUTO_RULES).toArray()[0] as { v: string } | undefined;
+        lines.push(`The automatic mode for rules is ${auto?.v === 'true' ? 'on' : 'off'}.`);
       } finally {
         db.close();
       }
@@ -240,16 +247,46 @@ function status(): number {
   return 0;
 }
 
+async function automatic(word: string | undefined, me: string): Promise<number> {
+  const told = (on: boolean): string => `The automatic mode for rules is ${on ? 'on' : 'off'}, so type ${me} rules auto ${on ? 'off to answer for every rule again' : 'on to keep a rule in words you typed with no question'}.`;
+  if (word === undefined && !fs.existsSync(file())) {
+    say(told(false));
+    return 0;
+  }
+  if (word && !personal()) {
+    say(`The automatic mode is turned on or off by a person at a terminal, so type ${me} rules auto ${word} in a terminal of your own.`);
+    return 1;
+  }
+  let db: Db;
+  try {
+    db = open();
+  } catch (error) {
+    say(error instanceof Refusal ? error.message : `The memory file at ${file()} could not be opened.`);
+    return 1;
+  }
+  try {
+    return await caller(db)(async (engine) => {
+      if (word === undefined) say(told(engine.rulesAuto()));
+      else if (engine.setRulesAuto(word === 'on')) say('The automatic mode is on, and a rule in words you typed in a prompt is kept for all projects with no question.');
+      else say('The automatic mode is off, and every rule from an agent stays pending until you accept the rule.');
+      return 0;
+    });
+  } finally {
+    db.close();
+  }
+}
+
 async function rules(args: string[]): Promise<number> {
   const me = typed();
   const [verb, asked, last] = args;
+  if (verb === 'auto' && last === undefined && (asked === undefined || asked === 'on' || asked === 'off')) return automatic(asked, me);
   const scope = verb === 'accept' && (last === undefined || last === 'all' || last === 'project') ? (last ?? 'all') : null;
   const fits = verb === undefined || (Object.hasOwn(TURNS, verb) && !!asked && (verb === 'accept' ? scope !== null : last === undefined));
   if (!fits) {
-    say(`Type ${me} rules to list the rules, ${me} rules accept ID to turn a pending rule on, ${me} rules reject ID to turn a pending rule down, or ${me} rules off ID to turn an active rule off.`);
+    say(`Type ${me} rules to list the rules, ${me} rules accept ID to turn a pending rule on, ${me} rules reject ID to turn a pending rule down, ${me} rules off ID to turn an active rule off, or ${me} rules auto on to keep a rule in words you typed with no question.`);
     return 1;
   }
-  if (verb && (!process.stdin.isTTY || !process.stdout.isTTY || SIGNS.some((sign) => process.env[sign] !== undefined))) {
+  if (verb && !personal()) {
     say(`A rule is ${TURNS[verb]} by a person at a terminal, so type ${me} rules ${verb} ID in a terminal of your own.`);
     return 1;
   }
@@ -317,7 +354,7 @@ function usage(): string[] {
     `The memory is kept in one file at ${file()} and nothing stays open in the background.`,
     'agent-ctx install      connect every agent found on this computer',
     'agent-ctx status       the memory file and the connected agents',
-    'agent-ctx rules        the active and pending rules, with accept ID, reject ID and off ID',
+    'agent-ctx rules        the active and pending rules, with accept ID, reject ID, off ID and auto on',
     'agent-ctx page         the memory in your browser, with the rules and the agents',
     'agent-ctx mirror       a copy of the memory in a folder or repository of your own',
     'agent-ctx uninstall    take agent-ctx out and keep the memory',
