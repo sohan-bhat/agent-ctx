@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { dirname, extname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { body, buildExport, err, pageApi, type PageMemory } from '../../service/src/api.ts';
-import { Refusal, caller, file, folder, open, typed, type Db } from './db.ts';
+import { Refusal, caller, file, folder, open, type Db } from './db.ts';
 import { apply, detect, plan, unplan, type Agent, type Change, type Paths } from './install.ts';
 
 export interface Kit {
@@ -23,7 +23,7 @@ const SUMS = 'SHA256SUMS';
 const RELEASES = 'https://github.com/sohan-bhat/agent-ctx/releases/latest/download';
 const AGENTS: Agent[] = ['claude-code', 'cursor', 'codex', 'gemini', 'claude-desktop'];
 const BACKUP = '.agent-ctx-backup';
-const REFUSED = 'This address has no key for the memory page. Open the memory page again.';
+const REFUSED = 'Type the slash command memory in your agent to open the memory page.';
 const STALE = 'These changes are different now. Read the lines again.';
 const QUIET = 30;
 const FIRST = 300;
@@ -208,7 +208,7 @@ async function sent(req: IncomingMessage): Promise<Buffer | null> {
 export async function page(kit: Kit): Promise<number> {
   const p = kit.paths();
   if (kit.signs.some((sign) => process.env[sign] !== undefined)) {
-    say(`The memory page is opened by a person at a terminal, so type ${typed()} page in a terminal of your own.`);
+    say('The memory page is opened by a person, so type the slash command memory in your agent.');
     return 1;
   }
   const dir = await files();
@@ -285,7 +285,7 @@ export async function page(kit: Kit): Promise<number> {
     if (!agent) return err(404, 'No such agent.');
     if (!b || typeof b.on !== 'boolean' || !Array.isArray(b.lines)) return err(400, 'Send on as true or false, and the lines you saw.');
     const now = steps(kit, agent, p);
-    if (now.command) return err(400, 'Nothing is written from the page for this agent.');
+    if (now.command) return err(400, 'Nothing is written from the page for this agent, so an agent runs the line on the page.');
     if (!now.write || b.on === now.connected || JSON.stringify(b.lines) !== JSON.stringify(now.lines)) return err(409, STALE);
     try {
       now.write();

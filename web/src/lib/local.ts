@@ -28,7 +28,7 @@ export interface Weights {
   now: number;
 }
 
-export const GONE = 'This page is no longer connected. Open the memory page again.';
+export const GONE = 'This page is no longer connected. Type the slash command memory in your agent to open the memory page again.';
 
 export const LABELS: Record<string, string> = { 'claude-code': 'Claude Code', cursor: 'Grok Build desktop', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build terminal', muse: 'Muse Code', 'claude-desktop': 'Claude Desktop' };
 
