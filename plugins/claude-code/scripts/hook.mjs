@@ -259,8 +259,8 @@ function quoted(s) {
   return `"${(s ?? "").replace(/\s+/g, " ").replace(/"/g, "'").trim()}"`;
 }
 function ruleLine(body) {
-  const words3 = typeof body.words === "string" ? body.words : "";
-  return quoted(words3.trim() ? words3 : body.text ?? "");
+  const words4 = typeof body.words === "string" ? body.words : "";
+  return quoted(words4.trim() ? words4 : body.text ?? "");
 }
 var ITEM_BYTES, RESULT_CHARS, CALL_CHARS, FIRST_CHARS, RULE_MIN, RULE_MAX, RULE_PROMPT_MAX, RULES_AUTO_PER_DAY, RULES_SHOWN, STORE_BYTES, FOLD_AT, encoder, FLOOR, STEPS, REQUIRED, SCHEME2, SCP, DRIVE, PENDING, TURNED_DOWN;
 var init_model = __esm({
@@ -326,9 +326,9 @@ var init_model = __esm({
 });
 
 // core/src/text.ts
-function held(words3) {
+function held(words4) {
   const seen = /* @__PURE__ */ new Map();
-  for (const w of words3) {
+  for (const w of words4) {
     for (const l of SAFE_BY_WORD.get(w) ?? []) {
       const s = seen.get(l) ?? /* @__PURE__ */ new Set();
       s.add(w);
@@ -769,15 +769,15 @@ function median(xs) {
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
-function rankItems(items, query, now) {
+function tally(items, query) {
   const pool = (items ?? []).filter((i) => !i.held && i.kind !== "rule");
-  if (!pool.length || !(query ?? "").trim()) return [];
+  if (!pool.length || !(query ?? "").trim()) return null;
   const p = poolOf(pool);
   const n = pool.length;
   const avg = p.avg || 1;
   const small = n < SMALL_POOL;
   const terms2 = queryTerms(query, p, n, small);
-  if (!terms2.length || !terms2.some((t) => t.alts.length)) return [];
+  if (!terms2.length || !terms2.some((t) => t.alts.length)) return null;
   const long = terms2.length > SHORT_TERMS;
   const total = terms2.reduce((a, t) => a + t.weight, 0);
   const rareMax = Math.max(2, Math.round(RARE * n));
@@ -785,7 +785,7 @@ function rankItems(items, query, now) {
   for (const t of terms2) best += Math.max(0, ...t.alts.map((a) => a.factor * idf(n, a.df))) * (K1 + 1);
   const acc = /* @__PURE__ */ new Map();
   for (const t of terms2) {
-    const top2 = /* @__PURE__ */ new Map();
+    const top = /* @__PURE__ */ new Map();
     for (const a of t.alts) {
       const list = p.postings.get(a.term);
       const w = a.factor * idf(n, a.df);
@@ -793,11 +793,11 @@ function rankItems(items, query, now) {
         const doc = list[k];
         const tf = list[k + 1];
         const c = w * tf * (K1 + 1) / (tf + K1 * (1 - B + B * p.lens[doc] / avg));
-        const prev = top2.get(doc);
-        if (!prev || c > prev.c) top2.set(doc, { c, w, rare: a.df <= rareMax });
+        const prev = top.get(doc);
+        if (!prev || c > prev.c) top.set(doc, { c, w, rare: a.df <= rareMax });
       }
     }
-    for (const [doc, v] of top2) {
+    for (const [doc, v] of top) {
       const s = acc.get(doc) ?? { score: 0, matched: 0, evidence: 0, rare: 0 };
       s.score += v.c;
       s.matched++;
@@ -806,7 +806,12 @@ function rankItems(items, query, now) {
       acc.set(doc, s);
     }
   }
-  if (!acc.size) return [];
+  return acc.size ? { pool, small, terms: terms2, long, total, best, acc } : null;
+}
+function rankItems(items, query, now) {
+  const t = tally(items, query);
+  if (!t) return [];
+  const { pool, small, terms: terms2, long, total, best, acc } = t;
   if (small) {
     const least = terms2.length <= 2 ? 1 : 2;
     return [...acc].filter(([, s]) => s.matched >= least).map(([doc, s]) => {
@@ -829,6 +834,41 @@ function rankItems(items, query, now) {
     const item = pool[k.doc];
     return { item, score: k.s.score * recency(item.created, now), matched: k.s.matched };
   }).sort((a, b) => b.score - a.score);
+}
+function wordsOf(i) {
+  const hit = words2.get(i);
+  if (hit) return hit;
+  const out = new Set(tokens(itemText(i)));
+  words2.set(i, out);
+  return out;
+}
+function twins(a, b) {
+  const x = wordsOf(a);
+  const y = wordsOf(b);
+  let shared2 = 0;
+  for (const t of x) if (y.has(t)) shared2++;
+  return shared2 / Math.max(1, x.size + y.size - shared2) >= TWIN_JACCARD && shared2 / Math.max(1, Math.min(x.size, y.size)) >= TWIN_CONTAINS;
+}
+function farItems(others, query, now, projects, current, shown = [], settings = {}) {
+  const bar = { ...FAR, ...settings };
+  const names = new Map((projects ?? []).map((p) => [p.key, namesOf(p)]));
+  const notes = (others ?? []).filter((i) => i && i.project && i.project !== current && portable(i, names.get(i.project) ?? namesOf({ key: i.project, names: [] })));
+  const t = tally(notes, query);
+  if (!t) return [];
+  const hits = [];
+  for (const [doc, s] of t.acc) {
+    const item = t.pool[doc];
+    if (s.matched < Math.min(bar.twice, bar.match) || (t.total ? s.evidence / t.total : 0) < bar.cover) continue;
+    if (s.matched < bar.match && !notes.some((n) => n.project !== item.project && twins(n, item))) continue;
+    hits.push({ item, score: s.score * recency(item.created, now), matched: s.matched });
+  }
+  const out = [];
+  for (const h of hits.sort((a, b) => b.score - a.score || (a.item.id < b.item.id ? -1 : 1))) {
+    if (out.length >= FAR_SHOWN) break;
+    if ([...shown, ...out.map((o) => o.item)].some((i) => i.kind === "card" && twins(i, h.item))) continue;
+    out.push(h);
+  }
+  return out;
 }
 function sessionOf(i) {
   return i.origin?.session ? `${i.origin.agent}${i.origin.session}` : null;
@@ -860,7 +900,15 @@ function namedProjects(query, projects, current) {
   }
   return out;
 }
-var DAY, MIN_MATCH, SHORT_TERMS, BAR, COVER, COMMON, UNKNOWN, LONG_MATCH, LONG_RARE, RARE, LONG_BAR, STAND, REL, SYN, TYPO_MIN, SMALL_POOL, CHAT, pools, KEEP_POOLS;
+function portable(item, names) {
+  if (!item || item.kind !== "card" || item.held || item.folded) return false;
+  if (item.body.changed?.length || item.body.files?.length) return false;
+  const text = itemText(item);
+  if (PATH.test(text) || FILE2.test(text)) return false;
+  const plain2 = ` ${plainWords(text)} `;
+  return !(names ?? []).some((name) => name.length >= 2 && plain2.includes(` ${name} `));
+}
+var DAY, MIN_MATCH, SHORT_TERMS, BAR, COVER, COMMON, UNKNOWN, LONG_MATCH, LONG_RARE, RARE, LONG_BAR, STAND, REL, SYN, TYPO_MIN, SMALL_POOL, CHAT, pools, KEEP_POOLS, FAR, TWIN_JACCARD, TWIN_CONTAINS, FAR_SHOWN, words2, PATH, FILE2;
 var init_rank = __esm({
   "core/src/rank.ts"() {
     "use strict";
@@ -887,6 +935,13 @@ var init_rank = __esm({
     );
     pools = [];
     KEEP_POOLS = 8;
+    FAR = { match: 4, twice: 3, cover: 0.4 };
+    TWIN_JACCARD = 0.45;
+    TWIN_CONTAINS = 0.7;
+    FAR_SHOWN = 2;
+    words2 = /* @__PURE__ */ new WeakMap();
+    PATH = /(?:^|[\s"'`(<[])(?:~|\.{1,2}|[a-z]:)?[\\/][\w.-]+|(?=[\w.-]*[a-z])[\w.-]+[\\/][\w.-]+[\\/]|[\w.-]{2,}[\\/](?![\w.-])|[\w.-]+[\\/][\w-]*[._][\w.-]+|[\w-]*[._][\w.-]*[\\/][\w.-]+/i;
+    FILE2 = /(?:^|[^\w.])(?:\.[a-z][\w-]+|(?![A-Z][A-Za-z0-9]*\.js\b)[\w-]{2,}\.[a-z][a-z0-9]{0,4})(?![\w.])/;
   }
 });
 
@@ -912,7 +967,7 @@ function sentence(s) {
   const b = bare(s);
   return b ? `${b}.` : "";
 }
-function words2(s) {
+function words3(s) {
   return `"${(s ?? "").replace(/\s+/g, " ").replace(/"/g, "'").trim()}"`;
 }
 function quote(fields, max) {
@@ -953,7 +1008,7 @@ function handoffFields(i, where) {
   const b = i.body;
   const out = [`${day(i.created)} ${agentOf(i)} handoff${where}.`];
   if (b.auto) {
-    out.push(`The person wrote to that session ${words2(b.goal)}.`);
+    out.push(`The person wrote to that session ${words3(b.goal)}.`);
     if (b.done) out.push(`Reply ${sentence(b.done)}`);
     if (b.next) out.push(`Still open ${sentence(b.next)}`);
     return [out.join(" ")];
@@ -976,7 +1031,7 @@ function block(i, where = "") {
   return { id: i.id, text: quote(itemFields(i, where), RESULT_CHARS) };
 }
 function autoText(b) {
-  const head = [`the person wrote to that session: ${words2(b.goal)}`, `scope: ${SCOPE}`];
+  const head = [`the person wrote to that session: ${words3(b.goal)}`, `scope: ${SCOPE}`];
   const open2 = `still open: ${b.next ?? ""}`;
   const tail = [];
   if (b.blockers?.length) tail.push(`blockers: ${b.blockers.join(", ")}`);
@@ -1142,6 +1197,11 @@ function recall(input2) {
         shown.add(h.item.id);
         earlier.push(block(h.item, where));
       }
+    }
+    const strangers = (input2.others ?? []).filter((i) => i && fresh(i) && !shown.has(i.id));
+    for (const h of farItems(strangers, query, now, input2.projects ?? [], project, live.filter((i) => shown.has(i.id)), input2.far)) {
+      shown.add(h.item.id);
+      earlier.push(block(h.item, ` in ${nameOf(h.item.project, "another-project")}`));
     }
   }
   sections.push({ title: "EARLIER", blocks: earlier });
@@ -1969,6 +2029,8 @@ __export(src_exports, {
   DAY: () => DAY,
   DROPPED: () => DROPPED,
   EMPTY_RECALL: () => EMPTY_RECALL,
+  FAR: () => FAR,
+  FAR_SHOWN: () => FAR_SHOWN,
   FIRST_CHARS: () => FIRST_CHARS,
   FOLD_AT: () => FOLD_AT,
   FOOTER: () => FOOTER,
@@ -2011,6 +2073,8 @@ __export(src_exports, {
   TOPICS: () => TOPICS,
   TOPIC_CHARS: () => TOPIC_CHARS,
   TURNED_DOWN: () => TURNED_DOWN,
+  TWIN_CONTAINS: () => TWIN_CONTAINS,
+  TWIN_JACCARD: () => TWIN_JACCARD,
   TYPO_MIN: () => TYPO_MIN,
   UNKNOWN: () => UNKNOWN,
   addedLines: () => addedLines,
@@ -2024,6 +2088,7 @@ __export(src_exports, {
   decideRule: () => decideRule,
   droppedAt: () => droppedAt,
   eventKey: () => eventKey,
+  farItems: () => farItems,
   fit: () => fit,
   foldCard: () => foldCard,
   foldPlan: () => foldPlan,
@@ -2046,6 +2111,7 @@ __export(src_exports, {
   oneEdit: () => oneEdit,
   overlap: () => overlap,
   plainWords: () => plainWords,
+  portable: () => portable,
   projectName: () => projectName,
   quietPrompt: () => quietPrompt,
   rankItems: () => rankItems,
@@ -2354,15 +2420,17 @@ function toItem(r) {
 function newer(a, b) {
   return b.created - a.created || (b.id < a.id ? -1 : b.id > a.id ? 1 : 0);
 }
-var SCHEMA, ADDED, PUT_COLUMNS, STAMP, PUT, TABLES, Store;
+var NOTE, SCHEMA, ADDED, PUT_COLUMNS, STAMP, PUT, TABLES, Store;
 var init_store = __esm({
   "service/src/store.ts"() {
     "use strict";
     init_src();
+    NOTE = "kind = 'card' AND folded = 0 AND json_extract(body, '$.changed') IS NULL";
     SCHEMA = [
       "CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, project TEXT, kind TEXT, body TEXT, origin TEXT, flags TEXT, held INTEGER, pinned INTEGER, folded INTEGER, created INTEGER, bytes INTEGER, updated INTEGER, taken INTEGER) WITHOUT ROWID",
       "CREATE INDEX IF NOT EXISTS items_project_created ON items(project, created)",
       "CREATE INDEX IF NOT EXISTS items_rules ON items(kind) WHERE kind = 'rule'",
+      `CREATE INDEX IF NOT EXISTS items_notes ON items(project, created) WHERE ${NOTE}`,
       "CREATE TABLE IF NOT EXISTS events(session TEXT, key TEXT, t TEXT, at INTEGER, text TEXT, path TEXT, ok INTEGER, flags TEXT, PRIMARY KEY(session, key)) WITHOUT ROWID",
       "CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, agent TEXT, model TEXT, project TEXT, start INTEGER, last INTEGER, primed INTEGER, grant_id TEXT, n INTEGER) WITHOUT ROWID",
       "CREATE TABLE IF NOT EXISTS projects(key TEXT PRIMARY KEY, name TEXT, created INTEGER) WITHOUT ROWID",
@@ -2431,6 +2499,9 @@ var init_store = __esm({
       walk(project, after2, limit) {
         if (!after2) return this.projectItems(project, limit);
         return this.q("SELECT * FROM items WHERE project = ? AND folded = 0 AND (created, id) < (?, ?) ORDER BY created DESC, id DESC LIMIT ?", project, after2.created, after2.id, limit).map(toItem);
+      }
+      notes(project, limit) {
+        return this.q(`SELECT * FROM items WHERE ${NOTE} AND project = ? AND held = 0 ORDER BY created DESC LIMIT ?`, project, limit).map(toItem);
       }
       rules() {
         return this.q("SELECT * FROM items WHERE kind = 'rule'").map(toItem);
@@ -2582,7 +2653,7 @@ function keep(m, k, v, cap) {
   while (m.size > cap) m.delete(m.keys().next().value);
   return v;
 }
-var MINUTE, DAY3, LIVE2, AGENT_LIVE, SAME_GRANT_WAIT, KEEP_EVENTS, EVENTS_PER_SESSION, POOL, SPACE_ITEMS, READS_KEPT, POOLS_KEPT, SESSIONS_KEPT, EVENT_SESSIONS_KEPT, WALK_PAGE, OWN_TOOL, PATH_MAX, ID_MAX, MAX_PROJECTS, ROW, STOP_CHARS, SUMMARY_CHARS, PROMPT_KEPT, PROMPT_LONG, COMMAND_CHARS, PLACEHOLDER, FAILED2, NOT_STATED, SAME_CARD, ADDED_CARD, NOTHING_NEW, KEPT_FLAGS, NOTE_ID, NOTE_PROJECT, AUTO_RULES, TYPED_WINDOW, Engine;
+var MINUTE, DAY3, LIVE2, AGENT_LIVE, SAME_GRANT_WAIT, KEEP_EVENTS, EVENTS_PER_SESSION, POOL, SPACE_ITEMS, READS_KEPT, POOLS_KEPT, NOTES, NOTES_EACH, SESSIONS_KEPT, EVENT_SESSIONS_KEPT, WALK_PAGE, OWN_TOOL, PATH_MAX, ID_MAX, MAX_PROJECTS, ROW, STOP_CHARS, SUMMARY_CHARS, PROMPT_KEPT, PROMPT_LONG, COMMAND_CHARS, PLACEHOLDER, FAILED2, NOT_STATED, SAME_CARD, ADDED_CARD, NOTHING_NEW, KEPT_FLAGS, NOTE_ID, NOTE_PROJECT, AUTO_RULES, TYPED_WINDOW, Engine;
 var init_engine = __esm({
   "service/src/engine.ts"() {
     "use strict";
@@ -2600,6 +2671,8 @@ var init_engine = __esm({
     SPACE_ITEMS = 1500;
     READS_KEPT = 200;
     POOLS_KEPT = 4;
+    NOTES = 96;
+    NOTES_EACH = 12;
     SESSIONS_KEPT = 100;
     EVENT_SESSIONS_KEPT = 8;
     WALK_PAGE = 16;
@@ -2635,6 +2708,7 @@ var init_engine = __esm({
       page;
       pools = /* @__PURE__ */ new Map();
       rulesCache = null;
+      notesCache = null;
       nameCache = null;
       resolved = /* @__PURE__ */ new Map();
       projectKeys = /* @__PURE__ */ new Set();
@@ -2669,6 +2743,7 @@ var init_engine = __esm({
       forget() {
         this.pools.clear();
         this.rulesCache = null;
+        this.notesCache = null;
         this.nameCache = null;
         this.resolved.clear();
         this.projectKeys.clear();
@@ -2827,6 +2902,7 @@ var init_engine = __esm({
       }
       putItem(item, at2 = this.now(), taken = false) {
         this.store.put(item, at2, taken);
+        if (item.project !== this.notesCache?.project) this.notesCache = null;
         for (const [key, list] of [...this.pools]) {
           const at3 = list.findIndex((i) => i.id === item.id);
           if (key !== item.project || item.folded) {
@@ -2847,6 +2923,7 @@ var init_engine = __esm({
       removeItem(item) {
         const n = this.store.remove(item.id);
         this.pools.delete(item.project);
+        this.notesCache = null;
         if (this.rulesCache) this.rulesCache = this.rulesCache.filter((r) => r.id !== item.id);
         return n;
       }
@@ -2944,6 +3021,7 @@ var init_engine = __esm({
         });
         this.pools.clear();
         this.rulesCache = null;
+        this.notesCache = null;
         this.limits.setBytes(total);
         this.limits.setFolded(total);
         this.push({ type: "reset" });
@@ -2976,6 +3054,13 @@ var init_engine = __esm({
         const hit = this.pools.get(project);
         if (hit) return keep(this.pools, project, hit, POOLS_KEPT);
         return keep(this.pools, project, this.store.projectItems(project, POOL), POOLS_KEPT);
+      }
+      notes(project) {
+        if (this.notesCache?.project === project) return this.notesCache.items;
+        const keys = this.names().map((p) => p.key).filter((key) => key !== project);
+        const each = Math.max(1, Math.min(NOTES_EACH, Math.floor(NOTES / Math.max(1, keys.length))));
+        this.notesCache = { project, items: keys.flatMap((key) => this.store.notes(key, each)) };
+        return this.notesCache.items;
       }
       rulesList() {
         this.rulesCache ??= this.store.rules();
@@ -3024,6 +3109,7 @@ var init_engine = __esm({
         const liveOfGrant = new Set(live.filter((s) => s.grant === o.grant).map((s) => `s-${s.sid}`));
         const seen = this.deliveredFor(o.reader);
         let items = [];
+        let others = [];
         let projects = [];
         const ids = o.ids?.length ? o.ids : void 0;
         if (!o.rulesOnly) {
@@ -3031,6 +3117,7 @@ var init_engine = __esm({
             items = this.pool(o.project);
             projects = this.names();
             for (const key of namedProjects(query, projects, o.project)) items = items.concat(this.pool(key));
+            if (query && !ids) others = this.notes(o.project);
           } else if (this.pools.has(o.project)) {
             items = this.pool(o.project);
           } else {
@@ -3043,6 +3130,7 @@ var init_engine = __esm({
         const res = recall({
           project: o.project,
           items: pool,
+          others,
           projects,
           query,
           first: o.first,
@@ -3217,15 +3305,15 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
       typed(c, clean2, now) {
         if (clean2.held || clean2.flags.length || !this.rulesAuto()) return false;
         const body = clean2.body;
-        const words3 = plainWords(body.words);
-        if (words3.length < RULE_MIN || words3.length > RULE_MAX) return false;
+        const words4 = plainWords(body.words);
+        if (words4.length < RULE_MIN || words4.length > RULE_MAX) return false;
         const rules = this.rulesList().map((r) => ({ body: r.body, created: r.created }));
         if (rules.some((r) => r.body.status === "off" && ruleLine(r.body) === ruleLine(body))) return false;
         if (rules.filter((r) => r.body.proof === "typed" && now - r.created < DAY3).length >= RULES_AUTO_PER_DAY) return false;
         const since = now - TYPED_WINDOW;
         for (const { id } of this.store.q("SELECT id FROM sessions WHERE grant_id = ? AND last >= ?", c.grant, since - MINUTE)) {
           for (const r of this.eventCache.get(id) ?? this.store.sessionEvents(id)) {
-            if (r.t === "prompt" && r.ok === 1 && r.at >= since && r.text && ` ${plainWords(r.text)} `.includes(` ${words3} `)) return true;
+            if (r.t === "prompt" && r.ok === 1 && r.at >= since && r.text && ` ${plainWords(r.text)} `.includes(` ${words4} `)) return true;
           }
         }
         return false;
@@ -3685,6 +3773,7 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         this.recountExtra();
         this.pools.clear();
         this.rulesCache = null;
+        this.notesCache = null;
         this.nameCache = null;
         this.resolved.clear();
         this.projectKeys.clear();
@@ -4230,15 +4319,15 @@ async function run() {
       const late = !hears(host, "UserPromptSubmit") && known2;
       const key = `asked:${a.session}`;
       const now = Date.now();
-      const words3 = () => clean2(stripOwn2(stripPrivate2(a.prompt ?? "")), ASKED_CHARS);
+      const words4 = () => clean2(stripOwn2(stripPrivate2(a.prompt ?? "")), ASKED_CHARS);
       const note = (prefix, age) => {
         for (const row of engine.store.q("SELECT k, v FROM meta WHERE k >= ? AND k < ?", `${prefix}:`, `${prefix};`)) {
           if (now - JSON.parse(row.v).at > age) engine.store.dropMeta(row.k);
         }
-        if (a.prompt) engine.store.setMeta(`${prefix}:${a.session}`, { at: now, prompt: words3() });
+        if (a.prompt) engine.store.setMeta(`${prefix}:${a.session}`, { at: now, prompt: words4() });
       };
       if (event === "UserPromptSubmit" && repeats(host) && known2 && a.prompt) {
-        if (engine.store.meta(`said:${a.session}`, null)?.prompt === words3()) return "";
+        if (engine.store.meta(`said:${a.session}`, null)?.prompt === words4()) return "";
         note("said", SAID);
       }
       if (event === "UserPromptSubmit" && late) {
