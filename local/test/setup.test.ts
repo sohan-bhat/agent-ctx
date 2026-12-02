@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test as plainTest } from 'node:test';
 import { toolList } from '../../service/src/mcp.ts';
-import { plan, type Agent, type Paths } from '../src/install.ts';
+import { WORDS, plan, slash, slashed, type Agent, type Paths } from '../src/install.ts';
 import { BANNED, MAIN, ROOT, one, place, preload, run, server, type Ran } from './kit.ts';
 
 type Form = 'curl' | 'npx';
@@ -52,8 +52,8 @@ function section(text: string, title: string): string {
 }
 
 function table(text: string): Row[] {
-  const lines = text.split('\n').filter((line) => line.startsWith('|'));
-  assert.equal(lines.filter((line) => /^\|(-+\|)+$/.test(line)).length, 1, 'the document has one table');
+  const lines = section(text, 'What is written').split('\n').filter((line) => line.startsWith('|'));
+  assert.equal(lines.filter((line) => /^\|(-+\|)+$/.test(line)).length, 1, 'the section has one table');
   return lines.slice(2).map((line) => {
     const [, owner, files, cell] = line.split('|').map((part) => part.trim());
     return { owner, files: spans(files), cell };
@@ -157,7 +157,7 @@ test('the setup document names the program files, the status command, the mirror
     const go = (args: string[]): Ran => (form === 'npx' ? run(MAIN, args, where) : one(args, where));
     const shown = (line: string): string => line.split(where.AGENT_CTX_HOME).join(MEMORY).split(where.HOME).join('~');
     const said = (args: string[]): string[] => shown(go(args).out).trimEnd().split('\n');
-    const status = /^Type (.+ status) to see what is connected\.$/.exec(said(['install', '--yes']).at(-1) ?? '')?.[1] ?? '';
+    const status = /^An agent checks the result with (.+ status)\.$/.exec(said(['install', '--yes']).at(-1) ?? '')?.[1] ?? '';
     assert.ok(status && blocks(text).includes(status), `${form} ${status}`);
     assert.deepEqual(files(`The program after the ${form} line`), readdirSync(join(where.AGENT_CTX_HOME, 'app')).map((name) => `${MEMORY}/app/${name}`).sort());
     await server(where, 'cursor', [['recall', { folder: '/work/kiln' }]], form === 'npx' ? [] : preload(where));
@@ -166,7 +166,7 @@ test('the setup document names the program files, the status command, the mirror
     assert.equal(forms.length, 4, forms.join());
     assert.deepEqual(unique(spans(text).filter((span) => /^mirror o/.test(span))), unique(forms));
     const gone = said(['uninstall', '--yes']);
-    assert.ok(spans(text).includes(gone.at(-1)?.replace('To delete the memory, type ', '') ?? ''), gone.at(-1));
+    assert.ok(spans(text).includes(gone.at(-1)?.replace('To delete the memory as well, ask an agent to run ', '') ?? ''), gone.at(-1));
     assert.deepEqual([existsSync(join(where.AGENT_CTX_HOME, 'app')), existsSync(join(where.AGENT_CTX_HOME, 'memory.db'))], [false, true]);
   }
   assert.ok(read('local/src/db.ts').includes("process.env.AGENT_CTX_HOME || join(homedir(), '.agent-ctx')"));
@@ -175,7 +175,7 @@ test('the setup document names the program files, the status command, the mirror
   const inner = [...read('local/src/main.ts').matchAll(/args\[0\] === '([a-z]+)'/g)].map((m) => m[1]);
   const after = code(text).flatMap((line) => [...line.matchAll(/agent-ctx(?:\.mjs)? ([a-z]+)\b/g)].map((m) => m[1]));
   const bare = spans(section(text, 'Other commands')).filter((span) => /^[a-z]+( [A-Za-z]+)*$/.test(span) && !OTHER_PROGRAMS.includes(span)).map((span) => span.split(' ')[0]);
-  assert.equal(commands.length, 8, commands.join());
+  assert.equal(commands.length, 9, commands.join());
   for (const word of [...after, ...bare]) assert.ok(commands.includes(word) || inner.includes(word), `${word} is no command`);
   for (const word of commands) assert.ok(after.includes(word) || bare.includes(word), `${word} is missing`);
   const sources = SOURCES.map(read).join('\n');
@@ -185,10 +185,25 @@ test('the setup document names the program files, the status command, the mirror
 test('every line of the setup document outside code passes the wording check and the Markdown stays plain', () => {
   const text = guide();
   for (const line of prose(text)) assert.equal(BANNED.exec(line.replace(/`[^`\n]+`/g, 'CODE')), null, line);
-  assert.equal(/```|~~~|!\[|<[a-z]|\*\*|__|^\s*[-*+] /m.exec(text), null);
+  assert.equal(/```|~~~|!\[|<[a-z]|\*\*|__|^\s*[-*+] /m.exec(text.replace(/`[^`\n]+`/g, 'CODE')), null);
   assert.equal(/[^\n\x20-\x7e]/.exec(text), null);
   assert.equal(text.split('\n').filter((line) => /^\d+\. /.test(line)).length >= 3, true);
   assert.equal(text.endsWith('\n') && !text.endsWith('\n\n'), true);
+});
+
+test('the setup document has one row per agent with the exact slash text of the install for each of the seven words', () => {
+  const rows = section(guide(), 'Slash commands').split('\n').filter((line) => line.startsWith('|')).slice(2).map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
+  const home = '/home/person';
+  const names = (Object.entries(NAMES) as [Agent, string][]).flatMap(([agent, name]): [Agent, string, string][] => (agent === 'claude-code' ? [[agent, `${name} after the npx line`, '/opt/node/bin/node'], [agent, `${name} after the curl line`, '']] : [[agent, name.startsWith('the ') ? lead(name) : name, '']]));
+  assert.deepEqual(rows.map((row) => row[0]), names.map(([, name]) => name));
+  assert.deepEqual(section(guide(), 'Slash commands').split('\n').find((line) => line.startsWith('| Agent'))?.split('|').slice(2, -2).map((cell) => cell.trim()), [...WORDS]);
+  for (const [n, [agent, name, node]] of names.entries()) {
+    const p: Paths = { home, app: join(home, '.agent-ctx', 'app', node ? 'agent-ctx.mjs' : 'agent-ctx'), node, platform: 'linux' };
+    assert.deepEqual(rows[n].slice(1, 8), WORDS.map((word) => (slash(agent, p, word) === null ? 'none' : `\`${slash(agent, p, word)}\``)), name);
+    const folder = slashed([agent], p, true)[0]?.file.split(home).join('~') ?? '';
+    const place = spans(rows[n][8])[0] ?? '';
+    assert.equal(folder === '' ? place === '' || node !== '' : folder.startsWith(`${place}/`), true, `${name} ${folder} ${place}`);
+  }
 });
 
 test('the pages workflow publishes the setup document and starts on a change to that document, and the README has the prompt with the published address', () => {

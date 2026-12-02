@@ -4,15 +4,13 @@ agent-ctx is one memory on your computer, shared by the agents you use. Nineteen
 
 ## Install
 
-Paste the line below into any coding agent, and the agent does the whole setup alone from the document in that line.
+Paste the line below into any coding agent, and the agent does the whole setup alone from the document in that line. You type no command in a terminal, neither for the setup nor later.
 
     Follow https://sohanbhat.me/agent-ctx/setup.md
 
-On macOS and Linux, paste the line below into a terminal. No Node is needed, and one program is placed at `~/.agent-ctx/app/agent-ctx`.
+The agent runs one of the two lines below, the first on macOS and Linux with no Node, where one program is placed at `~/.agent-ctx/app/agent-ctx`, and the second with Node 22.16 or newer.
 
     curl -fsSL https://sohanbhat.me/agent-ctx/install.sh | sh
-
-With Node 22.16 or newer, the line below gives the same result.
 
     npx -y github:sohan-bhat/agent-ctx
 
@@ -20,26 +18,25 @@ Every agent found on the computer is connected, and each change is printed in on
 
 ## Commands
 
-    ~/.agent-ctx/app/agent-ctx install      connect every agent found on this computer
-    ~/.agent-ctx/app/agent-ctx status       the memory file and the connected agents
-    ~/.agent-ctx/app/agent-ctx rules        the active and pending rules, with accept ID, reject ID, off ID and auto on
-    ~/.agent-ctx/app/agent-ctx page         the memory in your browser, with the rules and the agents
-    ~/.agent-ctx/app/agent-ctx mirror       a copy of the memory in a folder or repository of your own
-    ~/.agent-ctx/app/agent-ctx uninstall    take agent-ctx out and keep the memory
+Each command is a slash command that you type inside an agent, with the same seven words in every agent.
 
-After an install through npx, type `node ~/.agent-ctx/app/agent-ctx.mjs` in place of `~/.agent-ctx/app/agent-ctx`. A standing rule that an agent proposes stays pending until you accept the rule at a terminal or on the memory page. On accept you choose between all projects and the one project of the rule, whatever the agent proposed. With `rules auto on`, a rule in words you typed in a prompt is kept for all projects with no question. A note from another project appears in a recall only when that project is named in the prompt, or when the match is far above the usual bar and no file or folder of that project is named in the note.
+    status       the version, the memory file with the size, the counts and the connected agents
+    memory       the memory page in your browser, with the rules, the map and the automatic mode
+    rules        the active and the pending rules, and the memory page when a rule is pending
+    continue     pick up the work where another agent stopped
+    save         save a checkpoint and a handoff for the next agent now
+    mirror       a copy of the memory in a private repository or a synced folder of your own
+    uninstall    take agent-ctx out of every agent and keep the memory
+
+The form is `/agent-ctx:memory` in Claude Code and Gemini CLI, `$agent-ctx-memory` in Codex, `/prompt memory` in goose and `/agent-ctx-memory` in the other agents, and the table in docs/setup.md has the exact text for each agent. A standing rule that an agent proposes stays pending until you accept the rule, in the question of the agent or on the memory page. On accept you choose between all projects and the one project of the rule, whatever the agent proposed. With the automatic mode on, a rule in words you typed in a prompt is kept for all projects with no question, and the switch for that mode is on the memory page. A note from another project appears in a recall only when that project is named in the prompt, or when the match is far above the usual bar and no file or folder of that project is named in the note.
 
 ## Remove
 
-    ~/.agent-ctx/app/agent-ctx uninstall
-
-Every entry of the install is taken out and the memory is kept. The last printed line is the command for deleting the memory.
+Type the slash command with the word uninstall in any connected agent. Every entry of the install is taken out and the memory is kept. The last printed line names the command for deleting the memory as well, which the agent runs when you ask.
 
 ## Mirror
 
-    ~/.agent-ctx/app/agent-ctx mirror on github
-
-No mirror exists until you turn one on. The line above keeps a copy of the memory in a private repository named agent-ctx-memory in your own GitHub account, through the `gh` program. `mirror on icloud` and `mirror on FOLDER` use a synced folder. A new computer is filled from the copy with `restore`.
+No mirror exists until you turn one on with the slash command for mirror. The agent asks where the copy lives, and with GitHub the copy is kept in a private repository named agent-ctx-memory in your own GitHub account, through the `gh` program. iCloud Drive and any synced folder are the other two places. A new computer is filled from the copy when you ask an agent for a restore.
 
 ## Memory
 
@@ -52,7 +49,7 @@ Every number below was measured on 2026-11-28 with version 0.3.1 on a laptop wit
 | What | Result | Command |
 |---|---|---|
 | A second session of Claude Code that got only the word continue | did step 2 of a task of 3 steps, from 1 stored handoff | `node local/e2e.mjs 2` |
-| A rule proposed by an agent | changed nothing while pending, and was followed after `rules accept` at a terminal | `node local/e2e.mjs 3` |
+| A rule proposed by an agent | changed nothing while pending, and was followed after the person accepted the rule | `node local/e2e.mjs 3` |
 | Notes written by 3 hook lanes and 2 open servers at the same moment | 150 of 150 stored | `node local/e2e.mjs 5` |
 | Memory file with 500 notes | 416 KB | `node local/e2e.mjs speed` |
 | Memory handed to a new session at the first prompt, out of those 500 notes | 1,565 characters, roughly 400 tokens at four characters per token | `node local/e2e.mjs speed` |

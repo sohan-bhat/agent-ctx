@@ -305,7 +305,7 @@ test('a deleted memory is filled again by restore with a new device name, and a 
   const back = cli(a, 'restore', shared);
   assert.deepEqual([back.code, back.err], [0, '']);
   assert.deepEqual(said(back).slice(0, 4), [`The memory of this computer is filled from the mirror in ${shared}.`, 'This computer gets a new device name in the mirror, and every rule arrives as pending.', WRITTEN, `3 items were restored from ${shared}.`]);
-  assert.match(said(back)[4], / rules to read each pending rule\.$/);
+  assert.match(said(back)[4], /^Each pending rule is listed on the memory page, which opens with the agent-ctx slash command memory\.$/);
   assert.deepEqual(items(a).map((i) => [i.id, i.kind, i.project, i.kind === 'rule' ? '' : i.body]), before.map((i) => [i.id, i.kind, i.project, i.kind === 'rule' ? '' : i.body]));
   assert.deepEqual([rule(items(a).find((i) => i.id === id)).status, rule(before.find((i) => i.id === id)).status], ['pending', 'active']);
   const now = meta<State>(a, 'mirror');
