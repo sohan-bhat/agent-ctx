@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CALL_CHARS, FIRST_CHARS, FOLD_AT, ITEM_BYTES, RESULT_CHARS, RULES_AUTO_PER_DAY, RULES_SHOWN, RULE_MAX, RULE_MIN, RULE_PROMPT_MAX, STORE_BYTES, bytes, clean, cleanRemote, cut, fit, folderName, itemBytes, itemText, newItem, projectName, resolveProject, type CardBody, type HandoffBody, type Item, type Known, type Origin, type RuleBody } from '../src/model.ts';
 import { DROPPED, redact } from '../src/redact.ts';
-import { PENDING, decideRule, readRule, ruleLine } from '../src/model.ts';
+import { PENDING, TURNED_DOWN, decideRule, readRule, ruleLine } from '../src/model.ts';
 import * as core from '../src/index.ts';
 
 const at = Date.parse('2026-11-10T09:00:00Z');
@@ -247,6 +247,16 @@ test('a rule becomes active only on the page or by an accepted question in the a
   assert.equal(decideRule({ via: 'import', accepted: true }).status, 'pending');
 });
 
+test('the answer of the person in the agent decides the scope, and a rule turned down in the agent is stored as off', () => {
+  assert.equal(decideRule({ via: 'tool', accepted: true, scope: 'project' }).reason, 'The person accepted this exact rule in the agent for this project only, so the rule is active.');
+  assert.equal(decideRule({ via: 'tool', accepted: true, scope: 'all' }).reason, 'The person accepted this exact rule in the agent for all projects, so the rule is active.');
+  assert.equal(decideRule({ via: 'tool', accepted: true }).reason, 'The person accepted this exact rule in the agent for all projects, so the rule is active.');
+  const down = decideRule({ via: 'tool', refused: true });
+  assert.deepEqual([down.status, down.proof, down.reason], ['off', undefined, TURNED_DOWN]);
+  assert.equal(TURNED_DOWN, 'The person turned this rule down, so the rule stays off.');
+  for (const via of ['hook', 'import'] as const) assert.equal(decideRule({ via, refused: true }).status, 'pending', via);
+});
+
 test('no decision ever gives proof hook', () => {
   for (const via of ['hook', 'tool', 'page', 'import'] as const) for (const accepted of [undefined, true, false]) assert.notEqual(decideRule({ via, accepted }).proof, 'hook');
 });
@@ -265,7 +275,7 @@ test('a stored rule with proof hook reads as pending, and other rules read uncha
 });
 
 test('every reason is one plain sentence pair without colons, semicolons, dashes or parentheses', () => {
-  const reasons = [decideRule({ via: 'tool' }), decideRule({ via: 'page' }), decideRule({ via: 'tool', accepted: true })].map((r) => r.reason);
+  const reasons = [decideRule({ via: 'tool' }), decideRule({ via: 'page' }), decideRule({ via: 'tool', accepted: true }), decideRule({ via: 'tool', accepted: true, scope: 'project' }), decideRule({ via: 'tool', refused: true })].map((r) => r.reason);
   for (const r of reasons) assert.match(r, /^[A-Z0-9][^:;()–—]*\.$/, r);
 });
 

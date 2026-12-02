@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { strToU8, zipSync } from 'fflate';
-import { projectName, type HandoffBody, type Item } from '../../core/src/index.ts';
+import { projectName, type HandoffBody, type Item, type RuleBody } from '../../core/src/index.ts';
 import type { ItemView, Me, Result, Space } from './engine.ts';
 import { TOOL_CHARS } from './mcp.ts';
 import type { AgentRow } from './store.ts';
@@ -15,7 +15,7 @@ export interface PageMemory {
   putBack(id: string): Promise<ItemView | null>;
   remove(id: string): Promise<boolean>;
   addRule(a: { text: string; scope: 'project' | 'all'; project?: string }): Promise<Result>;
-  setRule(id: string, status: 'active' | 'off', line?: string): Promise<ItemView | 'changed' | null>;
+  setRule(id: string, status: 'active' | 'off', line?: string, scope?: RuleBody['scope']): Promise<ItemView | 'changed' | 'placeless' | null>;
   mergeProjects(from: string, into: string): Promise<boolean>;
   exportAll(): Promise<Uint8Array>;
 }
@@ -103,9 +103,11 @@ export function pageApi<B extends object>(door: Door<B>): Hono<PageEnv<B>> {
   api.post('/rules/:id', async (c) => {
     const i = id(c.req.param('id'));
     const b = await body(c.req.raw);
-    if (!i || !b || (b.status !== 'active' && b.status !== 'off') || (b.line !== undefined && typeof b.line !== 'string')) return err(400, 'Send status as active or off, and the line you saw.');
-    const item = await person(c).setRule(i, b.status, b.line as string | undefined);
+    const scoped = b?.scope === undefined || b.scope === 'all' || b.scope === 'project';
+    if (!i || !b || !scoped || (b.status !== 'active' && b.status !== 'off') || (b.line !== undefined && typeof b.line !== 'string')) return err(400, 'Send status as active or off, the line you saw, and scope as all or project.');
+    const item = await person(c).setRule(i, b.status, b.line as string | undefined, b.scope as RuleBody['scope'] | undefined);
     if (item === 'changed') return err(409, 'This rule changed. Read the rule again before you accept.');
+    if (item === 'placeless') return err(400, 'No project is stored with this rule, so the rule is kept for all projects or turned down.');
     return item ? c.json(item) : err(404, 'No such rule.');
   });
 

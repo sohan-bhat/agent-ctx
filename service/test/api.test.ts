@@ -55,6 +55,31 @@ import type { Person } from '../src/person.ts';
       expect((JSON.parse(strFromU8(zip['agent-ctx/rules.jsonl']).trim()) as Item).id).toBe(space.items[0].id);
     });
 
+    test('accept on the page takes the scope the person picks for a pending rule', async () => {
+      const { api, client } = await setup('api-scope');
+      await call(client, 'rule', { folder: '/w/kiln', text: 't', words: 'fire the kiln only on weekdays' });
+      await call(client, 'rule', { folder: '/w/kiln', text: 't', words: 'label every glaze jar with a date', scope: 'project' });
+      await call(client, 'rule', { text: 't', words: 'keep commit subjects short' });
+      await call(client, 'rule', { folder: '/w/kiln', text: 't', words: 'sweep the studio floor each night', scope: 'project' });
+      const rules = ((await (await api('/api/space')).json()) as { items: Item[] }).items.filter((i) => i.kind === 'rule');
+      const id = (word: string) => rules.find((i) => (i.body as RuleBody).words.includes(word))!.id;
+      const here = (await (await api(`/api/rules/${id('weekdays')}`, 'POST', { status: 'active', scope: 'project' })).json()) as Item;
+      expect(here.body as RuleBody).toMatchObject({ status: 'active', scope: 'project', proof: 'page' });
+      expect(here.project).toBe('folder:kiln');
+      const wide = (await (await api(`/api/rules/${id('glaze')}`, 'POST', { status: 'active', scope: 'all' })).json()) as Item;
+      expect(wide.body as RuleBody).toMatchObject({ status: 'active', scope: 'all', proof: 'page' });
+      expect(wide.project).toBe('');
+      const nowhere = await api(`/api/rules/${id('commit')}`, 'POST', { status: 'active', scope: 'project' });
+      expect([nowhere.status, await nowhere.json()]).toEqual([400, { error: 'No project is stored with this rule, so the rule is kept for all projects or turned down.' }]);
+      expect((await api(`/api/rules/${id('commit')}`, 'POST', { status: 'active', scope: 'everywhere' })).status).toBe(400);
+      const plain = (await (await api(`/api/rules/${id('sweep')}`, 'POST', { status: 'active' })).json()) as Item;
+      expect(plain.body as RuleBody).toMatchObject({ status: 'active', scope: 'project' });
+      const elsewhere = (await call(client, 'recall', { folder: '/w/loom' })).text;
+      expect(elsewhere).toContain('label every glaze jar with a date');
+      expect(elsewhere).not.toContain('weekdays');
+      expect(elsewhere).not.toContain('sweep the studio');
+    });
+
     test('a put back item reaches the first recall once under PUT BACK and then leaves the queue', async () => {
       const { api, client } = await setup('api-putback');
       await call(client, 'checkpoint', { folder: '/w/kiln', goal: 'Kiln vent schedule' });

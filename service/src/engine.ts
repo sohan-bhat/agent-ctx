@@ -38,6 +38,7 @@ import {
   type Ev,
   type EvType,
   type HandoffBody,
+  type Answer,
   type Item,
   type Known,
   type Origin,
@@ -54,7 +55,8 @@ export interface Where { repo?: string; folder?: string }
 export interface RecallArgs extends Where { query?: string; dropped?: boolean; ids?: string[] }
 export interface CheckpointArgs extends Where { goal?: string; changed?: string[]; decisions?: string[]; commands?: string[]; dead_ends?: string[]; open?: string[]; key?: string }
 export interface HandoffArgs extends Where { goal?: string; done?: string; next?: string; blockers?: string[]; files?: string[]; check?: string; question?: string; task?: string; key?: string }
-export interface RuleArgs extends Where { text: string; words: string; scope: 'project' | 'all'; key?: string }
+export interface RuleArgs extends Where { text: string; words: string; scope?: 'project' | 'all'; key?: string }
+export type Draft = Result & { line?: string; held?: boolean; placed?: boolean };
 export interface EventArgs { host?: string; event?: string; session?: string; cwd?: string; prompt?: string; tool?: string; file?: string; command?: string; message?: string; summary?: string; reason?: string; source?: string; model?: string }
 export type Part = 'store' | 'recall';
 export type ItemView = Item & { line?: string };
@@ -768,45 +770,50 @@ export class Engine {
     });
   }
 
-  private draftRule(c: Caller, a: RuleArgs, now: number): Result | { project: string; body: RuleBody; clean: Item } {
-    const scope = a.scope === 'project' ? 'project' : 'all';
+  private draftRule(c: Caller, a: RuleArgs, now: number, kept?: RuleBody['scope']): Result | { project: string; body: RuleBody; clean: Item; placed: boolean } {
+    const scope = kept ?? (a.scope === 'project' ? 'project' : 'all');
     const named = (v: unknown) => typeof v === 'string' && v.trim() !== '';
-    if (scope === 'project' && !named(a.repo) && !named(a.folder)) return { ok: false, text: SAY.where };
-    const project = scope === 'all' ? '' : this.project(a, now);
-    if (project === null) return { ok: false, text: this.refusal ?? SAY.where };
+    const placed = named(a.repo) || named(a.folder);
+    if (scope === 'project' && !placed) return { ok: false, text: SAY.where };
+    const found = placed ? this.project(a, now) : '';
+    if (found === null && scope === 'project') return { ok: false, text: this.refusal ?? SAY.where };
+    const project = found ?? '';
     const body: RuleBody = { text: typeof a.text === 'string' ? a.text : '', words: typeof a.words === 'string' ? a.words : '', scope, status: 'pending' };
     try {
-      return { project, body, clean: fit(sanitizeItem(newItem('rule', project, body, this.origin(c, now, 'tool', 'agent', `g-${c.grant}`)))) };
+      return { project, body, clean: fit(sanitizeItem(newItem('rule', project, body, this.origin(c, now, 'tool', 'agent', `g-${c.grant}`)))), placed: project !== '' };
     } catch {
       return { ok: false, text: SAY.clean };
     }
   }
 
-  async ruleDraft(c: Caller, a: RuleArgs): Promise<Result & { line?: string; held?: boolean }> {
+  async ruleDraft(c: Caller, a: RuleArgs): Promise<Draft> {
     return this.measure(async () => {
       const now = this.now();
       const stop = await this.gate(c, now, 'write', a);
       if (stop) return stop;
       const d = this.draftRule(c, a, now);
       if ('ok' in d) return d;
-      return { ok: true, text: '', line: ruleLine(d.clean.body as RuleBody), held: d.clean.held };
+      return { ok: true, text: '', line: ruleLine(d.clean.body as RuleBody), held: d.clean.held, placed: d.placed };
     });
   }
 
-  async rule(c: Caller, a: RuleArgs, seen?: string): Promise<Result> {
+  async rule(c: Caller, a: RuleArgs, seen?: string, answer?: Answer): Promise<Result> {
     return this.measure(async () => {
       const now = this.now();
       const stop = await this.gate(c, now, 'write', a);
       if (stop) return stop;
-      const d = this.draftRule(c, a, now);
+      const d = this.draftRule(c, a, now, answer === 'all' || answer === 'project' ? answer : undefined);
       if ('ok' in d) return d;
-      const accepted = typeof seen === 'string' && !d.clean.held && ruleLine(d.clean.body as RuleBody) === seen;
-      const memo = this.remembered(c, 'rule', d.project, [a.text, a.words, d.body.scope, accepted], a.key, now);
+      const read = typeof seen === 'string' && !d.clean.held && ruleLine(d.clean.body as RuleBody) === seen;
+      const refused = read && answer === 'off';
+      const accepted = read && answer !== 'off' && answer !== 'none';
+      const decision = decideRule({ via: 'tool', accepted, refused, scope: d.body.scope });
+      const project = decision.status === 'active' && d.body.scope === 'all' ? '' : d.project;
+      const memo = this.remembered(c, 'rule', project, [a.text, a.words, d.body.scope, accepted, refused], a.key, now);
       if (memo.hit) return memo.hit;
-      const decision = decideRule({ via: 'tool', accepted });
       const body: RuleBody = { ...d.body, status: decision.status, ...(decision.proof ? { proof: decision.proof } : {}) };
-      const text = decision.status === 'active' ? decision.reason : `Rule saved as pending. The person turns the rule on with Accept at ${this.page?.address() ?? 'the agent-ctx page'}.`;
-      return this.write(c, now, 'rule', d.project, body, accepted ? 'person' : 'agent', memo.marks, text);
+      const text = decision.status === 'pending' ? `Rule saved as pending. The person turns the rule on with Accept at ${this.page?.address() ?? 'the agent-ctx page'}.` : decision.reason;
+      return this.write(c, now, 'rule', project, body, accepted ? 'person' : 'agent', memo.marks, text);
     });
   }
 
@@ -1242,16 +1249,19 @@ export class Engine {
     return r.item ? { ...r, item: view(r.item) } : r;
   }
 
-  async setRule(id: string, status: 'active' | 'off', line?: string): Promise<ItemView | 'changed' | null> {
+  async setRule(id: string, status: 'active' | 'off', line?: string, scope?: RuleBody['scope']): Promise<ItemView | 'changed' | 'placeless' | null> {
     if (status !== 'active' && status !== 'off') return null;
     const cur = this.store.item(id);
     if (!cur || cur.kind !== 'rule') return null;
     if (typeof line === 'string' && ruleLine(cur.body as RuleBody) !== line) return 'changed';
+    const turned = status === 'active' && (cur.body as RuleBody).status !== 'active';
+    if (turned && scope === 'project' && !cur.project) return 'placeless';
     return this.change(id, (i) => {
       if (i.kind !== 'rule') return null;
       const b = i.body as RuleBody;
       const on = status === 'active' && b.status !== 'active';
-      return { ...i, held: status === 'active' ? false : i.held, body: { ...b, status, ...(on ? { proof: 'page' as const } : {}) } };
+      const next: RuleBody = { ...b, status, ...(on ? { proof: 'page' as const, ...(scope ? { scope } : {}) } : {}) };
+      return { ...i, project: on && next.scope === 'all' ? '' : i.project, held: status === 'active' ? false : i.held, body: next };
     });
   }
 

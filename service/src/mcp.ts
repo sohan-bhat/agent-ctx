@@ -1,7 +1,7 @@
 import { McpServer, inputRequired, inputResponse, type RequestStateCodec } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { EMPTY_RECALL, FIRST_CHARS } from '../../core/src/index.ts';
-import type { Caller, CheckpointArgs, EventArgs, HandoffArgs, RecallArgs, Result, RuleArgs } from './engine.ts';
+import { EMPTY_RECALL, FIRST_CHARS, type Answer } from '../../core/src/index.ts';
+import type { Caller, CheckpointArgs, Draft, EventArgs, HandoffArgs, RecallArgs, Result, RuleArgs } from './engine.ts';
 import { MAX, SAY, fitEvent } from './limits.ts';
 
 export { fitEvent };
@@ -45,7 +45,7 @@ const ZOD = {
   recall: z.strictObject({ ...where, query: str.optional(), dropped: z.boolean().optional(), ids: z.array(z.string().refine((v) => v.length >= 8 && v.length <= 36)).max(6).optional() }),
   checkpoint: z.strictObject({ ...where, goal: str.optional(), changed: list.optional(), decisions: list.optional(), commands: list.optional(), dead_ends: list.optional(), open: list.optional(), key: str.optional() }),
   handoff: z.strictObject({ ...where, goal: str.optional(), done: str.optional(), next: str.optional(), blockers: list.optional(), files: list.optional(), check: str.optional(), question: str.optional(), key: str.optional() }),
-  rule: z.strictObject({ ...where, text: str, words: str, scope: z.enum(['project', 'all']), key: str.optional() }),
+  rule: z.strictObject({ ...where, text: str, words: str, scope: z.enum(['project', 'all']).optional(), key: str.optional() }),
   event: z.strictObject({
     host: field,
     event: field,
@@ -73,8 +73,8 @@ export interface Memory {
   recall(c: Caller, a: RecallArgs, tool?: boolean): Promise<Result>;
   checkpoint(c: Caller, a: CheckpointArgs): Promise<Result>;
   handoff(c: Caller, a: HandoffArgs): Promise<Result>;
-  ruleDraft(c: Caller, a: RuleArgs): Promise<Result & { line?: string; held?: boolean }>;
-  rule(c: Caller, a: RuleArgs, seen?: string): Promise<Result>;
+  ruleDraft(c: Caller, a: RuleArgs): Promise<Draft>;
+  rule(c: Caller, a: RuleArgs, seen?: string, answer?: Answer): Promise<Result>;
   event(c: Caller, a: EventArgs): Promise<Result>;
 }
 
@@ -84,14 +84,20 @@ export interface Reach {
 }
 
 const CONFIRM = 'keep';
-const CONFIRM_SCHEMA = { type: 'object' as const, properties: { keep: { type: 'boolean' as const, title: 'Keep this standing rule', default: true } }, required: ['keep'] };
+const CHOICES: [Exclude<Answer, 'none'>, string][] = [['all', 'All projects'], ['project', 'Only this project'], ['off', 'Do not keep']];
 
-function confirmed(ctx: Ctx): { asked: boolean; seen?: string } {
-  const answer = inputResponse(ctx.mcpReq?.inputResponses, CONFIRM);
-  if (answer.kind !== 'elicit') return { asked: false };
-  if (answer.action !== 'accept' || answer.content?.keep !== true) return { asked: true };
+function confirmSchema(placed: boolean) {
+  const names = CHOICES.filter(([answer]) => placed || answer !== 'project').map(([, name]) => name);
+  return { type: 'object' as const, properties: { keep: { type: 'string' as const, title: 'Keep this standing rule', enum: names, default: names[0] } }, required: ['keep'] };
+}
+
+function confirmed(ctx: Ctx): { asked: boolean; seen?: string; answer?: Answer } {
+  const given = inputResponse(ctx.mcpReq?.inputResponses, CONFIRM);
+  if (given.kind !== 'elicit') return { asked: false };
+  const picked = given.action === 'accept' ? CHOICES.find(([, name]) => name === given.content?.keep)?.[0] : undefined;
+  if (!picked) return { asked: true, answer: 'none' };
   const state = ctx.mcpReq?.requestState?.();
-  return { asked: true, seen: typeof state === 'string' ? state : undefined };
+  return { asked: true, answer: picked, seen: typeof state === 'string' ? state : undefined };
 }
 
 function canAsk(server: McpServer): boolean {
@@ -99,8 +105,8 @@ function canAsk(server: McpServer): boolean {
   return !!caps?.elicitation;
 }
 
-function askText(line: string, scope: string): string {
-  return `Keep this standing rule for ${scope === 'project' ? 'this project' : 'all projects'}? Every agent you connect reads the rule as your own words. ${line}`;
+function askText(line: string): string {
+  return `Keep this standing rule? Every agent you connect reads the rule as your own words. ${line}`;
 }
 
 function reply(text: string, isError = false) {
@@ -188,8 +194,8 @@ export function createServer(reach: Reach, version: string, known = ''): McpServ
   server.registerTool('handoff', { description: DESCRIBE.handoff, inputSchema: SCHEMA.handoff, annotations: WRITER }, (args, ctx) => run(reach, ctx, (s, who) => s.handoff(who, args), undefined, args));
   server.registerTool('rule', { description: DESCRIBE.rule, inputSchema: SCHEMA.rule, annotations: WRITER }, async (args, ctx) => {
     if (oversize(args)) return reply(SAY.size, true);
-    const answer = confirmed(ctx as Ctx);
-    if (answer.asked || !canAsk(server)) return run(reach, ctx, (s, who) => s.rule(who, args, answer.seen));
+    const said = confirmed(ctx as Ctx);
+    if (said.asked || !canAsk(server)) return run(reach, ctx, (s, who) => s.rule(who, args, said.seen, said.answer));
     const c = reach.caller(ctx);
     if (!c) return reply(FAILED, true);
     try {
@@ -197,7 +203,7 @@ export function createServer(reach: Reach, version: string, known = ''): McpServ
       if (!draft.ok) return reply(draft.text, true);
       if (!draft.line || draft.held) return run(reach, ctx, (s, who) => s.rule(who, args));
       const state = await reach.state().mint(draft.line, ctx as never);
-      return inputRequired({ inputRequests: { [CONFIRM]: inputRequired.elicit({ message: askText(draft.line, args.scope), requestedSchema: CONFIRM_SCHEMA }) }, requestState: state });
+      return inputRequired({ inputRequests: { [CONFIRM]: inputRequired.elicit({ message: askText(draft.line), requestedSchema: confirmSchema(!!draft.placed) }) }, requestState: state });
     } catch {
       return reply(FAILED, true);
     }

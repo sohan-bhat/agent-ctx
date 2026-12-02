@@ -231,10 +231,14 @@ export function resolveProject(input: { repo?: string; folder?: string }, known:
 }
 
 export const PENDING = 'Rule saved as pending. The person turns the rule on with Accept on the agent-ctx page.';
+export const TURNED_DOWN = 'The person turned this rule down, so the rule stays off.';
 
-export function decideRule(ctx: { via: Via; accepted?: boolean }): { status: 'active' | 'pending'; proof?: 'elicit' | 'page'; reason: string } {
+export type Answer = RuleBody['scope'] | 'off' | 'none';
+
+export function decideRule(ctx: { via: Via; accepted?: boolean; scope?: RuleBody['scope']; refused?: boolean }): { status: RuleBody['status']; proof?: 'elicit' | 'page'; reason: string } {
   if (ctx.via === 'page') return { status: 'active', proof: 'page', reason: 'The person added the rule on the page, so the rule is active.' };
-  if (ctx.via === 'tool' && ctx.accepted === true) return { status: 'active', proof: 'elicit', reason: 'The person accepted this exact rule in the agent, so the rule is active.' };
+  if (ctx.via === 'tool' && ctx.refused === true) return { status: 'off', reason: TURNED_DOWN };
+  if (ctx.via === 'tool' && ctx.accepted === true) return { status: 'active', proof: 'elicit', reason: `The person accepted this exact rule in the agent for ${ctx.scope === 'project' ? 'this project only' : 'all projects'}, so the rule is active.` };
   return { status: 'pending', reason: PENDING };
 }
 

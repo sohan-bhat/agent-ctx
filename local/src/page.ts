@@ -231,7 +231,7 @@ export async function page(kit: Kit): Promise<number> {
     putBack: (item) => call((e) => e.putBack(item)),
     remove: (item) => call((e) => e.remove(item)),
     addRule: (rule) => call((e) => e.addRule(rule)),
-    setRule: (item, status, line) => call((e) => e.setRule(item, status, line)),
+    setRule: (item, status, line, scope) => call((e) => e.setRule(item, status, line, scope)),
     mergeProjects: (from, into) => call((e) => e.mergeProjects(from, into)),
     exportAll: () => call(async (e) => buildExport(e.exported())),
   };

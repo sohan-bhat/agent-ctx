@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { buildExport } from './api.ts';
-import { Engine, type Caller, type CheckpointArgs, type EventArgs, type HandoffArgs, type ItemView, type Me, type RecallArgs, type Result, type RuleArgs, type Space } from './engine.ts';
+import type { Answer, RuleBody } from '../../core/src/index.ts';
+import { Engine, type Caller, type CheckpointArgs, type Draft, type EventArgs, type HandoffArgs, type ItemView, type Me, type RecallArgs, type Result, type RuleArgs, type Space } from './engine.ts';
 import { MAX, type Limits } from './limits.ts';
 import type { Store } from './store.ts';
 
@@ -72,12 +73,12 @@ export class Person extends DurableObject<Env> {
     return this.engine.handoff(c, a);
   }
 
-  async ruleDraft(c: Caller, a: RuleArgs): Promise<Result & { line?: string; held?: boolean }> {
+  async ruleDraft(c: Caller, a: RuleArgs): Promise<Draft> {
     return this.engine.ruleDraft(c, a);
   }
 
-  async rule(c: Caller, a: RuleArgs, seen?: string): Promise<Result> {
-    return this.engine.rule(c, a, seen);
+  async rule(c: Caller, a: RuleArgs, seen?: string, answer?: Answer): Promise<Result> {
+    return this.engine.rule(c, a, seen, answer);
   }
 
   async event(c: Caller, a: EventArgs): Promise<Result> {
@@ -112,8 +113,8 @@ export class Person extends DurableObject<Env> {
     return this.engine.addRule(a);
   }
 
-  async setRule(id: string, status: 'active' | 'off', line?: string): Promise<ItemView | 'changed' | null> {
-    return this.engine.setRule(id, status, line);
+  async setRule(id: string, status: 'active' | 'off', line?: string, scope?: RuleBody['scope']): Promise<ItemView | 'changed' | 'placeless' | null> {
+    return this.engine.setRule(id, status, line, scope);
   }
 
   async mergeProjects(from: string, into: string): Promise<boolean> {

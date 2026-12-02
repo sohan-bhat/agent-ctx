@@ -74,7 +74,7 @@ export function serve(name: string | undefined): void {
     checkpoint: (c, a) => call((e) => e.checkpoint(c, placed(a, cwd))),
     handoff: (c, a) => call((e) => e.handoff(c, placed(a, cwd))),
     ruleDraft: (c, a) => call((e) => e.ruleDraft(c, placed(a, cwd))),
-    rule: (c, a, seen) => call((e) => e.rule(c, placed(a, cwd), seen)),
+    rule: (c, a, seen, answer) => call((e) => e.rule(c, placed(a, cwd), seen, answer)),
     event: (c, a) => call((e) => e.event(c, a)),
   };
   const codec = createRequestStateCodec<string>({ key: randomBytes(32), ttlSeconds: 600 });
