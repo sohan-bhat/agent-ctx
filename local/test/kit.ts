@@ -11,6 +11,7 @@ export const MAIN = join(SCRIPTS, 'agent-ctx.mjs');
 export const HOOK = join(SCRIPTS, 'hook.mjs');
 export const HERE = basename(realpathSync(process.cwd())).toLowerCase();
 export const BANNED = /\b(it|its|itself|it's|they|them)\b|[—–;:()]| - /i;
+export const VERSION = (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string }).version;
 
 export interface Place { root: string; HOME: string; AGENT_CTX_HOME: string; bin: string; log: string }
 export interface Ran { code: number | null; out: string; err: string; ms: number }
@@ -97,9 +98,10 @@ export function stub(where: Place): void {
       '#!/bin/sh',
       'echo "$*" >> "$STUB_LOG"',
       '[ -n "$STUB_FAIL" ] && exit 1',
+      '[ -n "$STUB_FAIL_AT" ] && [ "$1 $2 $3" = "$STUB_FAIL_AT" ] && exit 1',
       `if [ "$1 $2" = "mcp add" ]; then printf '${server}\\n' "$7" > "$HOME/.claude.json"; fi`,
       'if [ "$1 $2" = "mcp remove" ]; then rm -f "$HOME/.claude.json"; fi',
-      `if [ "$1 $2" = "plugin install" ]; then mkdir -p "$HOME/.claude/plugins"; printf '{"version":2,"plugins":{"agent-ctx@agent-ctx":[{"scope":"user"}]}}\\n' > ${record}; fi`,
+      `if [ "$1 $2" = "plugin install" ] || [ "$1 $2 $3" = "plugin update agent-ctx@agent-ctx" ]; then mkdir -p "$HOME/.claude/plugins"; printf '{"version":2,"plugins":{"agent-ctx@agent-ctx":[{"scope":"user","version":"${VERSION}"}]}}\\n' > ${record}; fi`,
       `if [ "$1 $2" = "plugin uninstall" ]; then rm -f ${record}; rmdir "$HOME/.claude/plugins" 2>/dev/null; fi`,
       'exit 0',
       '',

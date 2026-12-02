@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { projectName, ruleLine, shortIds, type Item, type RuleBody } from '../../core/src/index.ts';
 import { AUTO_RULES } from '../../service/src/engine.ts';
 import { MEMORY, PROGRAM, Refusal, SETUP, caller, file, folder, open, quote, typed, type Db } from './db.ts';
-import { apply, connected, detect, plan, slash, slashed, tidied, unplan, type Agent, type Change, type Paths } from './install.ts';
+import { apply, connected, detect, older, plan, slash, slashed, tidied, unplan, type Agent, type Change, type Paths } from './install.ts';
 import { command as mirror } from './sync.ts';
 
 declare const VERSION: string;
@@ -31,6 +31,7 @@ const ADDRESS = '://127.0.0.1:';
 const OPENED = 'The memory page is open in the browser of the person and stays open until 30 seconds after the person closes the page.';
 const CLOSED = 'The memory page could not be opened.';
 const BY_PERSON = `No rule and no mode is changed by a command. The person accepts a rule, turns a rule down or off and sets the automatic mode on ${MEMORY}.`;
+const STAYS = 'The plugin could not be updated from here, so the plugin stays at the older version and is updated by a new install.';
 const TRUST = 'In Codex the agent-ctx hooks stay off until you trust each hook, so type /hooks in the new Codex session and trust the agent-ctx hooks.';
 
 type Row = { kind: string; status: string | null; held: number; n: number };
@@ -136,11 +137,15 @@ function write(steps: () => void): boolean {
 }
 
 function commands(changes: Change[]): void {
+  let stays = false;
   for (const { run } of changes) {
-    if (!run) continue;
+    const update = run?.[1] === 'plugin' && run.includes('update');
+    if (!run || (update && stays)) continue;
     const done = spawnSync(run[0], run.slice(1), { stdio: 'ignore', timeout: 180000, shell: process.platform === 'win32' });
     if (!done.error && done.status === 0) continue;
-    say(`The ${run[1] === 'mcp' ? 'server' : 'plugin'} could not be ${DONE[run[2]]} from here, so an agent runs the next line.`, run.map(quote).join(' '));
+    stays ||= !!update;
+    if (update) say(STAYS);
+    else say(`The ${run[1] === 'mcp' ? 'server' : 'plugin'} could not be ${DONE[run[2]]} from here, so an agent runs the next line.`, run.map(quote).join(' '));
   }
 }
 
@@ -156,7 +161,7 @@ async function install(yes: boolean): Promise<number> {
     say(`${list(copy.missing)} ${copy.missing.length === 1 ? 'is' : 'are'} missing beside the program, so nothing was changed.`);
     return 1;
   }
-  const changes = [...found.flatMap((agent) => plan(agent, p)), ...slashed(found, p, true)];
+  const changes = [...found.flatMap((agent) => plan(agent, p, VERSION)), ...slashed(found, p, true)];
   const edits = changes.filter(real);
   const notes = changes.filter((change) => !real(change)).map((change) => change.what);
   say(`${lead(named(found))} ${found.length === 1 ? 'was' : 'were'} found on this computer.`);
@@ -253,6 +258,8 @@ function status(): number {
   const off = found.filter((agent) => !on.includes(agent));
   lines.push(on.length ? `${lead(named(on))} ${on.length === 1 ? 'is' : 'are'} connected.` : 'No agent is connected.');
   if (off.length) lines.push(`${lead(named(off))} ${off.length === 1 ? 'was found and is' : 'were found and are'} not connected until an agent follows ${SETUP} again.`);
+  const was = older(p, VERSION);
+  if (was) lines.push(`The plugin agent-ctx in Claude Code is at the older version ${was} until an agent follows ${SETUP} again.`);
   say(...lines);
   return 0;
 }

@@ -8,12 +8,15 @@ import type { Engine } from '../../service/src/engine.ts';
 import { saveText } from '../../service/src/mcp.ts';
 import { caller, open } from '../src/db.ts';
 import { WORDS as WORDS_OF_INSTALL, packed } from '../src/install.ts';
-import { BANNED, HERE, MAIN, PTY, ROOT, SCRIPTS, calls, envOf, hook, one, place, plain, preload, program, put, rows, run, server, stub, terminal, tree, typing, type Place, type Ran } from './kit.ts';
+import { BANNED, HERE, MAIN, PTY, ROOT, SCRIPTS, VERSION, calls, envOf, hook, one, place, plain, preload, program, put, rows, run, server, stub, terminal, tree, typing, type Place, type Ran } from './kit.ts';
 
 const TMP = mkdtempSync(join(tmpdir(), 'agent-ctx-cli-'));
 const INSTALL = 'plugin install agent-ctx --marketplace sohan-bhat/agent-ctx';
 const REMOVE = 'mcp remove agent-ctx --scope user';
 const PLUGGED = 'The plugin agent-ctx is already installed in Claude Code and stays the one connection.';
+const REFRESH = 'plugin marketplace update agent-ctx';
+const UPDATE = 'plugin update agent-ctx@agent-ctx';
+const STAYS = 'The plugin could not be updated from here, so the plugin stays at the older version and is updated by a new install.';
 const DESKTOP = `${process.platform === 'darwin' ? 'Library/Application Support' : '.config'}/Claude/claude_desktop_config.json`;
 const THEME = { theme: 'dark' };
 const FILES_SERVER = { mcpServers: { files: { command: 'npx', args: ['-y', 'files-server'] } } };
@@ -182,6 +185,78 @@ test('a plugin command that fails or is missing gives the line for an agent and 
     assert.equal(json(where, '.cursor/mcp.json').mcpServers['agent-ctx'].args[0], app(where));
     assert.deepEqual(calls(where), broken === 'fails' ? [INSTALL] : []);
   }
+});
+
+function plugged(version?: string): Place {
+  const where = place(TMP);
+  stub(where);
+  put(join(where.HOME, '.claude/plugins/installed_plugins.json'), { version: 2, plugins: { 'agent-ctx@agent-ctx': [{ scope: 'user', ...(version === undefined ? {} : { version }) }] } });
+  return where;
+}
+
+test('an install over an older plugin runs the two update commands in order and the next install changes nothing, in both forms', () => {
+  for (const form of ['script', 'program']) {
+    for (const had of ['0.0.1', undefined]) {
+      const where = plugged(had);
+      const go = (): Ran => (form === 'script' ? run(MAIN, ['install', '--yes'], where) : one(['install', '--yes'], where));
+      const r = go();
+      assert.deepEqual([r.code, r.err], [0, '']);
+      const said = lines(r.out);
+      const at = said.indexOf(`The marketplace agent-ctx is refreshed in Claude Code with the command claude ${REFRESH}.`);
+      assert.ok(at > 0, r.out);
+      assert.equal(said[at + 1], `The plugin agent-ctx is updated${had ? ` from version ${had}` : ''} in Claude Code with the command claude ${UPDATE}.`);
+      assert.equal(said.includes('Open a new session in Claude Code so the memory is loaded.'), true, r.out);
+      assert.equal(said.some((line) => line.includes('could not be')), false, r.out);
+      assert.deepEqual(calls(where), [REFRESH, UPDATE]);
+      for (const line of said) assert.equal(BANNED.exec(plain(line, where)), null, line);
+      assert.equal(lines(go().out).at(-1), form === 'script' ? 'Claude Code is already connected, so nothing was changed.' : 'Nothing was changed.');
+      assert.deepEqual(calls(where), [REFRESH, UPDATE]);
+    }
+  }
+});
+
+test('an install over a plugin at the version of the program or above runs no command and prints no line about an update', () => {
+  for (const had of [VERSION, '999.0.0']) {
+    const where = plugged(had);
+    const r = run(MAIN, ['install', '--yes'], where);
+    assert.deepEqual([r.code, r.err, calls(where)], [0, '', []]);
+    assert.equal(/updated|refreshed/.test(r.out), false, r.out);
+    assert.deepEqual(lines(run(MAIN, ['install', '--yes'], where).out), ['Claude Code was found on this computer.', 'Claude Code is already connected, so nothing was changed.']);
+  }
+});
+
+test('a failed or missing update command leaves the install at exit 0 with one line that the plugin stays at the older version', () => {
+  const cases: [string, Record<string, string>, string[]][] = [['first', { STUB_FAIL: '1' }, [REFRESH]], ['second', { STUB_FAIL_AT: UPDATE }, [REFRESH, UPDATE]], ['missing', {}, []]];
+  for (const [broken, more, ran] of cases) {
+    const where = plugged('0.0.1');
+    if (broken === 'missing') rmSync(join(where.bin, 'claude'));
+    const r = run(MAIN, ['install', '--yes'], where, '', more);
+    assert.deepEqual([r.code, r.err], [0, ''], broken);
+    const said = lines(r.out);
+    assert.equal(said.filter((line) => line === STAYS).length, 1, r.out);
+    assert.equal(said.some((line) => line.includes('so an agent runs the next line') || line.startsWith('claude ')), false, r.out);
+    assert.equal(said.at(-1), `An agent checks the result with node ${app(where)} status.`);
+    assert.deepEqual(calls(where), ran, broken);
+    assert.equal(existsSync(app(where)), true);
+    if (broken === 'missing') continue;
+    assert.equal(run(MAIN, ['install', '--yes'], where).code, 0);
+    assert.deepEqual(calls(where), [...ran, REFRESH, UPDATE], broken);
+  }
+  assert.equal(BANNED.exec(STAYS), null);
+});
+
+test('status names the recorded plugin version while that version is below the version of the program and stays as before once the versions agree', () => {
+  const where = plugged('0.0.1');
+  const line = `The plugin agent-ctx in Claude Code is at the older version 0.0.1 until an agent follows ${SETUP} again.`;
+  assert.deepEqual(lines(run(MAIN, ['status'], where).out).slice(-2), ['Claude Code is connected.', line]);
+  assert.deepEqual(lines(one(['status'], where).out).slice(-2), ['Claude Code is connected.', line]);
+  assert.equal(BANNED.exec(plain(line, where)), null);
+  for (const had of [VERSION, '999.0.0', undefined, 'unknown']) {
+    put(join(where.HOME, '.claude/plugins/installed_plugins.json'), { version: 2, plugins: { 'agent-ctx@agent-ctx': [{ scope: 'user', ...(had === undefined ? {} : { version: had }) }] } });
+    const said = lines(run(MAIN, ['status'], where).out);
+    assert.deepEqual([said.at(-1), said.some((one) => one.includes('older version'))], ['Claude Code is connected.', false], String(had));
+  }
+  assert.deepEqual(calls(where), []);
 });
 
 test('uninstall leaves every file of the home as before the install, removes the app folder and keeps the memory', () => {
@@ -781,9 +856,7 @@ test('one program copies the running file to the app folder and connects every a
 });
 
 test('one program leaves an installed plugin as the one connection and says so in one plain line', () => {
-  const where = place(TMP);
-  stub(where);
-  put(join(where.HOME, '.claude/plugins/installed_plugins.json'), { version: 2, plugins: { 'agent-ctx@agent-ctx': [{ scope: 'user' }] } });
+  const where = plugged(VERSION);
   const before = tree(where.HOME);
   const r = one(['install', '--yes'], where);
   assert.deepEqual([r.code, r.err], [0, '']);
