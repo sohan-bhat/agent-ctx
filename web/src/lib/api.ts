@@ -69,7 +69,7 @@ export interface Transport {
   putBack(id: string): Promise<void>;
   remove(id: string): Promise<void>;
   addRule(rule: NewRule): Promise<Item>;
-  setRule(id: string, status: 'active' | 'off', line?: string): Promise<void>;
+  setRule(id: string, status: 'active' | 'off', line?: string, scope?: RuleScope): Promise<void>;
   removeAgent(id: string): Promise<void>;
   signOut(): Promise<void>;
   merge(from: string, into: string): Promise<void>;
@@ -173,7 +173,7 @@ const http: Transport = {
   putBack: async (id) => void (await call('POST', `${item(id)}/putback`)),
   remove: async (id) => void (await call('DELETE', item(id))),
   addRule: (rule: NewRule) => json<Item>('POST', '/api/rules', rule),
-  setRule: async (id, status, line) => void (await call('POST', `/api/rules/${encodeURIComponent(id)}`, line === undefined ? { status } : { status, line })),
+  setRule: async (id, status, line, scope) => void (await call('POST', `/api/rules/${encodeURIComponent(id)}`, { status, line, scope })),
   removeAgent: async (id) => void (await call('DELETE', `/api/agents/${encodeURIComponent(id)}`)),
   async signOut() {
     const res = await fetch('/logout', { method: 'POST', credentials: 'same-origin', redirect: 'manual' });
@@ -203,7 +203,7 @@ export const api = {
   putBack: (id: string) => load.then((t) => t.putBack(id)),
   remove: (id: string) => load.then((t) => t.remove(id)),
   addRule: (rule: NewRule) => load.then((t) => t.addRule(rule)),
-  setRule: (id: string, status: 'active' | 'off', line?: string) => load.then((t) => t.setRule(id, status, line)),
+  setRule: (id: string, status: 'active' | 'off', line?: string, scope?: RuleScope) => load.then((t) => t.setRule(id, status, line, scope)),
   removeAgent: (id: string) => load.then((t) => t.removeAgent(id)),
   signOut: () => load.then((t) => t.signOut()),
   merge: (from: string, into: string) => load.then((t) => t.merge(from, into)),

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListIcon } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { api, type Agent, type Item, type Live, type Me, type RuleBody, type Space as SpaceData } from '@/lib/api';
 import { GONE } from '@/lib/local';
-import { count, isPending, megabytes, since } from '@/lib/utils';
+import { count, isPending, megabytes, since, tokens } from '@/lib/utils';
 import { navigate } from '@/router';
 import { AddAgent, Agents } from './AddAgent';
 import { AgentMenu, DeleteAccount, Merge } from './Dialogs';
@@ -13,6 +14,8 @@ import { Rules, type RuleActions } from './Rules';
 import { Space } from './Space';
 
 const HOUR = 3_600_000;
+const LOCAL = import.meta.env.MODE === 'page';
+const MemoryMap = import.meta.env.MODE === 'page' ? lazy(() => import('./MemoryMap')) : null;
 
 function upsert<T extends { id: string }>(list: T[], next: T): T[] {
   const i = list.findIndex((x) => x.id === next.id);
@@ -34,6 +37,7 @@ export function SignedIn({ me: first, onSignedOut }: { me: Me; onSignedOut: () =
   const [rules, setRules] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [view, setView] = useState('space');
   const menuButton = useRef<HTMLButtonElement>(null);
   const backToMenu = () => menuButton.current?.focus();
   const addButton = useRef<HTMLButtonElement>(null);
@@ -150,9 +154,9 @@ export function SignedIn({ me: first, onSignedOut }: { me: Me; onSignedOut: () =
       const added = await api.addRule(rule);
       setData((d) => (d ? { ...d, items: upsert(d.items, added) } : d));
     },
-    set: async (id, status, line) => {
-      await api.setRule(id, status, line);
-      patch(id, (i) => ({ ...i, body: { ...(i.body as RuleBody), status } }));
+    set: async (id, status, line, scope) => {
+      await api.setRule(id, status, line, scope);
+      patch(id, (i) => ({ ...i, body: { ...(i.body as RuleBody), status, ...(status === 'active' && scope ? { scope } : {}) } }));
     },
     reload: load,
   };
@@ -163,7 +167,7 @@ export function SignedIn({ me: first, onSignedOut }: { me: Me; onSignedOut: () =
   };
 
   const storage = `${megabytes(me.limits.bytes)} of ${megabytes(me.limits.max)}\u00a0MB`;
-  const cost = `about ${count(Math.round(me.toolChars / 4))} tokens added to each agent`;
+  const cost = `about ${count(tokens(me.toolChars))} tokens added to each agent`;
   const notice = failed ? (
     <p>{import.meta.env.MODE === 'page' ? GONE : 'The service cannot be reached. Reload to try again.'}</p>
   ) : !online ? (
@@ -171,6 +175,24 @@ export function SignedIn({ me: first, onSignedOut }: { me: Me; onSignedOut: () =
   ) : data && !items.length ? (
     <p>{agents.length ? `${agents.map((a) => a.label).join(', ')} connected, and nothing is saved yet.` : 'Press Add agent to begin.'}</p>
   ) : null;
+
+  const space = (
+    <Space
+      projects={projects}
+      agents={labels}
+      items={items}
+      reads={reads}
+      queue={queue}
+      start={start}
+      end={end}
+      time={time}
+      actions={actions}
+      notice={notice}
+      label="Your shared space"
+      prefer={items.length ? items.reduce((a, b) => (b.created > a.created ? b : a)).project : null}
+      onTime={(t) => setScrub(t >= end - (end - start) / 600 ? null : t)}
+    />
+  );
 
   return (
     <div className="flex h-dvh flex-col pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:pl-8 sm:pr-8 md:pl-12 md:pr-12 md:pt-5">
@@ -255,22 +277,26 @@ export function SignedIn({ me: first, onSignedOut }: { me: Me; onSignedOut: () =
           {cost}
         </p>
       </header>
-      <main className="relative mt-3 min-h-0 flex-1">
-        <Space
-          projects={projects}
-          agents={labels}
-          items={items}
-          reads={reads}
-          queue={queue}
-          start={start}
-          end={end}
-          time={time}
-          actions={actions}
-          notice={notice}
-          label="Your shared space"
-          prefer={items.length ? items.reduce((a, b) => (b.created > a.created ? b : a)).project : null}
-          onTime={(t) => setScrub(t >= end - (end - start) / 600 ? null : t)}
-        />
+      <main className={LOCAL ? 'relative mt-3 flex min-h-0 flex-1 flex-col gap-2' : 'relative mt-3 min-h-0 flex-1'}>
+        {LOCAL && (
+          <ToggleGroup type="single" variant="outline" spacing={0} value={view} onValueChange={(v) => v && setView(v)} aria-label="Views">
+            <ToggleGroupItem value="space" className="h-11 px-3 text-[0.8125rem] sm:h-8">
+              Space
+            </ToggleGroupItem>
+            <ToggleGroupItem value="map" className="h-11 px-3 text-[0.8125rem] sm:h-8">
+              Map
+            </ToggleGroupItem>
+          </ToggleGroup>
+        )}
+        {MemoryMap && view === 'map' ? (
+          <div className="min-h-0 flex-1">
+            <Suspense fallback={null}>
+              <MemoryMap fresh={data} />
+            </Suspense>
+          </div>
+        ) : (
+          space
+        )}
       </main>
       {import.meta.env.MODE === 'page' ? <Agents open={adding} onOpenChange={setAdding} back={() => addButton.current?.focus()} /> : <AddAgent open={adding} onOpenChange={setAdding} back={() => addButton.current?.focus()} />}
       <Rules open={rules} onOpenChange={setRules} items={items} projects={projects} actions={ruleActions} back={backToMenu} />

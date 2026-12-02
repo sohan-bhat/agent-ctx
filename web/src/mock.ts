@@ -347,12 +347,14 @@ export const transport: Transport = {
     touch(item);
     return view(item);
   },
-  async setRule(id, status, line) {
+  async setRule(id, status, line, scope) {
     await wait();
     const item = find(id);
     const b = item.body as RuleBody;
     if (line !== undefined && ruleLine(b) !== line) throw new ApiError(409);
-    item.body = { ...b, status, ...(status === 'active' && b.status !== 'active' ? { proof: 'page' as const } : {}) };
+    const on = status === 'active' && b.status !== 'active';
+    if (on && scope === 'project' && !item.project) throw new ApiError(400);
+    item.body = { ...b, status, ...(on ? { proof: 'page' as const, ...(scope ? { scope } : {}) } : {}) };
     item.held = status === 'active' ? false : item.held;
     touch(item);
   },

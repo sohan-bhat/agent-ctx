@@ -1,23 +1,26 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ruleLine } from '@core/model.ts';
-import { ApiError, type Item, type NewRule, type Project, type RuleBody } from '@/lib/api';
+import { ApiError, type Item, type NewRule, type Project, type RuleBody, type RuleScope } from '@/lib/api';
+import { autoRules, setAutoRules } from '@/lib/local';
 import { stamp, useNarrow } from '@/lib/utils';
 
 export interface RuleActions {
   add: (rule: NewRule) => Promise<void>;
-  set: (id: string, status: 'active' | 'off', line?: string) => Promise<void>;
+  set: (id: string, status: 'active' | 'off', line?: string, scope?: RuleScope) => Promise<void>;
   reload: () => Promise<void>;
 }
 
 export const lineOf = (i: Item) => i.line ?? ruleLine(i.body as RuleBody);
 
 const body = (i: Item) => i.body as RuleBody;
-const where = (i: Item, projects: Project[]) => (body(i).scope === 'all' ? 'all projects' : (projects.find((p) => p.key === i.project)?.name ?? 'this project'));
+const named = (i: Item, projects: Project[]) => projects.find((p) => p.key === i.project)?.name ?? 'this project';
+const where = (i: Item, projects: Project[]) => (body(i).scope === 'all' ? 'all projects' : named(i, projects));
+const LOCAL = import.meta.env.MODE === 'page';
 
 export function Rules({ open, onOpenChange, items, projects, actions, back }: { open: boolean; onOpenChange: (o: boolean) => void; items: Item[]; projects: Project[]; actions: RuleActions; back?: () => void }) {
   const narrow = useNarrow();
@@ -28,6 +31,19 @@ export function Rules({ open, onOpenChange, items, projects, actions, back }: { 
   const input = useRef<HTMLInputElement>(null);
   const [failed, setFailed] = useState(false);
   const [changed, setChanged] = useState(false);
+  const [scopes, setScopes] = useState<Record<string, RuleScope>>({});
+  const [auto, setAuto] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!LOCAL || !open) return;
+    let live = true;
+    autoRules().then(
+      (on) => live && setAuto(on),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [open]);
   const rules = items.filter((i) => i.kind === 'rule').sort((a, b) => b.created - a.created);
   const pending = rules.filter((i) => body(i).status === 'pending').sort((a, b) => Number(later.has(a.id)) - Number(later.has(b.id)));
   const kept = rules.filter((i) => body(i).status !== 'pending');
@@ -79,6 +95,15 @@ export function Rules({ open, onOpenChange, items, projects, actions, back }: { 
         <p role="status" className="px-4 pb-3 text-sm font-semibold empty:hidden" data-changed>
           {changed ? 'This rule changed. Read the rule again before you accept.' : ''}
         </p>
+        {LOCAL && (
+          <div className="flex min-h-11 items-start justify-between gap-4 px-4 pb-5" data-auto={auto === null ? '' : Number(auto)}>
+            <label htmlFor="auto-rules" className="grid gap-0.5">
+              <span className="leading-snug">Automatic mode</span>
+              <span className="text-[0.8125rem] leading-snug">A rule in words you typed in a prompt is kept for all projects with no question.</span>
+            </label>
+            <Switch id="auto-rules" className="mt-0.5" checked={auto === true} disabled={busy || auto === null} onCheckedChange={(on) => void run(async () => setAuto(await setAutoRules(on)))} />
+          </div>
+        )}
         {pending.length > 0 && (
           <ul className="grid gap-4 px-4 pb-5" aria-label="Pending">
             {pending.map((i) => (
@@ -87,13 +112,23 @@ export function Rules({ open, onOpenChange, items, projects, actions, back }: { 
                   {lineOf(i)}
                 </p>
                 <p className="num text-xs">
-                  <span translate="no">{i.origin.agent}</span> {stamp(i.created)}, {where(i, projects)}
+                  <span translate="no">{i.origin.agent}</span> {stamp(i.created)}, {i.project ? named(i, projects) : 'all projects'}
                 </p>
                 {later.has(i.id) ? (
                   <p className="text-sm font-semibold">Later</p>
                 ) : (
                   <div className="flex flex-wrap gap-2">
-                    <Button className="h-11 sm:h-8" disabled={busy} onClick={() => void run(() => actions.set(i.id, 'active', lineOf(i)))}>
+                    {i.project && (
+                      <ToggleGroup type="single" variant="outline" spacing={0} value={scopes[i.id] ?? 'all'} onValueChange={(v) => v && setScopes((s) => ({ ...s, [i.id]: v as RuleScope }))} className="basis-full" aria-label="Projects for this rule" data-scope={scopes[i.id] ?? 'all'}>
+                        <ToggleGroupItem value="all" className="h-11 px-3 text-[0.8125rem] sm:h-8">
+                          All projects
+                        </ToggleGroupItem>
+                        <ToggleGroupItem value="project" className="h-11 px-3 text-[0.8125rem] sm:h-8">
+                          Only this project
+                        </ToggleGroupItem>
+                      </ToggleGroup>
+                    )}
+                    <Button className="h-11 sm:h-8" disabled={busy} onClick={() => void run(() => actions.set(i.id, 'active', lineOf(i), i.project ? (scopes[i.id] ?? 'all') : 'all'))}>
                       Accept
                     </Button>
                     <Button variant="outline" className="h-11 sm:h-8" disabled={busy} onClick={() => void run(() => actions.set(i.id, 'off'))}>
