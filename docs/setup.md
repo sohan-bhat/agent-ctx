@@ -76,7 +76,7 @@ The two Warp products have separate files, and each file is written only when th
 
 ## Slash commands
 
-A person reaches agent-ctx through seven words, typed inside an agent in the form of the table below. Each word comes from a file that the install writes into the place named by the vendor, from a prompt of the agent-ctx server, or from both. The skills in `~/.agents/skills` are one set shared by every agent with that folder in the table. An uninstall removes each file and each folder made for the files.
+A person reaches agent-ctx through seven words, typed inside an agent in the form of the table below. Each word comes from a file written by the install into the place named by the vendor, from a prompt of the agent-ctx server, or from both. The skills in `~/.agents/skills` are one set shared by every agent with that folder in the table. At an uninstall each file is removed, and so is each folder made for the files.
 
 | Agent | status | memory | rules | continue | save | mirror | uninstall | Layer |
 |---|---|---|---|---|---|---|---|---|

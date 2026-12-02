@@ -75,12 +75,12 @@ const SHARED: Agent[] = ['cursor', 'codex', 'grok', 'muse', 'copilot', 'kiro', '
 const ASKED = 'and give the person each printed line as written.';
 const RUNS: Record<Exclude<Word, 'continue' | 'save'>, [string, string]> = {
   status: ['status', ''],
-  memory: ['memory', `, which opens the memory page of ${NAME} in the browser of the person,`],
+  memory: ['memory', `, so the memory page of ${NAME} opens in the browser of the person,`],
   rules: ['rules open', ''],
   mirror: ['mirror', ''],
-  uninstall: ['uninstall --yes', `, which takes ${NAME} out of every agent on this computer and keeps the memory,`],
+  uninstall: ['uninstall --yes', `, so ${NAME} is taken out of every agent on this computer and the memory is kept,`],
 };
-const FORMS = 'The printed lines name the forms mirror on github, mirror on icloud and mirror on FOLDER, so ask the person for one of the three and run that form.';
+const FORMS = 'The forms mirror on github, mirror on icloud and mirror on FOLDER are named in the printed lines, so ask the person for one of the three and run that form.';
 const CONTINUE = `Call recall of the ${NAME} server with repo and folder, then carry on from the latest handoff in the result after checking the current files. With no memory in the result, start the task fresh.`;
 const SAVE = `Save this session to ${NAME} now. Call checkpoint with goal, changed, decisions, dead_ends and open, then call handoff with goal, done, next, blockers, files, check and question, written for an agent that has none of this context.`;
 

@@ -14,7 +14,7 @@ declare const VERSION: string;
 
 const HOOKED = new Set(['claude-code', 'antigravity']);
 const SHOWN = 'Give the person each line below as written.';
-const SILENT = 'The program printed no line.';
+const SILENT = 'No line was printed.';
 const READ: Partial<Record<Word, string[]>> = { status: ['status'], memory: ['memory'], rules: ['rules', 'open'] };
 const SLOW = 60000;
 

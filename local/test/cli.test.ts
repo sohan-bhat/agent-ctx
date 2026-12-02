@@ -391,6 +391,8 @@ test('memory and rules open start the memory page for the browser of the person 
   const r = run(MAIN, ['memory'], where, '', more);
   assert.deepEqual([r.code, r.err, lines(r.out)], [0, '', [OPENED]]);
   blind(r.out, await opened(1));
+  const direct = run(MAIN, ['page'], where, '', more);
+  assert.deepEqual([direct.code, direct.out.includes('127.0.0.1'), direct.err], [1, false, ''], direct.out);
   assert.equal(run(MAIN, ['rules', 'open'], where, '', more).out, 'No rule is pending.\n');
   await server(where, 'cursor', [['rule', RULE]]);
   const listed = run(MAIN, ['rules', 'open'], where, '', more);
