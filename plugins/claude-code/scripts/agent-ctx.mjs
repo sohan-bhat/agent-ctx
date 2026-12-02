@@ -2805,6 +2805,14 @@ var init_store = __esm({
 });
 
 // service/src/engine.ts
+function plainRun(prompt, words4) {
+  const all = prompt.split(" ");
+  const run4 = words4.split(" ");
+  for (let i = 0; i + run4.length <= all.length; i++) {
+    if (run4.every((w, k) => all[i + k] === w) && !all.slice(Math.max(0, i - 5), i).some((w) => NEGATION.has(w))) return true;
+  }
+  return false;
+}
 function val(v) {
   if (typeof v !== "string") return void 0;
   const s = v.trim();
@@ -2862,7 +2870,7 @@ function keep(m, k, v, cap) {
   while (m.size > cap) m.delete(m.keys().next().value);
   return v;
 }
-var MINUTE, DAY3, LIVE2, AGENT_LIVE, SAME_GRANT_WAIT, KEEP_EVENTS, EVENTS_PER_SESSION, POOL, SPACE_ITEMS, READS_KEPT, POOLS_KEPT, NOTES, NOTES_EACH, SESSIONS_KEPT, EVENT_SESSIONS_KEPT, WALK_PAGE, OWN_TOOL, PATH_MAX, ID_MAX, MAX_PROJECTS, ROW, STOP_CHARS, SUMMARY_CHARS, PROMPT_KEPT, PROMPT_LONG, COMMAND_CHARS, PLACEHOLDER, FAILED2, NOT_STATED, SAME_CARD, ADDED_CARD, NOTHING_NEW, KEPT_FLAGS, NOTE_ID, NOTE_PROJECT, AUTO_RULES, TYPED_WINDOW, Engine;
+var MINUTE, DAY3, LIVE2, AGENT_LIVE, SAME_GRANT_WAIT, KEEP_EVENTS, EVENTS_PER_SESSION, POOL, SPACE_ITEMS, READS_KEPT, POOLS_KEPT, NOTES, NOTES_EACH, SESSIONS_KEPT, EVENT_SESSIONS_KEPT, WALK_PAGE, OWN_TOOL, PATH_MAX, ID_MAX, MAX_PROJECTS, ROW, STOP_CHARS, SUMMARY_CHARS, PROMPT_KEPT, PROMPT_LONG, COMMAND_CHARS, PLACEHOLDER, FAILED2, NOT_STATED, SAME_CARD, ADDED_CARD, NOTHING_NEW, KEPT_FLAGS, NOTE_ID, NOTE_PROJECT, AUTO_RULES, TYPED_WINDOW, NEGATION, Engine;
 var init_engine = __esm({
   "service/src/engine.ts"() {
     "use strict";
@@ -2906,6 +2914,7 @@ var init_engine = __esm({
     NOTE_PROJECT = "inbox";
     AUTO_RULES = "auto-rules";
     TYPED_WINDOW = 30 * MINUTE;
+    NEGATION = /* @__PURE__ */ new Set(["not", "never", "no", "don", "dont", "doesn", "didn", "won", "shouldn", "stop", "avoid", "without"]);
     Engine = class {
       store;
       limits;
@@ -3522,7 +3531,7 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         const since = now - TYPED_WINDOW;
         for (const { id: id2 } of this.store.q("SELECT id FROM sessions WHERE grant_id = ? AND last >= ?", c.grant, since - MINUTE)) {
           for (const r of this.eventCache.get(id2) ?? this.store.sessionEvents(id2)) {
-            if (r.t === "prompt" && r.ok === 1 && r.at >= since && r.text && ` ${plainWords(r.text)} `.includes(` ${words4} `)) return true;
+            if (r.t === "prompt" && r.ok === 1 && r.at >= since && r.text && plainRun(plainWords(r.text), words4)) return true;
           }
         }
         return false;

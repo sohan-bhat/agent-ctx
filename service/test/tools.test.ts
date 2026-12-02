@@ -517,6 +517,18 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
       expect(await status(CC, 'write the shopping list in metric units')).toBe('pending');
     });
 
+    test('words typed after a negation stay out of the automatic mode, and a negation inside the words is kept', async () => {
+      const p = person();
+      await auto(p, true);
+      const status = async (words: string) => ((await p.rule(CC, { folder: CWD, text: words.slice(0, 20), words })).item!.body as RuleBody).status;
+      await typedPrompt(p, CC, 's1', "please don't always push straight to the main branch");
+      expect(await status('always push straight to the main branch')).toBe('pending');
+      await typedPrompt(p, CC, 's1', 'I never said to write the shopping list in metric units');
+      expect(await status('write the shopping list in metric units')).toBe('pending');
+      await typedPrompt(p, CC, 's1', 'from now on never use dashes in the shopping list');
+      expect(await status('never use dashes in the shopping list')).toBe('active');
+    });
+
     test('unsafe words, a closed question, a line the person turned down and a sixth rule in one day stay out of the automatic mode', async () => {
       const p = person();
       await auto(p, true);

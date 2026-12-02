@@ -110,6 +110,16 @@ const NOTE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/;
 const NOTE_PROJECT = 'inbox';
 export const AUTO_RULES = 'auto-rules';
 const TYPED_WINDOW = 30 * MINUTE;
+const NEGATION = new Set(['not', 'never', 'no', 'don', 'dont', 'doesn', 'didn', 'won', 'shouldn', 'stop', 'avoid', 'without']);
+
+function plainRun(prompt: string, words: string): boolean {
+  const all = prompt.split(' ');
+  const run = words.split(' ');
+  for (let i = 0; i + run.length <= all.length; i++) {
+    if (run.every((w, k) => all[i + k] === w) && !all.slice(Math.max(0, i - 5), i).some((w) => NEGATION.has(w))) return true;
+  }
+  return false;
+}
 
 function val(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined;
@@ -842,7 +852,7 @@ export class Engine {
     const since = now - TYPED_WINDOW;
     for (const { id } of this.store.q<{ id: string }>('SELECT id FROM sessions WHERE grant_id = ? AND last >= ?', c.grant, since - MINUTE)) {
       for (const r of this.eventCache.get(id) ?? this.store.sessionEvents(id)) {
-        if (r.t === 'prompt' && r.ok === 1 && r.at >= since && r.text && ` ${plainWords(r.text)} `.includes(` ${words} `)) return true;
+        if (r.t === 'prompt' && r.ok === 1 && r.at >= since && r.text && plainRun(plainWords(r.text), words)) return true;
       }
     }
     return false;
