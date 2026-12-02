@@ -89,6 +89,7 @@ export function shapeOf(cols: number, rows: number, layers: Layer[], rules: numb
     }
   }
   const each = weight > 0 ? room / weight : 0;
+  const tall = layers.map((l, i) => (held.has(i) ? thin : each * l.chars));
   const slab = Math.max(1.2, a * 0.055);
   const part = Math.sqrt((each * rules) / slab);
   return {
@@ -97,8 +98,8 @@ export function shapeOf(cols: number, rows: number, layers: Layer[], rules: numb
     a,
     b,
     cx: cols / 2,
-    top: (rows - (b + high + foot)) / 2 + b,
-    tall: layers.map((l, i) => (held.has(i) ? thin : each * l.chars)),
+    top: (rows - (b + tall.reduce((sum, t) => sum + t, 0) + foot)) / 2 + b,
+    tall,
     shares: layers.map((l) => (l.chars ? Math.min(1, l.own / l.chars) : 0)),
     tile: rules ? a * Math.min(0.5, Math.max(0.16, part)) : 0,
     slab,

@@ -96,7 +96,7 @@ export function Rules({ open, onOpenChange, items, projects, actions, back }: { 
           {changed ? 'This rule changed. Read the rule again before you accept.' : ''}
         </p>
         {LOCAL && (
-          <div className="flex min-h-11 items-start justify-between gap-4 px-4 pb-5" data-auto={auto === null ? '' : Number(auto)}>
+          <div className="flex min-h-11 shrink-0 items-start justify-between gap-4 px-4 pb-5" data-auto={auto === null ? '' : Number(auto)}>
             <label htmlFor="auto-rules" className="grid gap-0.5">
               <span className="leading-snug">Automatic mode</span>
               <span className="text-[0.8125rem] leading-snug">A rule in words you typed in a prompt is kept for all projects with no question.</span>
