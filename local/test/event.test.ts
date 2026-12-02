@@ -252,7 +252,7 @@ test('an Antigravity conversation is stored through hooks named in the command, 
   assert.deepEqual(quiet(step(where, 'PostToolUse', used('run_command', { CommandLine: 'npm test', Cwd: KILN }, 'exit status 1'))), EMPTY);
   assert.deepEqual(quiet(step(where, 'Stop', agy({ executionNum: 1, terminationReason: 'model_stop', error: '', fullyIdle: true }))), EMPTY);
   assert.deepEqual(rows<{ t: string; text: string; path: string; ok: number | null }>(where, "SELECT t, IFNULL(text, '') AS text, IFNULL(path, '') AS path, ok FROM events WHERE session = 'v-5' ORDER BY at, t DESC"), [
-    { t: 'prompt', text: prompt, path: '', ok: null },
+    { t: 'prompt', text: prompt, path: '', ok: 1 },
     { t: 'edit', text: '', path: `${KILN}/tiles.md`, ok: null },
     { t: 'command', text: 'npm test', path: '', ok: 0 },
     { t: 'stop', text: '', path: '', ok: 1 },
@@ -339,7 +339,7 @@ test('a Devin session is stored with the folder of DEVIN_PROJECT_DIR, and the fi
   assert.deepEqual(quiet(hook(where, 'devin', devin('PostToolUse', made('edit', { file_path: `${KILN}/tiles.md` })), DEVIN)), SILENT);
   assert.deepEqual(quiet(hook(where, 'devin', devin('Stop', { stop_hook_active: false }), DEVIN)), SILENT);
   assert.deepEqual(stored(where, 'd-1'), [
-    { t: 'prompt', text: TILES, path: '', ok: null },
+    { t: 'prompt', text: TILES, path: '', ok: 1 },
     { t: 'command', text: 'npm test', path: '', ok: 1 },
     { t: 'stop', text: '', path: '', ok: 1 },
   ]);
@@ -363,7 +363,7 @@ test('a Droid session is stored through the hooks, and the first prompt gets the
   assert.deepEqual(quiet(hook(where, 'droid', droid('PostToolUse', made('Execute', { command: 'npm test', riskLevel: 'low' })), DROID)), SILENT);
   assert.deepEqual(quiet(hook(where, 'droid', droid('Stop', { stop_hook_active: false, tool_execution_count: 2, elapsed_time: 4187 }), DROID)), SILENT);
   assert.deepEqual(stored(where, 'f-1'), [
-    { t: 'prompt', text: TILES, path: '', ok: null },
+    { t: 'prompt', text: TILES, path: '', ok: 1 },
     { t: 'edit', text: '', path: `${KILN}/tiles.md`, ok: null },
     { t: 'command', text: 'npm test', path: '', ok: 1 },
     { t: 'stop', text: '', path: '', ok: 1 },
@@ -392,7 +392,7 @@ test('a GitHub Copilot prompt is stored through the hook named in the command, a
   assert.deepEqual(quiet(flown(where, 'postToolUse', pilot({ toolName: 'bash', toolArgs: { command: 'npm test', description: 'Run the suite' }, toolResult: { resultType: 'success', textResultForLlm: 'tool-result-text' } }))), SILENT);
   assert.deepEqual(quiet(flown(where, 'agentStop', pilot({ transcriptPath: '/work/log/copilot.jsonl', stopReason: 'end_turn', stop_hook_active: false }))), SILENT);
   assert.deepEqual(stored(where, 'p-1'), [
-    { t: 'prompt', text: TILES, path: '', ok: null },
+    { t: 'prompt', text: TILES, path: '', ok: 1 },
     { t: 'command', text: 'npm test', path: '', ok: 1 },
     { t: 'stop', text: '', path: '', ok: 1 },
   ]);
@@ -414,7 +414,7 @@ test('a Kiro session is stored through the hooks, and the first prompt gets the 
   assert.deepEqual(quiet(hook(where, 'kiro', kiro('PostToolUse', { tool_name: 'read_file', tool_input: { path: `${KILN}/glaze.md` }, tool_response: { success: true, result: ['tool-result-text'] } }))), SILENT);
   assert.deepEqual(quiet(hook(where, 'kiro', kiro('Stop'))), SILENT);
   assert.deepEqual(stored(where, 'k-1'), [
-    { t: 'prompt', text: TILES, path: '', ok: null },
+    { t: 'prompt', text: TILES, path: '', ok: 1 },
     { t: 'edit', text: '', path: `${KILN}/tiles.md`, ok: null },
     { t: 'stop', text: '', path: '', ok: 1 },
   ]);
