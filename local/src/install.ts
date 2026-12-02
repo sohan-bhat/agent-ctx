@@ -40,6 +40,7 @@ const HINT = /"agent-ctx"\s*:|hook\.mjs\\?"? --agent |agent-ctx\\?"? hook --agen
 const LINK = 'is a link to a place outside the home folder';
 const VERSION = 'has no certain entry form for the OpenCode version on this computer';
 const SHOWN = /^v?(\d{1,4})\.\d{1,6}\.\d{1,6}(?:[-+][\w.-]*)?$/;
+const RELEASE = /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:[-+][\w.-]*)?$/;
 const WAITED = 5000;
 const GROWN = 'extensions';
 const STRICT = 'is not strict JSON';
@@ -851,7 +852,7 @@ function skill(folder: string, mark = '/'): Slash {
 
 function slashes(agent: Agent, p: Paths, on: boolean): Slash | null {
   if (SHARED.includes(agent)) return skill(join(p.home, '.agents', 'skills'), agent === 'codex' ? '$' : '/');
-  if (agent === 'claude-code') return on && (p.node || !plugin(p, true).length) ? null : skill(join(p.home, '.claude', 'skills'));
+  if (agent === 'claude-code') return on && (p.node || recorded(p)) ? null : skill(join(p.home, '.claude', 'skills'));
   if (agent === 'antigravity') return skill(join(p.home, '.gemini', 'config', 'skills'));
   if (agent === 'devin') return skill(join(folders(p).devin, 'skills'));
   if (agent === 'cline') return skill(join(folders(p).cline, 'skills'));
@@ -862,7 +863,7 @@ function slashes(agent: Agent, p: Paths, on: boolean): Slash | null {
 
 export function slash(agent: Agent, p: Paths, word: Word): string | null {
   if (agent === 'goose') return `/prompt ${word}`;
-  if (agent === 'claude-code' && (p.node || !plugin(p, true).length)) return `/${NAME}:${word}`;
+  if (agent === 'claude-code' && (p.node || recorded(p))) return `/${NAME}:${word}`;
   return slashes(agent, p, true)?.typed(word) ?? null;
 }
 
@@ -926,13 +927,41 @@ function cleared(file: string, edits: Change[], p: Paths, on: boolean): Change[]
   return out;
 }
 
-function plugin(p: Paths, on: boolean): Change[] {
-  const record = dig(loose(load(join(p.home, '.claude', 'plugins', 'installed_plugins.json'), p)), 'plugins');
-  const known = isObj(record) ? Object.keys(record).some((name) => name.split('@')[0] === NAME) : null;
-  if (known === on) return [];
-  const run = on ? ['claude', 'plugin', 'install', NAME, '--marketplace', `sohan-bhat/${NAME}`] : ['claude', 'plugin', 'uninstall', NAME];
-  const what = `The plugin ${NAME} is ${on ? 'installed in' : 'removed from'} Claude Code with the command ${run.join(' ')}.`;
-  return [{ file: '', what, before: null, after: null, run }];
+function records(p: Paths): unknown {
+  return dig(loose(load(join(p.home, '.claude', 'plugins', 'installed_plugins.json'), p)), 'plugins');
+}
+
+function recorded(p: Paths): boolean | null {
+  const all = records(p);
+  return isObj(all) ? Object.keys(all).some((name) => name.split('@')[0] === NAME) : null;
+}
+
+function numbers(version: unknown): number[] | null {
+  const row = typeof version === 'string' ? RELEASE.exec(version.trim()) : null;
+  return row ? row.slice(1).map(Number) : null;
+}
+
+function below(a: number[], b: number[]): boolean {
+  const at = a.findIndex((part, k) => part !== b[k]);
+  return at >= 0 && a[at] < b[at];
+}
+
+export function older(p: Paths, version: string): string | null {
+  const mine = numbers(version);
+  const entry = dig(records(p), `${NAME}@${NAME}`);
+  const installs = (Array.isArray(entry) ? entry : [entry]).filter((one): one is Obj => isObj(one) && (one.scope === undefined || one.scope === 'user'));
+  if (!mine || !installs.length) return null;
+  const read = installs.map((one): [unknown, number[] | null] => [one.version, numbers(one.version)]);
+  const low = read.filter((pair): pair is [string, number[]] => pair[1] !== null && below(pair[1], mine)).sort((a, b) => (below(a[1], b[1]) ? -1 : 1))[0];
+  return low ? low[0].trim() : read.some(([, parts]) => parts === null) ? '' : null;
+}
+
+function plugin(p: Paths, on: boolean, version = ''): Change[] {
+  const step = (run: string[], what: string): Change => ({ file: '', what: `${what} Claude Code with the command ${run.join(' ')}.`, before: null, after: null, run });
+  if (recorded(p) !== on) return [on ? step(['claude', 'plugin', 'install', NAME, '--marketplace', `sohan-bhat/${NAME}`], `The plugin ${NAME} is installed in`) : step(['claude', 'plugin', 'uninstall', NAME], `The plugin ${NAME} is removed from`)];
+  const from = on ? older(p, version) : null;
+  if (from === null) return [];
+  return [step(['claude', 'plugin', 'marketplace', 'update', NAME], `The marketplace ${NAME} is refreshed in`), step(['claude', 'plugin', 'update', `${NAME}@${NAME}`], `The plugin ${NAME} is updated${from && ` from version ${from}`} in`)];
 }
 
 function direct(p: Paths, on: boolean, quiet = false): Change[] {
@@ -957,11 +986,11 @@ function direct(p: Paths, on: boolean, quiet = false): Change[] {
   return [...runs, ...notes, ...fit(join(p.home, '.claude', 'settings.json'), p, on, hooked(hooks), turns(hooks, owned(p, [p.app, ...former(now)]), true), true)];
 }
 
-function claude(p: Paths, on: boolean): Change[] {
+function claude(p: Paths, on: boolean, version = ''): Change[] {
   if (!on) return [...plugin(p, false), ...direct(p, false)];
-  if (p.node) return [...plugin(p, true), ...direct(p, false, true)];
-  if (plugin(p, true).length) return direct(p, true);
-  return [{ file: '', what: `The plugin ${NAME} is already installed in Claude Code and stays the one connection.`, before: null, after: null }, ...direct(p, false, true)];
+  if (p.node) return [...plugin(p, true, version), ...direct(p, false, true)];
+  if (!recorded(p)) return direct(p, true);
+  return [{ file: '', what: `The plugin ${NAME} is already installed in Claude Code and stays the one connection.`, before: null, after: null }, ...plugin(p, true, version), ...direct(p, false, true)];
 }
 
 function major(p: Paths): number | null {
@@ -1080,8 +1109,8 @@ function later(agent: Later, p: Paths, on: boolean): Change[] {
   return cleared(file, [...edits, ...fit(target, p, on, hooked(hooks), turns(hooks, owned(p, apps), false))], p, on);
 }
 
-function changes(agent: Agent, p: Paths, on: boolean): Change[] {
-  if (agent === 'claude-code') return claude(p, on);
+function changes(agent: Agent, p: Paths, on: boolean, version = ''): Change[] {
+  if (agent === 'claude-code') return claude(p, on, version);
   if (Object.hasOwn(folders(p), agent)) return later(agent as Later, p, on);
   const [command, args] = launch(p, agent);
   const server: Obj = { command, args };
@@ -1145,8 +1174,8 @@ export function detect(p: Paths): Agent[] {
   return marks.filter(([agent, files]) => (agent === 'warp' ? windowed(p) || terminal(p) !== null : files.some((file) => fs.existsSync(file)) || named(agent))).map(([agent]) => agent);
 }
 
-export function plan(agent: Agent, p: Paths): Change[] {
-  return changes(agent, p, true);
+export function plan(agent: Agent, p: Paths, version = ''): Change[] {
+  return changes(agent, p, true, version);
 }
 
 export function unplan(agent: Agent, p: Paths): Change[] {
@@ -1158,7 +1187,7 @@ export function connected(agent: Agent, p: Paths): boolean {
 }
 
 function enabled(p: Paths): boolean {
-  if (plugin(p, true).length) return false;
+  if (!recorded(p)) return false;
   const flags = dig(loose(load(join(p.home, '.claude', 'settings.json'), p)), 'enabledPlugins');
   return !(isObj(flags) && Object.entries(flags).some(([key, on]) => key.split('@')[0] === NAME && on === false));
 }

@@ -7,7 +7,7 @@ import { describe, test, type TestContext } from 'node:test';
 import { relaxed } from '../src/edit.ts';
 import { read } from '../src/hook.ts';
 import { pathToFileURL } from 'node:url';
-import { apply, connected, detect, holds, plan, unplan, type Agent, type Change, type Paths } from '../src/install.ts';
+import { apply, connected, detect, holds, older, plan, slash, slashed, unplan, type Agent, type Change, type Paths } from '../src/install.ts';
 
 interface Ran { argv: string[]; home: string }
 interface Harness {
@@ -334,6 +334,87 @@ describe('claude-code', () => {
     assert.deepEqual(plan('claude-code', { ...p, app: MOVED }), [install]);
     put(join(p.home, RECORD), record('agent-ctx@agent-ctx'));
     assert.deepEqual(plan('claude-code', { ...p, app: MOVED }), []);
+  });
+
+  const kept = (...versions: unknown[]): unknown => ({
+    version: 2,
+    plugins: { 'formatter@tools': [{ scope: 'user', version: '0.0.1' }], 'agent-ctx@agent-ctx': versions.map((version) => ({ scope: 'user', installPath: '/cache/agent-ctx', ...(version === undefined ? {} : { version }) })) },
+  });
+  const refresh: Change = {
+    file: '',
+    what: 'The marketplace agent-ctx is refreshed in Claude Code with the command claude plugin marketplace update agent-ctx.',
+    before: null,
+    after: null,
+    run: ['claude', 'plugin', 'marketplace', 'update', 'agent-ctx'],
+  };
+  const update = (from = ''): Change => ({
+    file: '',
+    what: `The plugin agent-ctx is updated${from && ` from version ${from}`} in Claude Code with the command claude plugin update agent-ctx@agent-ctx.`,
+    before: null,
+    after: null,
+    run: ['claude', 'plugin', 'update', 'agent-ctx@agent-ctx'],
+  });
+
+  test('claude-code with an older recorded plugin gets the marketplace command and then the update command', (t) => {
+    const p = make(t);
+    put(join(p.home, RECORD), kept('0.4.3'));
+    const before = tree(p.home);
+    assert.deepEqual(plan('claude-code', p, '0.4.5'), [refresh, update('0.4.3')]);
+    assert.equal(older(p, '0.4.5'), '0.4.3');
+    assert.deepEqual(unplan('claude-code', p), [uninstall]);
+    assert.deepEqual(tree(p.home), before);
+    for (const change of plan('claude-code', p, '0.4.5')) assert.doesNotMatch(change.what, /\n|\b(it|its|itself|them|they|this|that|those)\b|[\u2013\u2014;:()]| - /i);
+  });
+
+  test('claude-code with a recorded plugin at the version of the program or above gets no change', (t) => {
+    const p = make(t);
+    for (const [had, mine] of [['0.4.5', '0.4.5'], ['0.4.10', '0.4.9'], ['0.10.0', '0.9.9'], ['1.0.0', '0.99.99'], ['v0.4.5', '0.4.5'], ['0.4.5-beta.1', '0.4.5']]) {
+      put(join(p.home, RECORD), kept(had));
+      assert.deepEqual([plan('claude-code', p, mine), older(p, mine)], [[], null], `${had} beside ${mine}`);
+    }
+    put(join(p.home, RECORD), kept('0.0.1'));
+    assert.deepEqual([plan('claude-code', p), plan('claude-code', p, 'next'), older(p, '')], [[], [], null]);
+  });
+
+  test('claude-code with a plugin record that has no readable version gets the update and no error', (t) => {
+    const p = make(t);
+    for (const had of [undefined, '', 'unknown', 'a1b2c3d4e5f6', '1.2', 7, null, {}]) {
+      put(join(p.home, RECORD), kept(had));
+      assert.deepEqual([plan('claude-code', p, '0.4.5'), older(p, '0.4.5')], [[refresh, update()], ''], JSON.stringify(had));
+    }
+    put(join(p.home, RECORD), { version: 1, plugins: { 'agent-ctx@agent-ctx': { installPath: '/cache/agent-ctx' } } });
+    assert.deepEqual(plan('claude-code', p, '0.4.5'), [refresh, update()]);
+    for (const odd of ['text', 7, null, true, [], [null, 'text', 3]]) {
+      put(join(p.home, RECORD), { version: 2, plugins: { 'agent-ctx@agent-ctx': odd } });
+      assert.deepEqual([plan('claude-code', p, '0.4.5'), older(p, '0.4.5'), unplan('claude-code', p)], [[], null, [uninstall]], JSON.stringify(odd));
+    }
+  });
+
+  test('claude-code reads the version of the user install under the own marketplace alone and the lowest of several', (t) => {
+    const p = make(t);
+    const set = (plugins: Record<string, unknown>): void => put(join(p.home, RECORD), { version: 2, plugins });
+    set({ 'agent-ctx@agent-ctx': [{ scope: 'project', projectPath: '/work/kiln', version: '0.1.0' }, { scope: 'user', version: '0.4.5' }] });
+    assert.deepEqual([plan('claude-code', p, '0.4.5'), older(p, '0.4.5')], [[], null]);
+    set({ 'agent-ctx@agent-ctx': [{ scope: 'local', projectPath: '/work/kiln', version: '0.1.0' }] });
+    assert.deepEqual([plan('claude-code', p, '0.4.5'), older(p, '0.4.5')], [[], null]);
+    set({ 'agent-ctx@agent-ctx': [{ scope: 'user', version: '0.4.4' }, { scope: 'user', version: '0.4.10' }, { scope: 'user', version: '0.4.2' }, { scope: 'user' }] });
+    assert.deepEqual([plan('claude-code', p, '0.4.5'), older(p, '0.4.5')], [[refresh, update('0.4.2')], '0.4.2']);
+    set({ 'agent-ctx@other': [{ scope: 'user', version: '0.0.1' }] });
+    assert.deepEqual([plan('claude-code', p, '0.4.5'), older(p, '0.4.5')], [[], null]);
+  });
+
+  test('an older recorded plugin still counts as installed for the slash form, the skill files, the held files and the connection', (t) => {
+    const p = make(t);
+    const one = { ...p, app: '/opt/agent-ctx/app/agent-ctx', node: '' };
+    put(join(p.home, RECORD), kept('0.4.3'));
+    assert.equal(slash('claude-code', one, 'memory'), '/agent-ctx:memory');
+    assert.deepEqual(slashed(['claude-code'], one, true), []);
+    assert.equal(holds('claude-code', p).includes(join(p.home, RECORD)), true);
+    assert.deepEqual([connected('claude-code', p), connected('claude-code', one)], [true, true]);
+    put(join(p.home, RECORD), record('formatter@tools'));
+    assert.equal(slash('claude-code', one, 'memory'), '/agent-ctx-memory');
+    assert.equal(slashed(['claude-code'], one, true).length, 7);
+    assert.equal(holds('claude-code', p).includes(join(p.home, RECORD)), false);
   });
 
   test('claude-code is taken out with one command by unplan', (t) => {
@@ -2183,6 +2264,17 @@ describe('one program', () => {
     assert.equal(connected('claude-code', q), false);
     connect('claude-code', q);
     assert.equal(fs.existsSync(join(q.home, CLAUDE)), false);
+  });
+
+  test('claude-code as one program updates an older installed plugin and keeps that plugin as the one connection', (t) => {
+    const p = one(t);
+    put(join(p.home, RECORD), { version: 2, plugins: { 'agent-ctx@agent-ctx': [{ scope: 'user', version: '0.4.3' }] } });
+    const before = tree(p.home);
+    assert.deepEqual(steps(plan('claude-code', p, '0.4.5')), ['', ['claude', 'plugin', 'marketplace', 'update', 'agent-ctx'], ['claude', 'plugin', 'update', 'agent-ctx@agent-ctx']]);
+    assert.deepEqual(plan('claude-code', p, '0.4.5')[0], note);
+    assert.deepEqual(plan('claude-code', p, '0.4.3'), [note]);
+    assert.deepEqual(tree(p.home), before);
+    assert.equal(connected('claude-code', p), true);
   });
 
   test('claude-code is taken out of the settings file and the server list by unplan in both forms', (t) => {
