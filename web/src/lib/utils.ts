@@ -48,6 +48,7 @@ export function megabytes(bytes: number): string {
 
 const COUNT = new Intl.NumberFormat();
 export const count = (n: number) => COUNT.format(n);
+export const tokens = (chars: number) => Math.round(chars / 4);
 
 export interface Line {
   text: string;
