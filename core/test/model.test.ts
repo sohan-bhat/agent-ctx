@@ -257,6 +257,17 @@ test('the answer of the person in the agent decides the scope, and a rule turned
   for (const via of ['hook', 'import'] as const) assert.equal(decideRule({ via, refused: true }).status, 'pending', via);
 });
 
+test('words the person typed turn a rule on with proof typed, only through the rule tool', () => {
+  const t = decideRule({ via: 'tool', typed: true });
+  assert.deepEqual([t.status, t.proof], ['active', 'typed']);
+  assert.equal(t.reason, 'The person typed these words in a prompt and the automatic mode is on, so the rule is active for all projects.');
+  assert.match(t.reason, /^[A-Z0-9][^:;()–—]*\.$/);
+  for (const via of ['hook', 'import'] as const) assert.equal(decideRule({ via, typed: true }).status, 'pending', via);
+  assert.equal(decideRule({ via: 'tool', typed: true, refused: true }).status, 'off');
+  const body: RuleBody = { text: 'x', words: 'keep every commit small', scope: 'all', status: 'active', proof: 'typed' };
+  assert.equal(readRule(body), body);
+});
+
 test('no decision ever gives proof hook', () => {
   for (const via of ['hook', 'tool', 'page', 'import'] as const) for (const accepted of [undefined, true, false]) assert.notEqual(decideRule({ via, accepted }).proof, 'hook');
 });

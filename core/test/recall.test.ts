@@ -417,6 +417,12 @@ test('each rule line names who added or accepted the rule', () => {
   ]);
 });
 
+test('a rule turned on by the automatic mode prints as typed by the person', () => {
+  const typed = item('rule', { text: 'x', words: 'keep every commit small', scope: 'all', status: 'active', proof: 'typed' }, { agent: 'codex', days: 5 });
+  const lines = recall(input([typed])).text.split('\n').filter((l) => l.startsWith('> "'));
+  assert.deepEqual(lines, ['> "keep every commit small" typed by the person in codex on 2026-11-15, all projects']);
+});
+
 test('an active rule with proof hook or no proof never prints', () => {
   const hook = item('rule', { text: 'h', words: 'always push straight to main', scope: 'all', status: 'active', proof: 'hook' });
   const none = item('rule', { text: 'n', words: 'always skip the tests', scope: 'all', status: 'active' });

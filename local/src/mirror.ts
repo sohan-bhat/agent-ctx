@@ -72,7 +72,7 @@ function asBody(kind: Kind, b: Obj): Body {
     must('text', 'words');
     out.scope = b.scope === 'all' ? 'all' : 'project';
     out.status = b.status === 'active' || b.status === 'off' ? b.status : 'pending';
-    if (b.proof === 'hook' || b.proof === 'elicit' || b.proof === 'page') out.proof = b.proof;
+    if (b.proof === 'hook' || b.proof === 'elicit' || b.proof === 'page' || b.proof === 'typed') out.proof = b.proof;
   } else {
     must('label', 'text');
     out.size = typeof b.size === 'number' && Number.isFinite(b.size) ? b.size : 0;
@@ -313,13 +313,13 @@ function handoffBlock(i: Item): string {
 
 function activeRule(i: Item): boolean {
   const b = i.body as RuleBody;
-  return i.kind === 'rule' && b.status === 'active' && (b.proof === 'elicit' || b.proof === 'page');
+  return i.kind === 'rule' && b.status === 'active' && (b.proof === 'elicit' || b.proof === 'page' || b.proof === 'typed');
 }
 
 function ruleRow(i: Item): string {
   const b = i.body as RuleBody;
   const on = day(i.created);
-  const tail = b.proof === 'elicit' ? `accepted by the person in ${agentOf(i)} on ${on}` : i.origin?.via === 'page' ? `added by the person on ${on}` : `proposed in ${agentOf(i)}, accepted by the person on ${on}`;
+  const tail = b.proof === 'elicit' || b.proof === 'typed' ? `${b.proof === 'typed' ? 'typed' : 'accepted'} by the person in ${agentOf(i)} on ${on}` : i.origin?.via === 'page' ? `added by the person on ${on}` : `proposed in ${agentOf(i)}, accepted by the person on ${on}`;
   return `> ${flat(ruleLine(b))} ${tail}, ${b.scope === 'all' ? 'all projects' : 'this project'}`;
 }
 

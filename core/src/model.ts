@@ -39,7 +39,7 @@ export interface Change { path: string; what?: string }
 export interface Decision { what: string; why?: string }
 export interface CardBody { goal: string; changed?: Change[]; decisions?: Decision[]; commands?: string[]; dead_ends?: string[]; open?: string[]; prompts?: string[]; last?: string; auto?: boolean }
 export interface HandoffBody { goal: string; done?: string; next: string; blockers?: string[]; files?: string[]; check?: string; question?: string; task?: string; auto?: boolean }
-export interface RuleBody { text: string; words: string; scope: 'project' | 'all'; status: 'active' | 'pending' | 'off'; proof?: 'hook' | 'elicit' | 'page' }
+export interface RuleBody { text: string; words: string; scope: 'project' | 'all'; status: 'active' | 'pending' | 'off'; proof?: 'hook' | 'elicit' | 'page' | 'typed' }
 export interface DroppedBody { label: string; text: string; size: number }
 export type Body = CardBody | HandoffBody | RuleBody | DroppedBody;
 export interface Item { id: string; project: string; kind: Kind; body: Body; origin: Origin; flags: string[]; held: boolean; pinned: boolean; folded: boolean; created: number }
@@ -235,10 +235,11 @@ export const TURNED_DOWN = 'The person turned this rule down, so the rule stays 
 
 export type Answer = RuleBody['scope'] | 'off' | 'none';
 
-export function decideRule(ctx: { via: Via; accepted?: boolean; scope?: RuleBody['scope']; refused?: boolean }): { status: RuleBody['status']; proof?: 'elicit' | 'page'; reason: string } {
+export function decideRule(ctx: { via: Via; accepted?: boolean; scope?: RuleBody['scope']; refused?: boolean; typed?: boolean }): { status: RuleBody['status']; proof?: 'elicit' | 'page' | 'typed'; reason: string } {
   if (ctx.via === 'page') return { status: 'active', proof: 'page', reason: 'The person added the rule on the page, so the rule is active.' };
   if (ctx.via === 'tool' && ctx.refused === true) return { status: 'off', reason: TURNED_DOWN };
   if (ctx.via === 'tool' && ctx.accepted === true) return { status: 'active', proof: 'elicit', reason: `The person accepted this exact rule in the agent for ${ctx.scope === 'project' ? 'this project only' : 'all projects'}, so the rule is active.` };
+  if (ctx.via === 'tool' && ctx.typed === true) return { status: 'active', proof: 'typed', reason: 'The person typed these words in a prompt and the automatic mode is on, so the rule is active for all projects.' };
   return { status: 'pending', reason: PENDING };
 }
 

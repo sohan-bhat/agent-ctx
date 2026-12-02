@@ -105,7 +105,7 @@ A rule is one instruction from the person, valid in every agent.
 | `words` | string | yes | The words agents read. When words is empty, agents read text |
 | `scope` | string | yes | `project` for the rule's own project or `all` for every project |
 | `status` | string | yes | `active`, `pending` or `off`. Only active rules are shown to agents |
-| `proof` | string | no | How the rule was made active. `elicit` when the person accepted the exact line inside an agent, `page` when the person added or accepted the rule on the page. `hook` may appear in an older store, and such a rule is treated as pending |
+| `proof` | string | no | How the rule was made active. `elicit` when the person accepted the exact line inside an agent, `page` when the person added or accepted the rule on the page, `typed` when the words stood in a prompt typed by the person while the automatic mode was on. `hook` may appear in an older store, and such a rule is treated as pending |
 
 ## Body of a dropped item
 

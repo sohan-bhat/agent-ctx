@@ -172,6 +172,7 @@ function ruleTail(i: Item): string | null {
   const b = i.body as RuleBody;
   const date = day(i.created);
   if (b.proof === 'elicit') return `accepted by the person in ${agentOf(i)} on ${date}`;
+  if (b.proof === 'typed') return `typed by the person in ${agentOf(i)} on ${date}`;
   if (b.proof !== 'page') return null;
   if (i.origin?.via === 'page') return `added by the person on ${date}`;
   return `proposed in ${agentOf(i)}, accepted by the person on ${date}`;

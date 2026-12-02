@@ -233,7 +233,7 @@ describe('merge of two devices', () => {
 describe('trust in incoming records', () => {
   test('a rule marked active in an incoming record arrives pending', () => {
     for (const status of ['active', 'pending', 'off'] as const) {
-      for (const proof of ['page', 'elicit', 'hook'] as const) {
+      for (const proof of ['page', 'elicit', 'hook', 'typed'] as const) {
         const got = merge([], [put(rule(3, { status, proof, scope: 'all' }), T0, LAP)], DESK);
         assert.equal(got.put.length, 1);
         assert.equal(ruleOf(got.put[0]).status, 'pending');
@@ -374,6 +374,16 @@ const SHELF: Item[] = [
   base(57, { body: { goal: 'Card from the future' }, created: NOW + 3 * DAY }),
   base(58, { body: { goal: MESSY, decisions: [{ what: 'Keep the old parser', why: 'it works (mostly)' }] }, created: T0 + DAY }),
 ];
+
+describe('a rule turned on by the automatic mode', () => {
+  test('keeps proof typed in a mirror record and stands on the page as typed by the person', () => {
+    const typed = rule(61, { text: 'Keep every commit small', words: 'Keep every commit small', scope: 'all', proof: 'typed' }, { project: '', origin: origin({ agent: 'codex', via: 'tool' }) });
+    const [rec] = parse(line(put(typed, T0, LAP))).recs;
+    assert.equal(ruleOf(rec?.item as Item).proof, 'typed');
+    const page = pages([CARD, typed], KNOWN, NOW)['pages/rocket.md'] ?? '';
+    assert.ok(page.includes('## Rules\n\n> "Keep every commit small" typed by the person in codex on 2026-11-20, all projects\n'), page);
+  });
+});
 
 describe('pages', () => {
   const out = pages(SHELF, KNOWN, NOW);
