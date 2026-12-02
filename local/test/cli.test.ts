@@ -428,6 +428,30 @@ test(
   !PTY,
 );
 
+test('a note of another project with no file reaches the prompt hook once in a session and the recall tool, marked with the name of the project', async () => {
+  const where = home();
+  const saved = await server(where, 'cursor', [
+    ['checkpoint', { folder: KILN, goal: 'Record the laptop of the person', decisions: ['keep a docker container under 4 GB because the laptop has 8 GB of memory'] }],
+    ['checkpoint', { folder: KILN, goal: 'Cap the docker container of the glaze log at 2 GB of memory on the laptop', changed: ['compose.yml'] }],
+    ['checkpoint', { folder: '/work/loom', goal: 'Thread the loom heddles' }],
+  ]);
+  assert.equal(saved.filter(Boolean).length, 3);
+  const ask = 'how much memory does the laptop have for a docker container';
+  const marked = /> \d{4}-\d{2}-\d{2} cursor in kiln\. Record the laptop of the person\. Decided keep a docker container under 4 GB/;
+  const typed = (session: string, words: string): string => hook(where, 'claude-code', { hook_event_name: 'UserPromptSubmit', session_id: session, cwd: '/work/loom', prompt: words }).out;
+  assert.equal(typed('s-1', 'start the loom work for today please').includes('in kiln'), false);
+  const second = typed('s-1', `${ask}, I forgot again`);
+  assert.match(second, marked);
+  assert.equal(second.includes('glaze log'), false);
+  assert.ok(second.indexOf('in kiln') < second.indexOf('End of agent-ctx memory'), second);
+  assert.equal(typed('s-1', `tell me once more, ${ask}`).includes('in kiln'), false);
+  assert.equal(typed('s-2', `${ask}, in the old project`).includes('in kiln'), false, 'the first prompt of a session carries no query');
+  const [told, plain] = await server(where, 'codex', [['recall', { folder: '/work/loom', query: ask }], ['recall', { folder: KILN, query: ask }]]);
+  assert.match(told, marked);
+  assert.equal(plain.includes('in kiln'), false);
+  assert.deepEqual(rows<{ name: string }>(where, "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'items_notes'"), [{ name: 'items_notes' }]);
+});
+
 const NEWER = 'Antigravity, the Grok Build terminal app and Muse Code';
 
 function newer(seeded: boolean): Place {

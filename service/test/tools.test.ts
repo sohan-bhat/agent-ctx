@@ -1057,6 +1057,49 @@ type Answer = { action: 'accept' | 'decline' | 'cancel'; content?: Record<string
     return row ? (JSON.parse(row.items) as string[]) : [];
   }
 
+  describe('notes of other projects', () => {
+    const LAPTOP = 'how much memory does the laptop have for a docker container';
+    const MARKED = /> \d{4}-\d{2}-\d{2} Codex in kiln\. Record the laptop of the person\. Decided keep a docker container under 4 GB/;
+
+    async function seeded(): Promise<DurableObjectStub<Person>> {
+      const p = person();
+      await p.checkpoint(A, { ...KILN, goal: 'Record the laptop of the person', decisions: ['keep a docker container under 4 GB because the laptop has 8 GB of memory'] });
+      await p.checkpoint(A, { ...KILN, goal: 'Cap the docker container of the glaze log at 2 GB of memory on the laptop', changed: ['compose.yml'] });
+      await p.checkpoint(B, { ...PANTRY, goal: 'Sort the pantry shelves by the date of expiry' });
+      return p;
+    }
+
+    test('a note with no file reaches a recall of another project when the match is far above the bar, marked with the name of the project, and a note with a file stays', async () => {
+      const p = await seeded();
+      const out = await p.recall(B, { ...PANTRY, query: LAPTOP }, true);
+      expect(out.text).toMatch(MARKED);
+      expect(out.text).not.toContain('glaze log');
+      expect((await p.recall(B, { ...PANTRY, query: 'memory of the laptop' }, true)).text).not.toMatch(/in kiln/);
+      expect((await p.recall(B, PANTRY, true)).text).not.toMatch(/in kiln/);
+      expect((await p.recall(A, { ...KILN, query: LAPTOP }, true)).text).not.toMatch(/in kiln/);
+    });
+
+    test('a note saved in another project after the first recall is found by the next recall', async () => {
+      const p = await seeded();
+      expect((await p.recall(B, { ...PANTRY, query: 'which keyboard layout for the key hints in the editor' }, true)).text).not.toMatch(/in loom/);
+      await p.checkpoint(A, { folder: '/work/loom', goal: 'Record the keyboard of the person', decisions: ['show each key hint for a Colemak keyboard layout because the person types in the Helix editor'] });
+      expect((await p.recall(B, { ...PANTRY, query: 'which keyboard layout for the key hints in the editor' }, true)).text).toMatch(/Codex in loom\. Record the keyboard of the person/);
+      await p.remove((await p.space()).items.find((i) => (i.body as CardBody).goal === 'Record the keyboard of the person')!.id);
+      expect((await p.recall(B, { ...PANTRY, query: 'which keyboard layout for the key hints in the editor' }, true)).text).not.toMatch(/in loom/);
+    });
+
+    test('on the hook path a note of another project arrives once in a session', async () => {
+      const p = await seeded();
+      const prompt = (session: string, text: string) => p.event(B, { host: 'claude-code', event: 'UserPromptSubmit', session, cwd: PANTRY.folder, prompt: text });
+      const added = (text: string): string => (text ? (JSON.parse(text) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext : '');
+      expect(added((await prompt('s1', 'start the pantry work for today please')).text)).not.toMatch(/in kiln/);
+      expect(added((await prompt('s1', `${LAPTOP}, I forgot again`)).text)).toMatch(MARKED);
+      expect(added((await prompt('s1', `tell me once more, ${LAPTOP}`)).text)).not.toMatch(/in kiln/);
+      await prompt('s2', 'start the pantry work for today please');
+      expect(added((await prompt('s2', `${LAPTOP}, I forgot again`)).text)).toMatch(MARKED);
+    });
+  });
+
   describe('recall on the tool path in both protocol eras', () => {
     for (const era of ['legacy', 'modern'] as Era[]) {
       test(`a ${era} client gets hits, a topic list, and a read by ids`, async () => {

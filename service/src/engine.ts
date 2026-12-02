@@ -84,6 +84,8 @@ const POOL = 400;
 const SPACE_ITEMS = 1500;
 const READS_KEPT = 200;
 const POOLS_KEPT = 4;
+const NOTES = 96;
+const NOTES_EACH = 12;
 const SESSIONS_KEPT = 100;
 const EVENT_SESSIONS_KEPT = 8;
 const WALK_PAGE = 16;
@@ -190,6 +192,7 @@ export class Engine {
   private page: Page | null;
   private pools = new Map<string, Item[]>();
   private rulesCache: Item[] | null = null;
+  private notesCache: { project: string; items: Item[] } | null = null;
   private nameCache: { key: string; names: string[] }[] | null = null;
   private resolved = new Map<string, string | null>();
   private projectKeys = new Set<string>();
@@ -228,6 +231,7 @@ export class Engine {
   private forget(): void {
     this.pools.clear();
     this.rulesCache = null;
+    this.notesCache = null;
     this.nameCache = null;
     this.resolved.clear();
     this.projectKeys.clear();
@@ -398,6 +402,7 @@ export class Engine {
 
   private putItem(item: Item, at: number = this.now(), taken = false): void {
     this.store.put(item, at, taken);
+    if (item.project !== this.notesCache?.project) this.notesCache = null;
     for (const [key, list] of [...this.pools]) {
       const at = list.findIndex((i) => i.id === item.id);
       if (key !== item.project || item.folded) {
@@ -419,6 +424,7 @@ export class Engine {
   private removeItem(item: Item): number {
     const n = this.store.remove(item.id);
     this.pools.delete(item.project);
+    this.notesCache = null;
     if (this.rulesCache) this.rulesCache = this.rulesCache.filter((r) => r.id !== item.id);
     return n;
   }
@@ -522,6 +528,7 @@ export class Engine {
     });
     this.pools.clear();
     this.rulesCache = null;
+    this.notesCache = null;
     this.limits.setBytes(total);
     this.limits.setFolded(total);
     this.push({ type: 'reset' });
@@ -557,6 +564,14 @@ export class Engine {
     const hit = this.pools.get(project);
     if (hit) return keep(this.pools, project, hit, POOLS_KEPT);
     return keep(this.pools, project, this.store.projectItems(project, POOL), POOLS_KEPT);
+  }
+
+  private notes(project: string): Item[] {
+    if (this.notesCache?.project === project) return this.notesCache.items;
+    const keys = this.names().map((p) => p.key).filter((key) => key !== project);
+    const each = Math.max(1, Math.min(NOTES_EACH, Math.floor(NOTES / Math.max(1, keys.length))));
+    this.notesCache = { project, items: keys.flatMap((key) => this.store.notes(key, each)) };
+    return this.notesCache.items;
   }
 
   private rulesList(): Item[] {
@@ -611,6 +626,7 @@ export class Engine {
     const liveOfGrant = new Set(live.filter((s) => s.grant === o.grant).map((s) => `s-${s.sid}`));
     const seen = this.deliveredFor(o.reader);
     let items: Item[] = [];
+    let others: Item[] = [];
     let projects: { key: string; names: string[] }[] = [];
     const ids = o.ids?.length ? o.ids : undefined;
     if (!o.rulesOnly) {
@@ -618,6 +634,7 @@ export class Engine {
         items = this.pool(o.project);
         projects = this.names();
         for (const key of namedProjects(query, projects, o.project)) items = items.concat(this.pool(key));
+        if (query && !ids) others = this.notes(o.project);
       } else if (this.pools.has(o.project)) {
         items = this.pool(o.project);
       } else {
@@ -630,6 +647,7 @@ export class Engine {
     const res = recall({
       project: o.project,
       items: pool,
+      others,
       projects,
       query,
       first: o.first,
@@ -1314,6 +1332,7 @@ export class Engine {
     this.recountExtra();
     this.pools.clear();
     this.rulesCache = null;
+    this.notesCache = null;
     this.nameCache = null;
     this.resolved.clear();
     this.projectKeys.clear();

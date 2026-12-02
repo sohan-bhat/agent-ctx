@@ -1,9 +1,12 @@
 import { itemBytes, readRule, type Item, type Kind } from '../../core/src/index.ts';
 
+const NOTE = "kind = 'card' AND folded = 0 AND json_extract(body, '$.changed') IS NULL";
+
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, project TEXT, kind TEXT, body TEXT, origin TEXT, flags TEXT, held INTEGER, pinned INTEGER, folded INTEGER, created INTEGER, bytes INTEGER, updated INTEGER, taken INTEGER) WITHOUT ROWID',
   'CREATE INDEX IF NOT EXISTS items_project_created ON items(project, created)',
   "CREATE INDEX IF NOT EXISTS items_rules ON items(kind) WHERE kind = 'rule'",
+  `CREATE INDEX IF NOT EXISTS items_notes ON items(project, created) WHERE ${NOTE}`,
   'CREATE TABLE IF NOT EXISTS events(session TEXT, key TEXT, t TEXT, at INTEGER, text TEXT, path TEXT, ok INTEGER, flags TEXT, PRIMARY KEY(session, key)) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, agent TEXT, model TEXT, project TEXT, start INTEGER, last INTEGER, primed INTEGER, grant_id TEXT, n INTEGER) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS projects(key TEXT PRIMARY KEY, name TEXT, created INTEGER) WITHOUT ROWID',
@@ -135,6 +138,10 @@ export class Store {
   walk(project: string, after: Item | null, limit: number): Item[] {
     if (!after) return this.projectItems(project, limit);
     return this.q<ItemRow>('SELECT * FROM items WHERE project = ? AND folded = 0 AND (created, id) < (?, ?) ORDER BY created DESC, id DESC LIMIT ?', project, after.created, after.id, limit).map(toItem);
+  }
+
+  notes(project: string, limit: number): Item[] {
+    return this.q<ItemRow>(`SELECT * FROM items WHERE ${NOTE} AND project = ? AND held = 0 ORDER BY created DESC LIMIT ?`, project, limit).map(toItem);
   }
 
   rules(): Item[] {
