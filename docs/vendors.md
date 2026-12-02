@@ -245,97 +245,97 @@ A hook is one `[[hooks]]` table in `~/.vibe/hooks.toml` with `name`, `type` and 
 
 ## Slash commands by vendor
 
-Below is what each vendor published about slash commands from files and about the prompts of an MCP server as slash commands, read on 2026-12-01. The words are status, memory, rules, continue, save, mirror and uninstall, and the tables give the form for status. One place is written per agent, and where no vendor page names a place or a typed form, nothing is written and that fact is in the cell. `~/.agents/skills` is named as a user folder on the vendor pages of eleven agents in the table, so one set of seven skills there is shared by those agents and is removed when the last of those agents is disconnected. Each skill file has `name`, `description` and `disable-model-invocation: true` in the frontmatter, and the key `disable-model-invocation` is documented by Anthropic, xAI, GitHub, Factory and Mistral AI.
+Below is what each vendor published about slash commands from files and about the prompts of an MCP server as slash commands, read on 2026-12-01. The words are status, memory, rules, continue, save, mirror and uninstall, and the tables give the form for status. Each sentence of a vendor page is set as code, word for word and with the backticks and the bold marks of the page left out. One place is written per agent, and where no vendor page names a place or a typed form, nothing is written and that fact is in the cell. `~/.agents/skills` is named as a user folder on the vendor pages of eleven agents in the table, so one set of seven skills there is shared by those agents and is removed when the last of those agents is disconnected. Each skill file has `name`, `description` and `disable-model-invocation: true` in the frontmatter, and the key `disable-model-invocation` is documented by Anthropic, xAI, GitHub, Factory and Mistral AI.
 
 | Product | Written by the installer | Typed for status | Sentence on the vendor page |
 |---|---|---|---|
-| Claude Code after the npx line | `commands/status.md` inside the plugin | `/agent-ctx:status` | "Save a command at `commands/<file>.md` and it becomes `/<plugin>:<file>`." |
-| Claude Code after the curl line | `~/.claude/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "`.claude/skills/deploy-staging/SKILL.md` → `/deploy-staging`, or `/deploy` with `name: deploy`" |
-| The Grok Build desktop app | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "Type `/` followed by the skill name in chat to run it (e.g., `/write-tests`)" |
-| Codex | `~/.agents/skills/agent-ctx-status/SKILL.md` | `$agent-ctx-status` | "In Codex CLI or the IDE extension, run `/skills` or type `$` to mention a skill." |
-| Gemini CLI | `~/.gemini/commands/agent-ctx/status.toml` | `/agent-ctx:status` | "A file at `<project>/.gemini/commands/git/commit.toml` becomes the namespaced command `/git:commit`." |
-| Antigravity | `~/.gemini/config/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "Type `/<skill-name>` in the message box to explicitly invoke a skill." |
-| The Grok Build terminal app | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "Any user-invocable skill can also appear as a slash command, for example `/<skill-name>`." |
-| Muse Code | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "In an interactive session, invoke a skill with its slash shortcut." |
-| GitHub Copilot | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "To tell Copilot to use a specific skill, include the skill name in your prompt, preceded by a forward slash." |
-| Devin | `~/.config/devin/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "Users can invoke skills with `/skill-name` in the chat." |
-| Kiro | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "Type `/` followed by the skill name to invoke it directly." |
-| Junie | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "every enabled skill is advertised as a `/<skill-name>` command." |
-| OpenCode | `~/.config/opencode/commands/agent-ctx-status.md` | `/agent-ctx-status` | "Put global commands in ~/.config/opencode/commands/ and project commands in .opencode/commands/ ." |
-| Zed | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "**Slash command**: type `/` in the message editor and select a skill by name" |
-| Cline | `~/.cline/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "Select the skill command you want to run (for example, `/aws-deploy`)." |
-| Warp | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "If you know the skill name, invoke `/deploy` or `/add-feature-flag` directly." |
-| goose | No file | `/prompt status` | "**`/prompt <n> [--info] [key=value...]`** - Get prompt info or execute a prompt" |
-| Amp | No file | No slash form | "You do not need a slash command or any special syntax." |
-| Droid | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "A valid enabled skill with `user-invocable` enabled appears as `/skill-name`." |
-| Mistral Vibe | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | "Type `/skill-name` followed by your request, for example `/code-review focus on error handling`." |
-| The Claude desktop app | No file | No slash form | "You can access these by clicking the "Add files, connectors, and more /" indicator" |
+| Claude Code after the npx line | `commands/status.md` inside the plugin | `/agent-ctx:status` | `Save a command at commands/<file>.md and it becomes /<plugin>:<file>.` |
+| Claude Code after the curl line | `~/.claude/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `.claude/skills/deploy-staging/SKILL.md → /deploy-staging, or /deploy with name: deploy` |
+| The Grok Build desktop app | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `Type / followed by the skill name in chat to run it (e.g., /write-tests)` |
+| Codex | `~/.agents/skills/agent-ctx-status/SKILL.md` | `$agent-ctx-status` | `In Codex CLI or the IDE extension, run /skills or type $ to mention a skill.` |
+| Gemini CLI | `~/.gemini/commands/agent-ctx/status.toml` | `/agent-ctx:status` | `A file at <project>/.gemini/commands/git/commit.toml becomes the namespaced command /git:commit.` |
+| Antigravity | `~/.gemini/config/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `Type /<skill-name> in the message box to explicitly invoke a skill.` |
+| The Grok Build terminal app | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `Any user-invocable skill can also appear as a slash command, for example /<skill-name>.` |
+| Muse Code | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `In an interactive session, invoke a skill with its slash shortcut.` |
+| GitHub Copilot | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `To tell Copilot to use a specific skill, include the skill name in your prompt, preceded by a forward slash.` |
+| Devin | `~/.config/devin/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `Users can invoke skills with /skill-name in the chat.` |
+| Kiro | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `Type / followed by the skill name to invoke it directly.` |
+| Junie | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `every enabled skill is advertised as a /<skill-name> command.` |
+| OpenCode | `~/.config/opencode/commands/agent-ctx-status.md` | `/agent-ctx-status` | `Put global commands in ~/.config/opencode/commands/ and project commands in .opencode/commands/ .` |
+| Zed | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `Slash command: type / in the message editor and select a skill by name` |
+| Cline | `~/.cline/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `Select the skill command you want to run (for example, /aws-deploy).` |
+| Warp | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `If you know the skill name, invoke /deploy or /add-feature-flag directly.` |
+| goose | No file | `/prompt status` | `/prompt <n> [--info] [key=value...] - Get prompt info or execute a prompt` |
+| Amp | No file | No slash form | `You do not need a slash command or any special syntax.` |
+| Droid | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `A valid enabled skill with user-invocable enabled appears as /skill-name.` |
+| Mistral Vibe | `~/.agents/skills/agent-ctx-status/SKILL.md` | `/agent-ctx-status` | `Type /skill-name followed by your request, for example /code-review focus on error handling.` |
+| The Claude desktop app | No file | No slash form | `You can access these by clicking the "Add files, connectors, and more /" indicator` |
 
 The folder of each row is named on the vendor page as below.
 
-| Product | Sentence on the vendor page about the folder | Page |
-|---|---|---|
-| Claude Code | "Personal \| `~/.claude/skills/<skill-name>/SKILL.md` \| All your projects on this machine, but not Cowork or cloud sessions" | https://code.claude.com/docs/en/skills.md |
-| Claude Code plugins | "Put every other plugin file at the plugin root, not inside `.claude-plugin/`. That includes `skills/`, `commands/`, and `hooks/`." | https://code.claude.com/docs/en/plugins/manifest-reference.md |
-| The Grok Build desktop app and terminal app | "\| User \| `~/.agents/skills/` and `~/.cursor/skills/` \| `~/.grok/skills/` and `~/.agents/skills/` \|" | https://docs.grok.com/build/agents-window/skills.md |
-| Codex | "\| `USER` \| `$HOME/.agents/skills`" | https://learn.chatgpt.com/docs/build-skills |
-| Gemini CLI | "Located in `~/.gemini/commands/`." | https://geminicli.com/docs/cli/custom-commands.md |
-| Antigravity | "\| `~/.gemini/config/skills/<skill-folder>/` \| Global (all workspaces, shared with the Antigravity App) \|" | https://antigravity.google/docs/skills.md |
-| Muse Code | "your account-wide skills in `$XDG_CONFIG_HOME/muse/skills` and `~/.agents/skills`, available in every project." | https://dev.meta.ai/docs/muse-code/extending.md |
-| GitHub Copilot | "create a `~/.copilot/skills` or `~/.agents/skills` directory in your local home directory." | https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills |
-| Devin | "live in `~/.config/devin/skills/`" and "use `%APPDATA%\devin\skills\<name>\SKILL.md`" | https://docs.devin.ai/cli/extensibility/skills/overview.md |
-| Kiro | "In Kiro CLI 3.7.1 or later, Kiro also loads skills from `.agents/skills/` in the workspace and `~/.agents/skills/` in your home directory." | https://kiro.dev/docs/skills.md |
-| Junie | "`.agents/skills/` directories: `<projectRoot>/.agents/skills/` (in a trusted project) and `~/.agents/skills/`" | https://junie.jetbrains.com/docs/agent-skills.html |
-| OpenCode 1 | "Global: ~/.config/opencode/commands/" | https://opencode.ai/v1/docs/commands/ |
-| OpenCode 2 | "Put global commands in ~/.config/opencode/commands/ and project commands in .opencode/commands/ ." | https://opencode.ai/docs/commands/ |
-| Zed | "To install a skill, copy the skill's folder into `~/.agents/skills/` for global use, or into your project's `.agents/skills/` folder for project-local use." | https://zed.dev/docs/ai/skills.md |
-| Cline | "Place skill directories in `.cline/skills/` (workspace) or `~/.cline/skills/` (global) and Cline will detect them automatically." | https://docs.cline.bot/customization/skills.md |
-| Warp | "Use the same supported directories under your home directory, such as `~/.agents/skills/` (recommended) or `~/.warp/skills/`." | https://docs.warp.dev/agents/capabilities/skills/ |
-| Droid | "Personal compatibility \| `~/.agents/skills/**/SKILL.md`, `~/.agent/skills/**/SKILL.md`" | https://docs.factory.com/harness/skills.md |
-| Mistral Vibe | "**User-level** skills in `~/.vibe/skills/` or `~/.agents/skills/`." | https://docs.mistral.ai/llms/vibe/code/cli/skills/llms.txt |
+| Product | Sentence on the vendor page about the folder | Page | Read on |
+|---|---|---|---|
+| Claude Code | The row Personal has `~/.claude/skills/<skill-name>/SKILL.md` and `All your projects on this machine, but not Cowork or cloud sessions` | https://code.claude.com/docs/en/skills.md | 2026-12-01 |
+| Claude Code plugins | `Put every other plugin file at the plugin root, not inside .claude-plugin/. That includes skills/, commands/, and hooks/.` | https://code.claude.com/docs/en/plugins/manifest-reference.md | 2026-12-01 |
+| The Grok Build desktop app and terminal app | The row User has `~/.agents/skills/ and ~/.cursor/skills/` for the desktop app and `~/.grok/skills/ and ~/.agents/skills/` for the terminal app | https://docs.grok.com/build/agents-window/skills.md | 2026-12-01 |
+| Codex | The row USER has `$HOME/.agents/skills` | https://learn.chatgpt.com/docs/build-skills | 2026-12-01 |
+| Gemini CLI | `Located in ~/.gemini/commands/.` | https://geminicli.com/docs/cli/custom-commands.md | 2026-12-01 |
+| Antigravity | The row for the CLI has `~/.gemini/config/skills/<skill-folder>/` and `Global (all workspaces, shared with the Antigravity App)` | https://antigravity.google/docs/skills.md | 2026-12-01 |
+| Muse Code | `your account-wide skills in $XDG_CONFIG_HOME/muse/skills and ~/.agents/skills, available in every project.` | https://dev.meta.ai/docs/muse-code/extending.md | 2026-12-01 |
+| GitHub Copilot | `create a ~/.copilot/skills or ~/.agents/skills directory in your local home directory.` | https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills | 2026-12-01 |
+| Devin | `live in ~/.config/devin/skills/` and `use %APPDATA%\devin\skills\<name>\SKILL.md` | https://docs.devin.ai/cli/extensibility/skills/overview.md | 2026-12-01 |
+| Kiro | `In Kiro CLI 3.7.1 or later, Kiro also loads skills from .agents/skills/ in the workspace and ~/.agents/skills/ in your home directory.` | https://kiro.dev/docs/skills.md | 2026-12-01 |
+| Junie | `.agents/skills/ directories: <projectRoot>/.agents/skills/ (in a trusted project) and ~/.agents/skills/` | https://junie.jetbrains.com/docs/agent-skills.html | 2026-12-01 |
+| OpenCode 1 | `Global: ~/.config/opencode/commands/` | https://opencode.ai/v1/docs/commands/ | 2026-12-01 |
+| OpenCode 2 | `Put global commands in ~/.config/opencode/commands/ and project commands in .opencode/commands/ .` | https://opencode.ai/docs/commands/ | 2026-12-01 |
+| Zed | `To install a skill, copy the skill's folder into ~/.agents/skills/ for global use, or into your project's .agents/skills/ folder for project-local use.` | https://zed.dev/docs/ai/skills.md | 2026-12-01 |
+| Cline | `Place skill directories in .cline/skills/ (workspace) or ~/.cline/skills/ (global) and Cline will detect them automatically.` | https://docs.cline.bot/customization/skills.md | 2026-12-01 |
+| Warp | `Use the same supported directories under your home directory, such as ~/.agents/skills/ (recommended) or ~/.warp/skills/.` | https://docs.warp.dev/agents/capabilities/skills/ | 2026-12-01 |
+| Droid | The row Personal compatibility has `~/.agents/skills/**/SKILL.md, ~/.agent/skills/**/SKILL.md` | https://docs.factory.com/harness/skills.md | 2026-12-01 |
+| Mistral Vibe | `User-level skills in ~/.vibe/skills/ or ~/.agents/skills/.` | https://docs.mistral.ai/llms/vibe/code/cli/skills/llms.txt | 2026-12-01 |
 
-Four older ways are left out on purpose. For custom prompts of Codex in `~/.codex/prompts`, "Custom prompts are deprecated." is written on https://learn.chatgpt.com/docs/custom-prompts. For workflows of Antigravity, "Workflows are deprecated, and a new workflows system is on the way." is written on https://antigravity.google/docs/ide/workflows.md. A custom slash command of goose is one entry under `slash_commands` in `config.yaml` beside a recipe file, as written on https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/slash-commands.md, and the prompt of the server is reached with less. A user folder for command files of Claude Code is named in no sentence of the skills page, where "Custom commands have been merged into skills." is written. `~/.agents/skills` is not read by Kiro older than 3.7.1, and the prompts of the server remain there.
+Four older ways are left out on purpose. For custom prompts of Codex in `~/.codex/prompts`, `Custom prompts are deprecated.` is written on https://learn.chatgpt.com/docs/custom-prompts. For workflows of Antigravity, `Workflows are deprecated, and a new workflows system is on the way.` is written on https://antigravity.google/docs/ide/workflows.md. A custom slash command of goose is one entry under `slash_commands` in `config.yaml` beside a recipe file, as written on https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/slash-commands.md, and the prompt of the server is reached with less. A user folder for command files of Claude Code is named in no sentence of the skills page, where `Custom commands have been merged into skills.` is written. `~/.agents/skills` is not read by Kiro older than 3.7.1, and the prompts of the server remain there.
 
 The prompts of the agent-ctx server are continue, save, status, memory, rules, mirror and uninstall. The table below has every agent with a vendor sentence about prompts of a server, and no vendor page was found for Codex, Antigravity, the Grok Build terminal app, Muse Code, GitHub Copilot, Junie, OpenCode 1, Cline, Warp, Amp, Droid and Mistral Vibe.
 
 | Product | Typed for the prompt status | Sentence on the vendor page | Page |
 |---|---|---|---|
-| Claude Code | `/mcp__agent-ctx__status` | "Claude Code lists each MCP prompt as `/servername:promptname (MCP)`. Typing `/mcp__servername__promptname` also runs it." | https://code.claude.com/docs/en/mcp.md |
-| Devin | `/mcp__agent-ctx__status` | "For example, a `linear` server that publishes a `bug_report` prompt becomes `/mcp__linear__bug_report`." | https://docs.devin.ai/cli/extensibility/mcp/overview.md |
-| Gemini CLI | `/status` | "Once a prompt is discovered, you can invoke it using its name as a slash command." | https://geminicli.com/docs/tools/mcp-server.md |
-| Kiro CLI 3 | `/status` | "In V3, workspace, global, and MCP prompts are also advertised as direct slash commands with argument hints" | https://kiro.dev/docs/reference/slash-commands.md |
-| OpenCode 2 | `/agent-ctx:status` | "MCP prompts become commands named `<server>:<prompt>` with the same normalization." | https://opencode.ai/docs/mcp-servers/ |
-| goose | `/prompt status` | "**`/prompt <n> [--info] [key=value...]`** - Get prompt info or execute a prompt" | https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/goose-cli-commands.md |
-| The Claude desktop app | The menu behind the plus button, then agent-ctx, then status | "You can access these by clicking the "Add files, connectors, and more /" indicator" | https://modelcontextprotocol.io/docs/2026-07-28/develop/connect-remote-servers |
-| The Grok Build desktop app | No typed form on a vendor page | The table row "Prompts", "Supported", "Templated messages and workflows for users" | https://docs.grok.com/build/agents-window/mcp.md |
-| Zed | No typed form on a vendor page | "Zed currently supports MCP's [Tools] and [Prompts] features." | https://zed.dev/docs/ai/mcp.md |
+| Claude Code | `/mcp__agent-ctx__status` | `Claude Code lists each MCP prompt as /servername:promptname (MCP). Typing /mcp__servername__promptname also runs it.` | https://code.claude.com/docs/en/mcp.md |
+| Devin | `/mcp__agent-ctx__status` | `For example, a linear server that publishes a bug_report prompt becomes /mcp__linear__bug_report.` | https://docs.devin.ai/cli/extensibility/mcp/overview.md |
+| Gemini CLI | `/status` | `Once a prompt is discovered, you can invoke it using its name as a slash command.` | https://geminicli.com/docs/tools/mcp-server.md |
+| Kiro CLI 3 | `/status` | `In V3, workspace, global, and MCP prompts are also advertised as direct slash commands with argument hints` | https://kiro.dev/docs/reference/slash-commands.md |
+| OpenCode 2 | `/agent-ctx:status` | `MCP prompts become commands named <server>:<prompt> with the same normalization.` | https://opencode.ai/docs/mcp-servers/ |
+| goose | `/prompt status` | `/prompt <n> [--info] [key=value...] - Get prompt info or execute a prompt` | https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/goose-cli-commands.md |
+| The Claude desktop app | The menu behind the plus button, then agent-ctx, then status | `You can access these by clicking the "Add files, connectors, and more /" indicator` | https://modelcontextprotocol.io/docs/2026-07-28/develop/connect-remote-servers |
+| The Grok Build desktop app | No typed form on a vendor page | The row Prompts has `Supported` and `Templated messages and workflows for users` | https://docs.grok.com/build/agents-window/mcp.md |
+| Zed | No typed form on a vendor page | `Zed currently supports MCP's [Tools] and [Prompts] features.` | https://zed.dev/docs/ai/mcp.md |
 
 ### Steps left to the person after an install
 
 Each row has what the vendor asks of a person after another program wrote a server, a hook or a skill into the settings, read on 2026-12-01. No step is added by agent-ctx.
 
-| Product | Step | Sentence on the vendor page |
-|---|---|---|
-| Claude Code | A new session after the plugin install, and the trust question of the folder before a hook runs | "After you add a component, run `/reload-plugins` in a running session or start a new one so Claude Code loads it." and "Claude Code holds back hooks from every settings file, including your own `~/.claude/settings.json`, until you accept the workspace trust dialog for the folder" |
-| The Grok Build desktop app | A restart of the app | "Save the file and restart Grok Build." |
-| Codex | `/hooks` in a new session and trust of each agent-ctx hook | "Before a non-managed hook can run, Codex requires you to review and trust the exact hook definition." |
-| Gemini CLI | A new session, or `/commands reload` and `/mcp reload` in an open session | "After creating or modifying `.toml` command files, run `/commands reload`" |
-| Antigravity | A new conversation in the CLI, and an answer to the question before a tool of the server runs | "If you add a skill while the CLI is running, run `/skills reload` or start a new conversation to update the slash commands." and "By default, unconfigured MCP tools run in **Ask** mode, requiring your approval before execution." |
-| The Grok Build terminal app | A new session, or `r` in `/mcps` | "refresh after config edits with `r`" |
-| Muse Code | A new session | "Muse Code discovers and validates hooks at session startup." |
-| GitHub Copilot | A new session, or `/skills reload` | "Start a CLI session, or if you are currently in a CLI session enter `/skills reload`." |
-| Devin | An answer to the question before a tool of the server runs | "MCP tools default to prompting for approval." |
-| Kiro | A new chat session for the skills | "Skills are discovered automatically when you start a new chat session." |
-| Junie | None | "Junie CLI imports manually added Junie configurations and enables them by default." |
-| OpenCode | None | "OpenCode reloads command files and configuration changes automatically." |
-| Zed | An answer to the question before a tool of the server runs | "`"confirm"` (default) — Prompts for approval before running any tool action, including MCP tool calls" |
-| Cline | An answer to the question before a tool of the server runs | "Review tool calls before approval" |
-| Warp | None for the file in `~/.warp` | "file-based servers are defined in config files that Warp detects and can spawn automatically." |
-| goose | A restart of goose | "Direct edits to config files usually require restarting goose to take effect for existing sessions." |
-| Amp | None | "MCP servers in your global settings (`~/.config/amp/settings.json`) or passed via `--mcp-config` do not require approval." |
-| Droid | A new session where a skill is not yet listed | "Start a new Droid session if the skill is not already visible." |
-| Mistral Vibe | The next run, or `/reload` | "Declare them in a `hooks.toml` file and they take effect on the next run." |
-| The Claude desktop app | A full quit and a new start of the app | "After saving the configuration file, completely quit Claude Desktop and restart it." |
+| Product | Step | Sentence on the vendor page | Read on |
+|---|---|---|---|
+| Claude Code | A new session after the plugin install, and the trust question of the folder before a hook runs | `After you add a component, run /reload-plugins in a running session or start a new one so Claude Code loads it.` and `Claude Code holds back hooks from every settings file, including your own ~/.claude/settings.json, until you accept the workspace trust dialog for the folder` | 2026-12-01 |
+| The Grok Build desktop app | A restart of the app | `Save the file and restart Grok Build.` | 2026-12-01 |
+| Codex | `/hooks` in a new session and trust of each agent-ctx hook | `Before a non-managed hook can run, Codex requires you to review and trust the exact hook definition.` | 2026-12-01 |
+| Gemini CLI | A new session, or `/commands reload` and `/mcp reload` in an open session | `After creating or modifying .toml command files, run /commands reload` | 2026-12-01 |
+| Antigravity | A new conversation in the CLI, and an answer to the question before a tool of the server runs | `If you add a skill while the CLI is running, run /skills reload or start a new conversation to update the slash commands.` and `By default, unconfigured MCP tools run in Ask mode, requiring your approval before execution.` | 2026-12-01 |
+| The Grok Build terminal app | A new session, or `r` in `/mcps` | `refresh after config edits with r` | 2026-12-01 |
+| Muse Code | A new session | `Muse Code discovers and validates hooks at session startup.` | 2026-12-01 |
+| GitHub Copilot | A new session, or `/skills reload` | `Start a CLI session, or if you are currently in a CLI session enter /skills reload.` | 2026-12-01 |
+| Devin | An answer to the question before a tool of the server runs | `MCP tools default to prompting for approval.` | 2026-12-01 |
+| Kiro | A new chat session for the skills | `Skills are discovered automatically when you start a new chat session.` | 2026-12-01 |
+| Junie | None | `Junie CLI imports manually added Junie configurations and enables them by default.` | 2026-12-01 |
+| OpenCode | None | `OpenCode reloads command files and configuration changes automatically.` | 2026-12-01 |
+| Zed | An answer to the question before a tool of the server runs | `"confirm" (default) — Prompts for approval before running any tool action, including MCP tool calls` | 2026-12-01 |
+| Cline | An answer to the question before a tool of the server runs | `Review tool calls before approval` | 2026-12-01 |
+| Warp | None for the file in `~/.warp` | `file-based servers are defined in config files that Warp detects and can spawn automatically.` | 2026-12-01 |
+| goose | A restart of goose | `Direct edits to config files usually require restarting goose to take effect for existing sessions.` | 2026-12-01 |
+| Amp | None | `MCP servers in your global settings (~/.config/amp/settings.json) or passed via --mcp-config do not require approval.` | 2026-12-01 |
+| Droid | A new session where a skill is not yet listed | `Start a new Droid session if the skill is not already visible.` | 2026-12-01 |
+| Mistral Vibe | The next run, or `/reload` | `Declare them in a hooks.toml file and they take effect on the next run.` | 2026-12-01 |
+| The Claude desktop app | A full quit and a new start of the app | `After saving the configuration file, completely quit Claude Desktop and restart it.` | 2026-12-01 |
 
 A question from the server to the person, named elicitation in the protocol, is documented for Claude Code, Codex behind `approval_policy.granular.mcp_elicitations`, the Grok Build desktop app, Kiro CLI from 2.34, OpenCode 2, goose and Amp. Elicitation is named as missing on the Zed page, and no vendor page was found for the other agents. With no such question, a pending rule is answered on the memory page.
 
