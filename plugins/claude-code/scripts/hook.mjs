@@ -2661,7 +2661,7 @@ function keep(m, k, v, cap) {
   while (m.size > cap) m.delete(m.keys().next().value);
   return v;
 }
-var MINUTE, DAY3, LIVE2, AGENT_LIVE, SAME_GRANT_WAIT, KEEP_EVENTS, EVENTS_PER_SESSION, POOL, SPACE_ITEMS, READS_KEPT, POOLS_KEPT, NOTES, NOTES_EACH, SESSIONS_KEPT, EVENT_SESSIONS_KEPT, WALK_PAGE, OWN_TOOL, PATH_MAX, ID_MAX, MAX_PROJECTS, ROW, STOP_CHARS, SUMMARY_CHARS, PROMPT_KEPT, PROMPT_LONG, COMMAND_CHARS, PLACEHOLDER, FAILED2, NOT_STATED, SAME_CARD, ADDED_CARD, NOTHING_NEW, KEPT_FLAGS, NOTE_ID, NOTE_PROJECT, AUTO_RULES, TYPED_WINDOW, NEGATION, Engine;
+var MINUTE, DAY3, LIVE2, AGENT_LIVE, SAME_GRANT_WAIT, KEEP_EVENTS, EVENTS_PER_SESSION, POOL, SPACE_ITEMS, READS_KEPT, POOLS_KEPT, NOTES, NOTES_EACH, SESSIONS_KEPT, EVENT_SESSIONS_KEPT, WALK_PAGE, OWN_TOOL, PATH_MAX, ID_MAX, MAX_PROJECTS, ROW, STOP_CHARS, SUMMARY_CHARS, PROMPT_KEPT, PROMPT_LONG, COMMAND_CHARS, PLACEHOLDER, FAILED2, NOT_STATED, SAME_CARD, ADDED_CARD, NOTHING_NEW, KEPT_FLAGS, NOTE_ID, NOTE_PROJECT, AUTO_RULES, TYPED_WINDOW, NEWCOMER, WEIGHED, NEGATION, Engine;
 var init_engine = __esm({
   "service/src/engine.ts"() {
     "use strict";
@@ -2705,6 +2705,8 @@ var init_engine = __esm({
     NOTE_PROJECT = "inbox";
     AUTO_RULES = "auto-rules";
     TYPED_WINDOW = 30 * MINUTE;
+    NEWCOMER = "\0";
+    WEIGHED = "SELECT i.project AS project, COUNT(DISTINCT i.id) AS items, MAX(i.created) AS newest, SUM(LENGTH(t.atom)) AS chars FROM items i, json_tree(i.body) t WHERE i.kind != 'rule' AND t.type = 'text' GROUP BY i.project";
     NEGATION = /* @__PURE__ */ new Set(["not", "never", "no", "don", "dont", "doesn", "didn", "won", "shouldn", "stop", "avoid", "without"]);
     Engine = class {
       store;
@@ -3111,17 +3113,16 @@ var init_engine = __esm({
         }
         return out;
       }
-      memory(o) {
+      read(o, seen) {
         const query = (o.query ?? "").trim();
-        const rules = this.rulesList();
+        const rules = o.shared ? this.rulesList().filter((r) => r.body.scope === "all") : this.rulesList();
         const live = this.limits.live(o.now);
         const liveOfGrant = new Set(live.filter((s) => s.grant === o.grant).map((s) => `s-${s.sid}`));
-        const seen = this.deliveredFor(o.reader);
         let items = [];
         let others = [];
         let projects = [];
         const ids = o.ids?.length ? o.ids : void 0;
-        if (!o.rulesOnly) {
+        if (!o.rulesOnly && !o.shared) {
           if (query || ids) {
             items = this.pool(o.project);
             projects = this.names();
@@ -3151,7 +3152,12 @@ var init_engine = __esm({
           ids,
           tool: o.tool === true
         });
-        const record = (o.once || ids ? res.delivered : res.delivered.filter((id) => byId.get(id)?.kind === "handoff")).filter((id) => !seen.has(id));
+        return { res, byId };
+      }
+      memory(o) {
+        const seen = this.deliveredFor(o.reader);
+        const { res, byId } = this.read(o, seen);
+        const record = (o.once || o.ids?.length ? res.delivered : res.delivered.filter((id) => byId.get(id)?.kind === "handoff")).filter((id) => !seen.has(id));
         if (record.length) {
           for (const id of record) seen.add(id);
           this.store.setDelivered(o.reader, [...seen]);
@@ -3619,6 +3625,26 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           reads: this.readsList().slice(0, READS_KEPT),
           now: this.now()
         };
+      }
+      handed(project, now) {
+        const ask = { project, reader: `s-${NEWCOMER}`, grant: NEWCOMER, agent: NEWCOMER, first: true, once: true, putBack: this.queued(project), now };
+        const start = this.read(ask, /* @__PURE__ */ new Set()).res.text.length;
+        const apart = this.read({ ...ask, putBack: [], shared: true }, /* @__PURE__ */ new Set()).res.text.length;
+        return { start, own: Math.max(0, start - apart) };
+      }
+      async weights() {
+        const now = this.now();
+        const rules = this.rulesList();
+        const lines = (list) => list.reduce((n, r) => n + ruleLine(r.body).length, 0);
+        const shared2 = rules.filter((r) => !r.held && r.body.scope === "all" && r.body.status === "active");
+        const sums = new Map(this.store.q(WEIGHED).map((r) => [r.project, r]));
+        const projects = this.store.q("SELECT key, name FROM projects ORDER BY created").map((p) => {
+          const mine = rules.filter((r) => r.project === p.key);
+          const sum = sums.get(p.key);
+          const chars = (sum?.chars ?? 0) + lines(mine);
+          return { key: p.key, name: p.name, items: (sum?.items ?? 0) + mine.length, chars, ...chars ? this.handed(p.key, now) : { start: 0, own: 0 }, newest: sum?.newest ?? 0 };
+        });
+        return { projects, rules: { items: shared2.length, chars: lines(shared2) }, now };
       }
       change(id, fn) {
         const i = this.store.item(id);

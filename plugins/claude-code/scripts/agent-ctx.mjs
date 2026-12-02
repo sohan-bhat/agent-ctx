@@ -2870,7 +2870,7 @@ function keep(m, k, v, cap) {
   while (m.size > cap) m.delete(m.keys().next().value);
   return v;
 }
-var MINUTE, DAY3, LIVE2, AGENT_LIVE, SAME_GRANT_WAIT, KEEP_EVENTS, EVENTS_PER_SESSION, POOL, SPACE_ITEMS, READS_KEPT, POOLS_KEPT, NOTES, NOTES_EACH, SESSIONS_KEPT, EVENT_SESSIONS_KEPT, WALK_PAGE, OWN_TOOL, PATH_MAX, ID_MAX, MAX_PROJECTS, ROW, STOP_CHARS, SUMMARY_CHARS, PROMPT_KEPT, PROMPT_LONG, COMMAND_CHARS, PLACEHOLDER, FAILED2, NOT_STATED, SAME_CARD, ADDED_CARD, NOTHING_NEW, KEPT_FLAGS, NOTE_ID, NOTE_PROJECT, AUTO_RULES, TYPED_WINDOW, NEGATION, Engine;
+var MINUTE, DAY3, LIVE2, AGENT_LIVE, SAME_GRANT_WAIT, KEEP_EVENTS, EVENTS_PER_SESSION, POOL, SPACE_ITEMS, READS_KEPT, POOLS_KEPT, NOTES, NOTES_EACH, SESSIONS_KEPT, EVENT_SESSIONS_KEPT, WALK_PAGE, OWN_TOOL, PATH_MAX, ID_MAX, MAX_PROJECTS, ROW, STOP_CHARS, SUMMARY_CHARS, PROMPT_KEPT, PROMPT_LONG, COMMAND_CHARS, PLACEHOLDER, FAILED2, NOT_STATED, SAME_CARD, ADDED_CARD, NOTHING_NEW, KEPT_FLAGS, NOTE_ID, NOTE_PROJECT, AUTO_RULES, TYPED_WINDOW, NEWCOMER, WEIGHED, NEGATION, Engine;
 var init_engine = __esm({
   "service/src/engine.ts"() {
     "use strict";
@@ -2914,6 +2914,8 @@ var init_engine = __esm({
     NOTE_PROJECT = "inbox";
     AUTO_RULES = "auto-rules";
     TYPED_WINDOW = 30 * MINUTE;
+    NEWCOMER = "\0";
+    WEIGHED = "SELECT i.project AS project, COUNT(DISTINCT i.id) AS items, MAX(i.created) AS newest, SUM(LENGTH(t.atom)) AS chars FROM items i, json_tree(i.body) t WHERE i.kind != 'rule' AND t.type = 'text' GROUP BY i.project";
     NEGATION = /* @__PURE__ */ new Set(["not", "never", "no", "don", "dont", "doesn", "didn", "won", "shouldn", "stop", "avoid", "without"]);
     Engine = class {
       store;
@@ -3320,17 +3322,16 @@ var init_engine = __esm({
         }
         return out;
       }
-      memory(o) {
+      read(o, seen) {
         const query = (o.query ?? "").trim();
-        const rules2 = this.rulesList();
+        const rules2 = o.shared ? this.rulesList().filter((r) => r.body.scope === "all") : this.rulesList();
         const live = this.limits.live(o.now);
         const liveOfGrant = new Set(live.filter((s) => s.grant === o.grant).map((s) => `s-${s.sid}`));
-        const seen = this.deliveredFor(o.reader);
         let items = [];
         let others = [];
         let projects = [];
         const ids = o.ids?.length ? o.ids : void 0;
-        if (!o.rulesOnly) {
+        if (!o.rulesOnly && !o.shared) {
           if (query || ids) {
             items = this.pool(o.project);
             projects = this.names();
@@ -3360,7 +3361,12 @@ var init_engine = __esm({
           ids,
           tool: o.tool === true
         });
-        const record2 = (o.once || ids ? res.delivered : res.delivered.filter((id2) => byId2.get(id2)?.kind === "handoff")).filter((id2) => !seen.has(id2));
+        return { res, byId: byId2 };
+      }
+      memory(o) {
+        const seen = this.deliveredFor(o.reader);
+        const { res, byId: byId2 } = this.read(o, seen);
+        const record2 = (o.once || o.ids?.length ? res.delivered : res.delivered.filter((id2) => byId2.get(id2)?.kind === "handoff")).filter((id2) => !seen.has(id2));
         if (record2.length) {
           for (const id2 of record2) seen.add(id2);
           this.store.setDelivered(o.reader, [...seen]);
@@ -3544,13 +3550,13 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           const d = this.draftRule(c, a, now, answer === "all" || answer === "project" ? answer : void 0);
           if ("ok" in d) return d;
           const read3 = typeof seen === "string" && !d.clean.held && ruleLine(d.clean.body) === seen;
-          const refused3 = read3 && answer === "off";
+          const refused2 = read3 && answer === "off";
           const accepted = read3 && answer !== "off" && answer !== "none";
           const typed2 = !read3 && answer === void 0 && this.typed(c, d.clean, now);
           const scope = typed2 ? "all" : d.body.scope;
-          const decision = decideRule({ via: "tool", accepted, refused: refused3, typed: typed2, scope });
+          const decision = decideRule({ via: "tool", accepted, refused: refused2, typed: typed2, scope });
           const project = decision.status === "active" && scope === "all" ? "" : d.project;
-          const memo3 = this.remembered(c, "rule", project, [a.text, a.words, scope, accepted, refused3, typed2], a.key, now);
+          const memo3 = this.remembered(c, "rule", project, [a.text, a.words, scope, accepted, refused2, typed2], a.key, now);
           if (memo3.hit) return memo3.hit;
           const body2 = { ...d.body, scope, status: decision.status, ...decision.proof ? { proof: decision.proof } : {} };
           const text3 = decision.status === "pending" ? `Rule saved as pending. The person turns the rule on with Accept at ${this.page?.address() ?? "the agent-ctx page"}.` : decision.reason;
@@ -3828,6 +3834,26 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
           reads: this.readsList().slice(0, READS_KEPT),
           now: this.now()
         };
+      }
+      handed(project, now) {
+        const ask = { project, reader: `s-${NEWCOMER}`, grant: NEWCOMER, agent: NEWCOMER, first: true, once: true, putBack: this.queued(project), now };
+        const start = this.read(ask, /* @__PURE__ */ new Set()).res.text.length;
+        const apart = this.read({ ...ask, putBack: [], shared: true }, /* @__PURE__ */ new Set()).res.text.length;
+        return { start, own: Math.max(0, start - apart) };
+      }
+      async weights() {
+        const now = this.now();
+        const rules2 = this.rulesList();
+        const lines2 = (list4) => list4.reduce((n, r) => n + ruleLine(r.body).length, 0);
+        const shared2 = rules2.filter((r) => !r.held && r.body.scope === "all" && r.body.status === "active");
+        const sums = new Map(this.store.q(WEIGHED).map((r) => [r.project, r]));
+        const projects = this.store.q("SELECT key, name FROM projects ORDER BY created").map((p) => {
+          const mine = rules2.filter((r) => r.project === p.key);
+          const sum = sums.get(p.key);
+          const chars = (sum?.chars ?? 0) + lines2(mine);
+          return { key: p.key, name: p.name, items: (sum?.items ?? 0) + mine.length, chars, ...chars ? this.handed(p.key, now) : { start: 0, own: 0 }, newest: sum?.newest ?? 0 };
+        });
+        return { projects, rules: { items: shared2.length, chars: lines2(shared2) }, now };
       }
       change(id2, fn) {
         const i = this.store.item(id2);
@@ -46792,7 +46818,7 @@ async function sent(req) {
 async function page(kit) {
   const p = kit.paths();
   if (kit.signs.some((sign) => process.env[sign] !== void 0)) {
-    say2(`The memory page is opened by a person at a terminal, so type ${typed()} page in a terminal of your own.`);
+    say2("The memory page is opened by a person, so type the slash command memory in your agent.");
     return 1;
   }
   const dir = await files();
@@ -46848,6 +46874,7 @@ async function page(kit) {
     const on = b.on;
     return c.json({ on: await call(async (e) => e.setRulesAuto(on)) });
   });
+  api.get("/map", async (c) => c.json(await call((e) => e.weights())));
   api.get("/agents", (c) => c.json({ agents: detect(p).map((agent) => ({ id: agent, connected: !plan(agent, p).length })) }));
   api.get("/agents/:id/plan", (c) => {
     const agent = found(c.req.param("id"));
@@ -46861,7 +46888,7 @@ async function page(kit) {
     if (!agent) return err2(404, "No such agent.");
     if (!b || typeof b.on !== "boolean" || !Array.isArray(b.lines)) return err2(400, "Send on as true or false, and the lines you saw.");
     const now = steps2(kit, agent, p);
-    if (now.command) return err2(400, "Type the command in a terminal.");
+    if (now.command) return err2(400, "Nothing is written from the page for this agent, so an agent runs the line on the page.");
     if (!now.write || b.on === now.connected || JSON.stringify(b.lines) !== JSON.stringify(now.lines)) return err2(409, STALE);
     try {
       now.write();
@@ -46910,7 +46937,7 @@ async function page(kit) {
       const given = address.slice(1, cut3 < 0 ? address.length : cut3);
       const from = req.headers.origin;
       if (req.headers.host !== origin.slice(7) || from !== void 0 && from !== origin || !address.startsWith("/") || !same4(given, token)) {
-        return reply2(res, 403, PLAIN3, `${refused2()}
+        return reply2(res, 403, PLAIN3, `${REFUSED}
 `);
       }
       loaded = true;
@@ -46951,7 +46978,7 @@ async function page(kit) {
     });
   });
 }
-var NAME2, SUMS, RELEASES, AGENTS, BACKUP2, refused2, STALE, QUIET, FIRST, HELD, LOOK, BLOCK, BODY_MAX2, PACKED_MAX, UNPACKED_MAX, PART, SHIELD, PLAIN3, TYPES, say2, real3, text, pause2;
+var NAME2, SUMS, RELEASES, AGENTS, BACKUP2, REFUSED, STALE, QUIET, FIRST, HELD, LOOK, BLOCK, BODY_MAX2, PACKED_MAX, UNPACKED_MAX, PART, SHIELD, PLAIN3, TYPES, say2, real3, text, pause2;
 var init_page = __esm({
   "local/src/page.ts"() {
     "use strict";
@@ -46963,7 +46990,7 @@ var init_page = __esm({
     RELEASES = "https://github.com/sohan-bhat/agent-ctx/releases/latest/download";
     AGENTS = ["claude-code", "cursor", "codex", "gemini", "claude-desktop"];
     BACKUP2 = ".agent-ctx-backup";
-    refused2 = () => `Type ${typed()} page in a terminal to open the memory page.`;
+    REFUSED = "Type the slash command memory in your agent to open the memory page.";
     STALE = "These changes are different now. Read the lines again.";
     QUIET = 30;
     FIRST = 300;
