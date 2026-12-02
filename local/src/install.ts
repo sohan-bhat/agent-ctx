@@ -226,6 +226,10 @@ export function asked(word: Word, me: string): string {
   return `Run the command below${more} ${ASKED}${word === 'mirror' ? ` ${FORMS}` : ''}\n\n    ${me} ${verb}`;
 }
 
+export function packed(word: Word): string {
+  return `---\ndescription: ${ABOUT[word]}\ndisable-model-invocation: true\n---\n\n${asked(word, 'node "${CLAUDE_PLUGIN_ROOT}/scripts/agent-ctx.mjs"')}\n`;
+}
+
 function former(server: unknown): string[] {
   const [command, args] = [dig(server, 'command'), dig(server, 'args')];
   if (!Array.isArray(args)) return [];

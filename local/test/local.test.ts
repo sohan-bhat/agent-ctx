@@ -470,7 +470,7 @@ test('the plugin note says what is saved, that everything saved stays on this co
   assert.equal(/server|account|hosted|sent/i.exec(text), null);
 });
 
-test('the plugin folder holds the manifest, the icon, the note, the hooks file and the three built files', () => {
+test('the plugin folder holds the manifest, the icon, the note, the hooks file, the seven command files and the three built files', () => {
   const files = readdirSync(PLUGIN, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(PLUGIN.length + 1));
-  assert.deepEqual(files.sort(), ['.claude-plugin/icon.png', '.claude-plugin/plugin.json', 'README.md', 'hooks/hooks.json', ...BUILT.map((name) => `scripts/${name}`)].sort());
+  assert.deepEqual(files.sort(), ['.claude-plugin/icon.png', '.claude-plugin/plugin.json', 'README.md', 'hooks/hooks.json', ...['status', 'memory', 'rules', 'continue', 'save', 'mirror', 'uninstall'].map((word) => `commands/${word}.md`), ...BUILT.map((name) => `scripts/${name}`)].sort());
 });
