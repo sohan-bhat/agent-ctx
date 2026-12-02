@@ -22,12 +22,12 @@ Every agent found on the computer is connected, and each change is printed in on
 
     ~/.agent-ctx/app/agent-ctx install      connect every agent found on this computer
     ~/.agent-ctx/app/agent-ctx status       the memory file and the connected agents
-    ~/.agent-ctx/app/agent-ctx rules        the pending rules, with accept ID and reject ID
+    ~/.agent-ctx/app/agent-ctx rules        the active and pending rules, with accept ID, reject ID, off ID and auto on
     ~/.agent-ctx/app/agent-ctx page         the memory in your browser, with the rules and the agents
     ~/.agent-ctx/app/agent-ctx mirror       a copy of the memory in a folder or repository of your own
     ~/.agent-ctx/app/agent-ctx uninstall    take agent-ctx out and keep the memory
 
-After an install through npx, type `node ~/.agent-ctx/app/agent-ctx.mjs` in place of `~/.agent-ctx/app/agent-ctx`. A standing rule that an agent proposes stays pending until you accept the rule at a terminal or on the memory page.
+After an install through npx, type `node ~/.agent-ctx/app/agent-ctx.mjs` in place of `~/.agent-ctx/app/agent-ctx`. A standing rule that an agent proposes stays pending until you accept the rule at a terminal or on the memory page. On accept you choose between all projects and the one project of the rule, whatever the agent proposed. With `rules auto on`, a rule in words you typed in a prompt is kept for all projects with no question. A note from another project appears in a recall only when that project is named in the prompt, or when the match is far above the usual bar and no file or folder of that project is named in the note.
 
 ## Remove
 

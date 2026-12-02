@@ -23,6 +23,7 @@ agent-ctx is one memory on a person's computer, shared by agent products of diff
 - Export only the handler and the object classes from the entry file service/src/index.ts. Every other export is read as a handler by the runtime and the Worker does not start.
 - No rule is made active by anything a model can send. One sign in is shared by a hook and a model, so text from a hook counts as written by an agent.
 - On one computer a rule is accepted only by a person, with `agent-ctx rules accept ID` at a terminal or with Accept on the page of `agent-ctx page`. Both ways are out of reach for every hook and every tool call, and no tool and no hook knows the port or the token of that page.
+- With the automatic mode on, a rule in words of a prompt that was stored through the hook program within the last 30 minutes is made active for all projects. Only a person turns the mode on, with `agent-ctx rules auto on` at a terminal or with the switch on the page. A prompt sent through the `event` tool is stored with no mark and never counts, so the hosted mode has no automatic mode.
 - The person id is taken only from the verified token or the signed cookie.
 - Redaction is applied to the whole text before any cut, and every call over 8 KB is refused before any pattern is run.
 - A plugin under service/plugins contains JSON only. The local plugin contains the built files of plugins/claude-code/scripts and no other script.

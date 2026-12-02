@@ -248,7 +248,7 @@ function status(): number {
 }
 
 async function automatic(word: string | undefined, me: string): Promise<number> {
-  const told = (on: boolean): string => `The automatic mode for rules is ${on ? 'on' : 'off'}, so type ${me} rules auto ${on ? 'off to answer for every rule again' : 'on to keep a rule in words you typed with no question'}.`;
+  const told = (on: boolean): string => (on ? `The automatic mode for rules is on, so type ${me} rules auto off to answer for every rule again.` : `The automatic mode for rules is off, so type ${me} rules auto on to keep a rule in words you typed with no question.`);
   if (word === undefined && !fs.existsSync(file())) {
     say(told(false));
     return 0;
