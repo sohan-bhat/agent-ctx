@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { measure, reachable, reachableWanted, run, SETS, SET2B, SET_LANG, SET_LANG2, SET_LANG4 } from './precision.ts';
+import { crossing, measure, reachable, reachableWanted, run, SETS, SET2B, SET_LANG, SET_LANG2, SET_LANG4 } from './precision.ts';
 import { ITEMS, PROJECTS, QUERIES } from './corpus.ts';
 import * as two from './corpus2.ts';
 import * as lang from './corpus-lang.ts';
+import * as far from './corpus-others.ts';
 
 test('the test set has four projects, 50 labelled queries and the planned mix', () => {
   assert.equal(PROJECTS.length, 4);
@@ -97,4 +98,53 @@ test('recall over the fourth language set shows no wrong card and keeps its foun
 test('on the tool path every wanted card of the fourth language set stays reachable', () => {
   const reach = reachableWanted(SET_LANG4);
   assert.ok(reach >= 1, String(reach));
+});
+
+test('the set for notes of other projects has six projects, twelve general notes with two saved twice, and the planned mix of queries', () => {
+  assert.equal(far.PROJECTS.length, 6);
+  const byId = new Map(far.ITEMS.map((i) => [i.id, i]));
+  assert.equal(byId.size, far.ITEMS.length);
+  assert.equal(far.GENERAL.length, 12);
+  const bare = (id: string) => byId.get(id)?.kind === 'card' && !(byId.get(id)!.body as { changed?: unknown[] }).changed;
+  for (const id of far.GENERAL) assert.ok(bare(id), id);
+  for (const pair of far.SAME) assert.equal(new Set(pair.map((id) => byId.get(id)!.project)).size, 2, pair.join());
+  const count = (k: string) => far.QUERIES.filter((q) => q.kind === k).length;
+  assert.deepEqual([count('general'), count('twice'), count('same'), count('tied'), count('own')], [24, 8, 3, 28, 6]);
+  for (const q of far.QUERIES) {
+    assert.equal(q.want.length > 0, q.kind === 'general' || q.kind === 'twice' || q.kind === 'same', q.q);
+    for (const id of q.want) assert.ok(bare(id) && far.GENERAL.includes(id) === (q.kind !== 'same') && byId.get(id)!.project !== q.project, `${id} for ${q.q}`);
+  }
+  for (const id of far.GENERAL) assert.equal(far.QUERIES.filter((q) => q.want.includes(id)).length, far.SAME.some((pair) => pair.includes(id)) ? 4 : 3, id);
+  const tied = far.ITEMS.filter((i) => i.kind === 'card' && !far.GENERAL.includes(i.id) && !i.held);
+  assert.equal(tied.length, 48);
+  assert.ok(tied.filter((i) => bare(i.id)).length >= 18);
+});
+
+test('every general note of another project reaches a query that needs the note, and no project note reaches another project', () => {
+  for (const tool of [false, true]) {
+    const c = crossing(tool, far.QUERIES.filter((q) => q.kind !== 'same'));
+    assert.deepEqual(c.wrong, [], `tool ${tool}`);
+    for (const id of far.GENERAL) assert.ok(c.notes.includes(id) || far.SAME.some((pair) => pair.includes(id) && pair.some((twin) => c.notes.includes(twin))), `${id} tool ${tool}`);
+    assert.deepEqual(c.twice, [], 'one copy of a note saved twice');
+    assert.ok(c.most <= 2, String(c.most));
+    assert.deepEqual(c.late, [], 'notes of the current project come first');
+    assert.equal(c.asked, 32);
+    assert.ok(c.reached >= 23, `${c.reached} of ${c.asked} queries, missed ${c.missed.join(' | ')}`);
+  }
+});
+
+test('a note with no file that answers a prompt of another project almost word for word arrives as well, marked with the name of the project', () => {
+  const same = far.QUERIES.filter((q) => q.kind === 'same');
+  const c = crossing(false, same);
+  assert.deepEqual([c.asked, c.reached, c.wrong], [3, 3, []]);
+});
+
+test('the bar for notes of other projects is the lowest bar with no project note in another project', () => {
+  const asked = far.QUERIES.filter((q) => q.kind !== 'same');
+  const lower = crossing(false, asked, { match: 3 });
+  assert.ok(lower.wrong.length >= 2 && lower.reached > crossing(false, asked).reached, JSON.stringify(lower.wrong));
+  const higher = crossing(false, asked, { match: 5 });
+  assert.ok(higher.wrong.length === 0 && higher.reached < 23, String(higher.reached));
+  const noTwice = crossing(false, asked, { twice: 4 });
+  assert.deepEqual(noTwice.missed.filter((q) => q === 'colour blind status' || q === 'metered link download').length, 2);
 });

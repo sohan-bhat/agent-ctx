@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { recall, type LooseSettings } from '../src/recall.ts';
+import type { FarSettings } from '../src/rank.ts';
 import type { Item } from '../src/model.ts';
 import * as one from './corpus.ts';
 import * as two from './corpus2.ts';
 import * as three from './corpus3.ts';
 import * as four from './corpus4.ts';
 import * as lang from './corpus-lang.ts';
+import * as far from './corpus-others.ts';
 
 export interface Labelled { q: string; project: string; kind: string; want: string[] }
 export interface TestSet { items: Item[]; queries: Labelled[]; projects: { key: string; names: string[] }[]; now: number }
@@ -90,6 +92,32 @@ export function reachableWanted(set: TestSet): number {
   return asked.length ? reached.length / asked.length : 0;
 }
 
+export interface Crossing { asked: number; reached: number; right: number; wrong: string[]; missed: string[]; twice: string[]; most: number; late: string[]; notes: string[] }
+
+export function crossing(tool = false, queries: far.OtherQuery[] = far.QUERIES, bar: Partial<FarSettings> = {}): Crossing {
+  const byId = new Map(far.ITEMS.map((i) => [i.id, i]));
+  const out: Crossing = { asked: 0, reached: 0, right: 0, wrong: [], missed: [], twice: [], most: 0, late: [], notes: [] };
+  for (const query of queries) {
+    const own = far.ITEMS.filter((i) => i.project === query.project);
+    const others = far.ITEMS.filter((i) => i.project !== query.project);
+    const res = recall({ project: query.project, items: own, others, projects: far.PROJECTS, query: query.q, first: false, session: 'eval', seen: [], now: far.NOW, tool, far: bar });
+    const from = res.delivered.map((id) => byId.get(id)?.project === query.project);
+    const crossed = res.delivered.filter((_, k) => !from[k]);
+    if (from.some((mine, k) => mine && from.slice(0, k).includes(false))) out.late.push(query.q);
+    out.most = Math.max(out.most, crossed.length);
+    for (const id of crossed) {
+      if (!query.want.includes(id)) out.wrong.push(`${id} for ${query.q}`);
+      else if (++out.right && !out.notes.includes(id)) out.notes.push(id);
+    }
+    if (crossed.filter((id) => query.want.includes(id)).length > 1) out.twice.push(query.q);
+    if (!query.want.length) continue;
+    out.asked++;
+    if (crossed.some((id) => query.want.includes(id))) out.reached++;
+    else out.missed.push(query.q);
+  }
+  return out;
+}
+
 function isMain(): boolean {
   try {
     return !!process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
@@ -150,4 +178,10 @@ if (isMain()) {
     console.log(`lang4_${code}_found ${own.found.toFixed(2)}`);
   }
   console.log(`lang4_tool_reachable ${reachableWanted(SET_LANG4).toFixed(2)}`);
+  for (const tool of [false, true]) {
+    const c = crossing(tool, far.QUERIES.filter((q) => q.kind !== 'same'));
+    const name = tool ? 'others_tool' : 'others';
+    console.log(`${name}_precision ${(c.right + c.wrong.length ? c.right / (c.right + c.wrong.length) : 0).toFixed(2)}`);
+    console.log(`${name}_recall ${(c.asked ? c.reached / c.asked : 0).toFixed(2)}`);
+  }
 }
