@@ -417,10 +417,10 @@ function cleanRemote(url2) {
   }
   const scp = SCP.exec(s);
   if (scp) return cleanPath(scp[1], scp[2]);
-  const slash = s.indexOf("/");
-  if (slash > 0) {
-    const host = s.slice(0, slash);
-    if (host.includes(".") && !host.includes("@") && !host.includes(":")) return cleanPath(host, s.slice(slash).replace(/[?#].*$/, ""));
+  const slash2 = s.indexOf("/");
+  if (slash2 > 0) {
+    const host = s.slice(0, slash2);
+    if (host.includes(".") && !host.includes("@") && !host.includes(":")) return cleanPath(host, s.slice(slash2).replace(/[?#].*$/, ""));
   }
   return null;
 }
@@ -1084,14 +1084,14 @@ function sessionOf(i) {
 }
 function recent(items, n) {
   const pool = (items ?? []).filter((i) => (i.kind === "card" || i.kind === "handoff") && !i.held);
-  const written = /* @__PURE__ */ new Set();
+  const written2 = /* @__PURE__ */ new Set();
   for (const i of pool) {
     const s = sessionOf(i);
-    if (s && i.kind === "card" && !i.body.auto) written.add(s);
+    if (s && i.kind === "card" && !i.body.auto) written2.add(s);
   }
   return pool.filter((i) => {
     const s = sessionOf(i);
-    return !(i.kind === "card" && i.body.auto && s && written.has(s));
+    return !(i.kind === "card" && i.body.auto && s && written2.has(s));
   }).sort((a, b) => b.created - a.created).slice(0, Math.max(0, n));
 }
 function plainWords(s) {
@@ -1940,13 +1940,13 @@ function commandList(events) {
 }
 function autoCard(events) {
   const evs = ordered(events ?? []);
-  const asked = prompts(evs).filter((e) => !COMMAND_PROMPT.test(said(e)));
+  const asked2 = prompts(evs).filter((e) => !COMMAND_PROMPT.test(said(e)));
   const paths2 = editPaths(evs);
-  if (!asked.length && !paths2.length) return null;
+  if (!asked2.length && !paths2.length) return null;
   const changed = newestDistinct(paths2, 20);
-  const goal = asked.length ? cut2(said(asked[0]), 200) : cut2(`Changed ${changed.slice(-3).map(baseName).join(", ")}`, 200);
+  const goal = asked2.length ? cut2(said(asked2[0]), 200) : cut2(`Changed ${changed.slice(-3).map(baseName).join(", ")}`, 200);
   const card = { goal };
-  const recent3 = newestDistinct(asked.map((e) => cut2(said(e), 200)), 6);
+  const recent3 = newestDistinct(asked2.map((e) => cut2(said(e), 200)), 6);
   if (recent3.length) card.prompts = recent3;
   if (changed.length) card.changed = changed.map((path) => ({ path }));
   const commands2 = commandList(evs);
@@ -1958,13 +1958,13 @@ function autoCard(events) {
 }
 function autoHandoff(events) {
   const evs = ordered(events ?? []);
-  const asked = prompts(evs);
-  if (!asked.length) return null;
-  const newest = asked[asked.length - 1];
+  const asked2 = prompts(evs);
+  if (!asked2.length) return null;
+  const newest = asked2[asked2.length - 1];
   const after2 = evs.slice(evs.lastIndexOf(newest) + 1);
   const answered = after2.some((e) => e.t === "stop" && said(e));
   const next = answered ? NO_NEXT : `Unfinished request. ${cut2(said(newest), 300)}`;
-  const body2 = { goal: cut2(said(asked[0]), REQUEST_CHARS), next };
+  const body2 = { goal: cut2(said(asked2[0]), REQUEST_CHARS), next };
   const stop2 = lastStop(evs);
   if (stop2) body2.done = cut2(said(stop2), 400);
   const files2 = newestDistinct(editPaths(evs), 8);
@@ -4039,8 +4039,10 @@ var db_exports = {};
 __export(db_exports, {
   CAPS: () => CAPS,
   Db: () => Db,
+  MEMORY: () => MEMORY,
   PROGRAM: () => PROGRAM,
   Refusal: () => Refusal,
+  SETUP: () => SETUP,
   caller: () => caller,
   file: () => file,
   folder: () => folder,
@@ -4116,7 +4118,7 @@ function open(wait = BUSY_MS) {
 function local(text3) {
   let out = text3;
   for (const [from, to] of WORDS) if (out.includes(from)) out = out.split(from).join(to);
-  return out.includes(AT_PAGE) ? out.split(AT_PAGE).join(`Rule saved as pending. The person turns the rule on in a terminal with ${typed()} rules.`) : out;
+  return out.includes(AT_PAGE) ? out.split(AT_PAGE).join(`Rule saved as pending. The person turns the rule on with Accept on ${MEMORY}.`) : out;
 }
 function who(name) {
   const clean2 = (name ?? "").replace(/\s+/g, " ").replace(/[^\p{L}\p{N} ._-]+/gu, "").replace(/ +/g, " ").trim().slice(0, 40).trim();
@@ -4142,7 +4144,7 @@ function caller(db) {
     throw e;
   });
 }
-var SCHEMA2, BUSY_MS, NEWER, STEPS2, STATEMENTS_KEPT, LOCKED, OTHER, SOURCE2, AT_PAGE, PROGRAM, CAPS, WORDS, Refusal, Db;
+var SCHEMA2, BUSY_MS, NEWER, STEPS2, STATEMENTS_KEPT, LOCKED, OTHER, SOURCE2, AT_PAGE, SETUP, MEMORY, PROGRAM, CAPS, WORDS, Refusal, Db;
 var init_db = __esm({
   "local/src/db.ts"() {
     "use strict";
@@ -4158,6 +4160,8 @@ var init_db = __esm({
     OTHER = "another agent";
     SOURCE2 = "npx -y github:sohan-bhat/agent-ctx";
     AT_PAGE = "Rule saved as pending. The person turns the rule on with Accept at the agent-ctx page.";
+    SETUP = "https://sohanbhat.me/agent-ctx/setup.md";
+    MEMORY = "the memory page, which opens with the agent-ctx slash command memory";
     PROGRAM = globalThis.Bun?.isStandaloneExecutable ? process.execPath : "";
     CAPS = { ...MAX, perMinute: 1e5, perDay: 1e5, storedPerDay: 5e3, storeBytes: 100 * 1024 * 1024 };
     WORDS = [
@@ -4293,9 +4297,9 @@ function plain(text3) {
   }
 }
 async function sync() {
-  const [{ spawn: spawn2 }, { fileURLToPath: fileURLToPath2 }] = await Promise.all([import("node:child_process"), import("node:url")]);
-  const whole = globalThis.Bun?.isStandaloneExecutable;
-  spawn2(process.execPath, [...whole ? [] : [fileURLToPath2(new URL(MAIN, import.meta.url))], "sync"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  const [{ spawn: spawn3 }, { fileURLToPath: fileURLToPath2 }] = await Promise.all([import("node:child_process"), import("node:url")]);
+  const whole2 = globalThis.Bun?.isStandaloneExecutable;
+  spawn3(process.execPath, [...whole2 ? [] : [fileURLToPath2(new URL(MAIN, import.meta.url))], "sync"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
 }
 async function run() {
   const started = Date.now();
@@ -4338,10 +4342,10 @@ async function run() {
       }
       let text3 = "";
       if (late && hears(host, event)) {
-        const asked = engine.store.meta(key, null);
-        if (asked) {
+        const asked2 = engine.store.meta(key, null);
+        if (asked2) {
           engine.store.dropMeta(key);
-          if (now - asked.at <= ASKED) text3 = await send({ event: "UserPromptSubmit", session: a.session, cwd: a.cwd, model: a.model, prompt: asked.prompt }, "recall");
+          if (now - asked2.at <= ASKED) text3 = await send({ event: "UserPromptSubmit", session: a.session, cwd: a.cwd, model: a.model, prompt: asked2.prompt }, "recall");
         }
       }
       const own4 = await send(a);
@@ -39946,7 +39950,7 @@ function saveText(where2) {
 function user(text3) {
   return { messages: [{ role: "user", content: { type: "text", text: text3 } }] };
 }
-function createServer(reach, version2, known3 = "") {
+function createServer(reach, version2, known3 = "", desk2 = {}) {
   const server = new McpServer(
     { name: "agent-ctx", version: version2 },
     { instructions: known3 ? `${INSTRUCTIONS}
@@ -40002,6 +40006,7 @@ ${known3}` : INSTRUCTIONS, maxToolInputElements: 400, capabilities: { tools: { l
     }
   });
   server.registerPrompt("save", { description: "Save a checkpoint and a handoff for the next agent now.", argsSchema: PROMPT_ARGS }, async (args2) => user(saveText(args2)));
+  for (const [name, one] of Object.entries(desk2)) server.registerPrompt(name, { description: one.description }, async () => user(await one.text()));
   return server;
 }
 var INSTRUCTIONS, CARRY_ON, START_FRESH, FAILED3, DESCRIBE, str, list, where, field, SCALAR, ZOD, SCHEMA3, WRITER, CONFIRM, CHOICES, BODY_MAX, ANNOTATIONS, ALWAYS_LOAD, META, PROMPT_ARGS, TOOL_CHARS, KNOWN;
@@ -40579,104 +40584,6 @@ var init_stdio2 = __esm({
   }
 });
 
-// local/src/serve.ts
-var serve_exports = {};
-__export(serve_exports, {
-  placed: () => placed,
-  serve: () => serve
-});
-import { randomBytes } from "node:crypto";
-import { existsSync as existsSync2, readFileSync, realpathSync } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { isAbsolute, join as join2, parse as parse3, resolve } from "node:path";
-function here() {
-  try {
-    const cwd = realpathSync(process.cwd());
-    return cwd === parse3(cwd).root || cwd === realpathSync(homedir2()) ? null : cwd;
-  } catch {
-    return null;
-  }
-}
-function real(dir) {
-  if (!dir) return dir;
-  try {
-    return realpathSync(dir);
-  } catch {
-    return dir;
-  }
-}
-function remotes(dir) {
-  try {
-    return [...readFileSync(join2(dir, ".git", "config"), "utf8").matchAll(/^\s*url\s*=\s*(\S+)\s*$/gm)].flatMap((m) => cleanRemote(m[1]) ?? []);
-  } catch {
-    return [];
-  }
-}
-function placed(a, cwd) {
-  if (!cwd) return a;
-  const given = typeof a.folder === "string" ? a.folder.trim() : "";
-  const full = given ? isAbsolute(given) ? given : resolve(cwd, given) : cwd;
-  const folder2 = given && !isAbsolute(given) && !existsSync2(full) ? cwd : full;
-  if (real(folder2) !== cwd) return { ...a, folder: folder2 };
-  const repo = typeof a.repo === "string" && a.repo.trim() ? cleanRemote(a.repo.trim()) : null;
-  return { ...a, folder: folder2, repo: repo && remotes(cwd).includes(repo) ? a.repo : void 0 };
-}
-function serve(name) {
-  const db = open();
-  process.on("exit", () => db.close());
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(0));
-  const who2 = who(name);
-  const call = caller(db);
-  const cwd = here();
-  let opened = false;
-  let told = "";
-  const recall2 = async (c, given, tool) => {
-    const a = placed(given, cwd);
-    const narrow = !!(a.query ?? "").trim() || Array.isArray(a.ids) && a.ids.length > 0;
-    const again = real(a.folder) === cwd ? told : "";
-    told = "";
-    if (again && !narrow) return { ok: true, text: again };
-    const first = !opened && narrow ? await call((e) => e.recall(c, { repo: a.repo, folder: a.folder }, tool)) : null;
-    opened = true;
-    const rest = await call((e) => e.recall(c, a, tool));
-    const head2 = again || (first?.ok && !first.noProject ? first.text.trim() : "");
-    return head2 && rest.ok && !rest.text.includes(head2) ? { ...rest, text: `${head2}
-
-${rest.text}` } : rest;
-  };
-  const memory = {
-    recall: recall2,
-    checkpoint: (c, a) => call((e) => e.checkpoint(c, placed(a, cwd))),
-    handoff: (c, a) => call((e) => e.handoff(c, placed(a, cwd))),
-    ruleDraft: (c, a) => call((e) => e.ruleDraft(c, placed(a, cwd))),
-    rule: (c, a, seen, answer) => call((e) => e.rule(c, placed(a, cwd), seen, answer)),
-    event: (c, a) => call((e) => e.event(c, a))
-  };
-  const codec2 = createRequestStateCodec({ key: randomBytes(32), ttlSeconds: 600 });
-  const reach = { caller: () => ({ who: who2, memory: () => memory }), state: () => codec2 };
-  const start = (known3) => {
-    if (known3) opened = true;
-    told = known3;
-    serveStdio(() => createServer(reach, "0.4.4", known3));
-  };
-  if (!cwd || HOOKED.has(who2.agent)) return start("");
-  call((e) => e.recall(who2, { folder: cwd }, false, true)).then(
-    (r) => start(r.ok && !r.noProject ? r.text.trim() : ""),
-    () => start("")
-  );
-}
-var HOOKED;
-var init_serve = __esm({
-  "local/src/serve.ts"() {
-    "use strict";
-    init_src();
-    init_mcp();
-    init_stdio2();
-    init_db();
-    HOOKED = /* @__PURE__ */ new Set(["claude-code", "antigravity"]);
-  }
-});
-
 // plugins/claude-code/hooks/hooks.json
 var hooks_default;
 var init_hooks = __esm({
@@ -41007,15 +40914,15 @@ function drop2(text3, box, at2) {
   let [from, to] = [item.at, item.node.to];
   const line3 = text3.indexOf("\n", to) < 0 ? text3.length : text3.indexOf("\n", to);
   const tail = text3.slice(to, line3);
-  const whole = blank3(text3.slice(head(text3, from), from)) && blank3(item.comma >= to && item.comma < line3 ? tail.replace(",", "") : tail);
-  if (whole) [from, to] = [head(text3, from), Math.min(line3 + 1, text3.length)];
+  const whole2 = blank3(text3.slice(head(text3, from), from)) && blank3(item.comma >= to && item.comma < line3 ? tail.replace(",", "") : tail);
+  if (whole2) [from, to] = [head(text3, from), Math.min(line3 + 1, text3.length)];
   else if (!box.items[at2 + 1]) while (wide(text3[from - 1])) from -= 1;
   const cuts = [[from, to]];
   if (comma >= 0 && (comma < from || comma >= to)) cuts.push([comma, comma + 1]);
   cuts.sort((a, b) => b[0] - a[0]);
   let rest = text3;
   for (const [a, b] of cuts) rest = rest.slice(0, a) + rest.slice(b);
-  if (whole) return rest;
+  if (whole2) return rest;
   const seams = cuts.map(([a], n) => a - cuts.slice(n + 1).reduce((sum, [c, d]) => sum + d - c, 0));
   for (const seam of seams) {
     if (!wide(rest[seam - 1]) || !wide(rest[seam])) continue;
@@ -41032,9 +40939,9 @@ function put(text3, path, value, first = false) {
   const nest = (steps3) => steps3.reduceRight((inner, step2) => typeof step2 === "number" ? [inner] : { [step2]: inner }, value);
   if (items.length === path.length || boxes.length === items.length) {
     const item = items[items.length - 1];
-    const whole = nest(path.slice(items.length));
-    const flat2 = item.node.kind === "a" && Array.isArray(whole) && whole.every((one) => typeof one === "string") && !text3.slice(item.node.from, item.node.to).includes("\n");
-    const drawn = flat2 ? `[${whole.map((one) => JSON.stringify(one)).join(", ")}]` : JSON.stringify(whole, null, unit).split("\n").join(nl + pad(text3, item.at));
+    const whole2 = nest(path.slice(items.length));
+    const flat2 = item.node.kind === "a" && Array.isArray(whole2) && whole2.every((one) => typeof one === "string") && !text3.slice(item.node.from, item.node.to).includes("\n");
+    const drawn = flat2 ? `[${whole2.map((one) => JSON.stringify(one)).join(", ")}]` : JSON.stringify(whole2, null, unit).split("\n").join(nl + pad(text3, item.at));
     return proven(text3, text3.slice(0, item.node.from) + drawn + text3.slice(item.node.to), path, false, value);
   }
   const step = path[items.length];
@@ -41082,10 +40989,10 @@ function keyed(body2) {
 }
 function chart(source2) {
   const bom = source2.startsWith(BOM);
-  const whole = bom ? source2.slice(1) : source2;
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u0084\u0086-\u009f\ufffe\uffff]/.test(whole)) throw new Odd(LAYOUT);
-  const ended = whole.endsWith("\n");
-  const rows = (whole === "" ? [] : (ended ? whole.slice(0, -1) : whole).split("\n")).map((raw2) => {
+  const whole2 = bom ? source2.slice(1) : source2;
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u0084\u0086-\u009f\ufffe\uffff]/.test(whole2)) throw new Odd(LAYOUT);
+  const ended = whole2.endsWith("\n");
+  const rows = (whole2 === "" ? [] : (ended ? whole2.slice(0, -1) : whole2).split("\n")).map((raw2) => {
     const text3 = raw2.endsWith("\r") ? raw2.slice(0, -1) : raw2;
     const dent = text3.length - text3.replace(/^ +/, "").length;
     return { raw: raw2, text: text3, dent, body: text3.slice(dent), idle: blank3(text3) || text3.trim()[0] === "#", tab: text3[dent] === "	" };
@@ -41806,24 +41713,24 @@ var init_edit = __esm({
 // local/src/install.ts
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { dirname, isAbsolute as isAbsolute2, join as join3, posix, relative, win32 } from "node:path";
+import { dirname, isAbsolute, join as join2, posix, relative, win32 } from "node:path";
 function dig(value, ...keys) {
   let at2 = value;
   for (const key of keys) at2 = isObj(at2) && Object.hasOwn(at2, key) ? at2[key] : void 0;
   return at2;
 }
 function roaming(p) {
-  return process.env.APPDATA || join3(p.home, "AppData", "Roaming");
+  return process.env.APPDATA || join2(p.home, "AppData", "Roaming");
 }
 function near(p) {
-  return process.env.LOCALAPPDATA || join3(p.home, "AppData", "Local");
+  return process.env.LOCALAPPDATA || join2(p.home, "AppData", "Local");
 }
 function seek(p, name, more = [], kinds = [".exe", ".cmd"]) {
   const win = p.platform === "win32";
   const names = win ? kinds.map((kind2) => name + kind2) : [name];
-  for (const dir of [...(p.path ?? "").split(win ? ";" : ":"), ...more].filter((one) => isAbsolute2(one))) {
+  for (const dir of [...(p.path ?? "").split(win ? ";" : ":"), ...more].filter((one) => isAbsolute(one))) {
     for (const one of names) {
-      const file3 = join3(dir, one);
+      const file3 = join2(dir, one);
       try {
         fs.accessSync(file3, fs.constants.X_OK);
         if (fs.statSync(file3).isFile()) return file3;
@@ -41835,38 +41742,38 @@ function seek(p, name, more = [], kinds = [".exe", ".cmd"]) {
   return null;
 }
 function terminal(p) {
-  const marks = p.platform === "win32" ? [join3(near(p), "Warp", TUI)] : [join3(p.home, ".warp", TUI), p.platform === "darwin" ? join3(p.home, ".warp_cli") : join3(p.home, ".config", "warp-terminal", "cli")];
+  const marks = p.platform === "win32" ? [join2(near(p), "Warp", TUI)] : [join2(p.home, ".warp", TUI), p.platform === "darwin" ? join2(p.home, ".warp_cli") : join2(p.home, ".config", "warp-terminal", "cli")];
   return marks.find((mark2) => fs.existsSync(mark2)) ?? seek(p, "warp");
 }
 function windowed(p) {
-  const data = p.platform === "darwin" ? [join3(p.home, "Library", "Group Containers", "2BBY89MBSN.dev.warp")] : p.platform === "linux" ? [join3(p.home, ".local", "state", "warp-terminal"), join3(p.home, ".local", "share", "warp-terminal")] : [join3(near(p), "warp", "Warp"), join3(roaming(p), "warp", "Warp")];
+  const data = p.platform === "darwin" ? [join2(p.home, "Library", "Group Containers", "2BBY89MBSN.dev.warp")] : p.platform === "linux" ? [join2(p.home, ".local", "state", "warp-terminal"), join2(p.home, ".local", "share", "warp-terminal")] : [join2(near(p), "warp", "Warp"), join2(roaming(p), "warp", "Warp")];
   if (data.some((folder2) => fs.existsSync(folder2))) return true;
   try {
-    return !same3(fs.readdirSync(join3(p.home, ".warp")).filter((name) => name !== ".DS_Store"), [TUI]);
+    return !same3(fs.readdirSync(join2(p.home, ".warp")).filter((name) => name !== ".DS_Store"), [TUI]);
   } catch {
     return false;
   }
 }
 function desktop(p) {
-  const base = p.platform === "darwin" ? join3(p.home, "Library", "Application Support") : p.platform === "linux" ? join3(p.home, ".config") : roaming(p);
-  return join3(base, "Claude", "claude_desktop_config.json");
+  const base = p.platform === "darwin" ? join2(p.home, "Library", "Application Support") : p.platform === "linux" ? join2(p.home, ".config") : roaming(p);
+  return join2(base, "Claude", "claude_desktop_config.json");
 }
 function folders(p) {
   const win = p.platform === "win32";
-  const config2 = join3(p.home, ".config");
+  const config2 = join2(p.home, ".config");
   return {
-    copilot: join3(p.home, ".copilot"),
-    devin: win ? join3(roaming(p), "devin") : join3(config2, "devin"),
-    kiro: join3(p.home, ".kiro"),
-    junie: join3(p.home, ".junie"),
-    opencode: join3(config2, "opencode"),
-    zed: win ? join3(roaming(p), "Zed") : join3(config2, "zed"),
-    cline: join3(p.home, ".cline"),
-    warp: join3(p.home, ".warp"),
-    goose: win ? join3(roaming(p), "Block", "goose", "config") : join3(config2, "goose"),
-    amp: join3(config2, "amp"),
-    droid: join3(p.home, ".factory"),
-    vibe: join3(p.home, ".vibe")
+    copilot: join2(p.home, ".copilot"),
+    devin: win ? join2(roaming(p), "devin") : join2(config2, "devin"),
+    kiro: join2(p.home, ".kiro"),
+    junie: join2(p.home, ".junie"),
+    opencode: join2(config2, "opencode"),
+    zed: win ? join2(roaming(p), "Zed") : join2(config2, "zed"),
+    cline: join2(p.home, ".cline"),
+    warp: join2(p.home, ".warp"),
+    goose: win ? join2(roaming(p), "Block", "goose", "config") : join2(config2, "goose"),
+    amp: join2(config2, "amp"),
+    droid: join2(p.home, ".factory"),
+    vibe: join2(p.home, ".vibe")
   };
 }
 function locate(file3, p) {
@@ -41875,7 +41782,7 @@ function locate(file3, p) {
     const to = fs.realpathSync(file3);
     const inside = [p.home, dirname(desktop(p))].some((root2) => {
       const rel = fs.existsSync(root2) ? relative(fs.realpathSync(root2), to) : "..";
-      return rel !== "" && !rel.startsWith("..") && !isAbsolute2(rel);
+      return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
     });
     return inside ? to : null;
   } catch {
@@ -41901,6 +41808,17 @@ function launch(p, agent) {
 }
 function line(p, agent) {
   return p.node ? `${word2(p.node, p)} ${word2(beside(p.app, p), p)} --agent ${agent}` : `${word2(p.app, p)} hook --agent ${agent}`;
+}
+function program(p) {
+  return p.node ? `${word2(p.node, p)} ${word2(p.app, p)}` : word2(p.app, p);
+}
+function asked(word3, me) {
+  if (word3 === "continue") return CONTINUE;
+  if (word3 === "save") return SAVE;
+  const [verb, more] = RUNS[word3];
+  return `Run the command below${more} ${ASKED2}${word3 === "mirror" ? ` ${FORMS2}` : ""}
+
+    ${me} ${verb}`;
 }
 function former(server) {
   const [command2, args2] = [dig(server, "command"), dig(server, "args")];
@@ -41943,8 +41861,8 @@ function owned(p, apps) {
   const path = p.platform === "win32" ? win32 : posix;
   const noted2 = Object.entries(book(p)?.all ?? {}).flatMap(([key, value]) => dig(value, "program") === true ? [key] : []);
   const files2 = new Set([...apps, ...noted2].filter(Boolean).flatMap((app) => [app, beside(app, p), beside(app, p, NAME)]));
-  const folders2 = [p.state, join3(p.home, ".agent-ctx")].flatMap((dir) => dir ? [path.join(dir, "app")] : []);
-  const plugins = join3(p.home, ".claude", "plugins");
+  const folders2 = [p.state, join2(p.home, ".agent-ctx")].flatMap((dir) => dir ? [path.join(dir, "app")] : []);
+  const plugins = join2(p.home, ".claude", "plugins");
   const ours2 = (file3) => {
     if (files2.has(file3) || folders2.includes(path.dirname(file3))) return true;
     const rel = relative(plugins, file3).split(/[\\/]/);
@@ -41999,7 +41917,7 @@ function guarded(target, p, on, hand, make) {
 }
 function book(p) {
   if (!p.state) return null;
-  const file3 = join3(p.state, RECORD);
+  const file3 = join2(p.state, RECORD);
   const all = loose(read2(file3));
   return { file: file3, all: isObj(all) ? all : {} };
 }
@@ -42061,13 +41979,13 @@ function exact(text3) {
   if (!isObj(doc)) throw new Odd(doc === void 0 ? STRICT : LAYOUT);
 }
 function entry(path, server, fresh2, strict, stamp2 = "") {
-  const whole = [...path, NAME];
+  const whole2 = [...path, NAME];
   const names = [`the server ${NAME}`];
   const now = (text3) => {
     if (strict) exact(text3);
     const mark2 = stamp2 ? peek(text3, [stamp2]) : void 0;
     if (mark2 !== void 0 && mark2 !== 1) throw new Odd(LAYOUT);
-    const had = peek(text3, whole);
+    const had = peek(text3, whole2);
     if (had !== void 0 && !local2(had)) throw new Odd(isObj(had) ? FOREIGN : UNSAFE);
     return had;
   };
@@ -42090,22 +42008,22 @@ function entry(path, server, fresh2, strict, stamp2 = "") {
     },
     add(text3) {
       if (text3 === null || hollow(text3)) {
-        const doc = whole.reduceRight((inner, key) => ({ [key]: inner }), fresh2);
-        const made2 = [...whole.slice(0, -1).map((_key, n) => whole.slice(0, n + 1)), ...stamp2 ? [[stamp2]] : []];
+        const doc = whole2.reduceRight((inner, key) => ({ [key]: inner }), fresh2);
+        const made2 = [...whole2.slice(0, -1).map((_key, n) => whole2.slice(0, n + 1)), ...stamp2 ? [[stamp2]] : []];
         return { text: (text3?.startsWith(BOM) ? BOM : "") + print(stamp2 ? { [stamp2]: 1, ...doc } : doc, null), had: false, made: made2, names };
       }
       const had = now(text3);
       const made = [];
       if (had === void 0) {
-        made.push(...absent(text3, whole));
-        return { text: stamped(put(text3, whole, fresh2), made), had: false, made, names };
+        made.push(...absent(text3, whole2));
+        return { text: stamped(put(text3, whole2, fresh2), made), had: false, made, names };
       }
-      const out = stamped(Object.keys(server).reduce((next, key) => same3(dig(had, key), server[key]) ? next : put(next, [...whole, key], server[key]), text3), made);
+      const out = stamped(Object.keys(server).reduce((next, key) => same3(dig(had, key), server[key]) ? next : put(next, [...whole2, key], server[key]), text3), made);
       return out === text3 ? null : { text: out, had: true, made, names };
     },
     cut(text3, known3) {
       if (hollow(text3) || now(text3) === void 0) return null;
-      let out = pull(text3, whole, (keys) => !known3.made(keys));
+      let out = pull(text3, whole2, (keys) => !known3.made(keys));
       if (stamp2 && known3.sure && known3.made([stamp2])) out = pull(out, [stamp2], () => true);
       return { text: out, names };
     }
@@ -42459,10 +42377,101 @@ function vibeHooks(target, p, on) {
     }
   });
 }
+function whole(body2) {
+  const names = [`one ${NAME} slash command`];
+  const ours2 = (text3) => {
+    if (!text3.includes(NAME)) throw new Odd(OTHER2);
+  };
+  return {
+    like: (text3) => text3.trim(),
+    has: () => false,
+    add(text3) {
+      if (text3 === body2) return null;
+      if (text3 !== null && text3.trim()) ours2(text3);
+      return { text: body2, had: text3 !== null && text3.trim() !== "", made: [], names };
+    },
+    cut: (text3) => text3.trim() ? (ours2(text3), { text: "", names }) : null
+  };
+}
+function skill(folder2, mark2 = "/") {
+  const name = (word3) => `${NAME}-${word3}`;
+  return {
+    folder: folder2,
+    file: (word3) => [name(word3), SKILL],
+    body: (word3, me) => `---
+name: ${name(word3)}
+description: ${ABOUT[word3]} Use only when the person types this command.
+disable-model-invocation: true
+---
+
+${asked(word3, me)}
+`,
+    typed: (word3) => `${mark2}${name(word3)}`
+  };
+}
+function slashes(agent, p, on) {
+  if (SHARED.includes(agent)) return skill(join2(p.home, ".agents", "skills"), agent === "codex" ? "$" : "/");
+  if (agent === "claude-code") return on && (p.node || !plugin(p, true).length) ? null : skill(join2(p.home, ".claude", "skills"));
+  if (agent === "antigravity") return skill(join2(p.home, ".gemini", "config", "skills"));
+  if (agent === "devin") return skill(join2(folders(p).devin, "skills"));
+  if (agent === "cline") return skill(join2(folders(p).cline, "skills"));
+  if (agent === "opencode") return { folder: join2(folders(p).opencode, "commands"), file: (word3) => [`${NAME}-${word3}.md`], body: (word3, me) => `---
+description: ${ABOUT[word3]}
+---
+
+${asked(word3, me)}
+`, typed: (word3) => `/${NAME}-${word3}` };
+  if (agent === "gemini") return { folder: join2(p.home, ".gemini", "commands", NAME), file: (word3) => [`${word3}.toml`], body: (word3, me) => `description = ${JSON.stringify(ABOUT[word3])}
+prompt = ${JSON.stringify(asked(word3, me))}
+`, typed: (word3) => `/${NAME}:${word3}` };
+  return null;
+}
+function slash(agent, p, word3) {
+  if (agent === "goose") return `/prompt ${word3}`;
+  if (agent === "claude-code" && (p.node || !plugin(p, true).length)) return `/${NAME}:${word3}`;
+  return slashes(agent, p, true)?.typed(word3) ?? null;
+}
+function written(set3, p, on) {
+  const me = program(p);
+  const what = told(set3.folder, on);
+  return WORDS2.flatMap((word3) => {
+    const edits = fit2(join2(set3.folder, ...set3.file(word3)), p, on, `write the text of the ${NAME} slash command ${word3} as the whole file`, whole(set3.body(word3, me)));
+    return edits.map((change) => change.after !== change.before ? { ...change, what } : change);
+  });
+}
+function slashed(agents, p, on) {
+  const out = [];
+  for (const agent of agents) {
+    const set3 = slashes(agent, p, on);
+    for (const change of set3 ? written(set3, p, on) : []) if (!out.some((one) => one.file === change.file)) out.push(change);
+  }
+  return out;
+}
+function tidied(changes2, p) {
+  const folders2 = IDS.flatMap((agent) => slashes(agent, p, false)?.folder ?? []);
+  return swept(changes2, p).map((change) => {
+    const folder2 = change.folder ? folders2.find((one) => change.file === one || dirname(change.file) === one) : void 0;
+    return folder2 ? { ...change, what: told(folder2, false) } : change;
+  });
+}
+function swept(edits, p) {
+  const out = [...edits];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const { file: file3, before, after: after2 } of [...out]) {
+      const dir = dirname(file3);
+      if (!file3 || before === null || after2 !== null || dir === p.home || out.some((change) => change.file === dir)) continue;
+      const empty = tidy(dir, out, p);
+      out.push(...empty);
+      grew ||= empty.length > 0;
+    }
+  }
+  return out;
+}
 function tidy(folder2, edits, p) {
   const gone = edits.filter((change) => change.before !== null && change.after === null).map((change) => change.file);
   const record2 = book(p);
-  if (!record2 || dig(record2.all[folder2], "folder") !== true || !gone.length || !fs.existsSync(folder2) || fs.readdirSync(folder2).some((name) => !gone.includes(join3(folder2, name)))) return [];
+  if (!record2 || dig(record2.all[folder2], "folder") !== true || !gone.length || !fs.existsSync(folder2) || fs.readdirSync(folder2).some((name) => !gone.includes(join2(folder2, name)))) return [];
   return [{ file: folder2, what: `The folder ${folder2} is removed, because no file is left in the folder.`, before: "", after: null, folder: true, note: { record: record2.file } }];
 }
 function cleared(file3, edits, p, on) {
@@ -42475,7 +42484,7 @@ function cleared(file3, edits, p, on) {
   return out;
 }
 function plugin(p, on) {
-  const record2 = dig(loose(load(join3(p.home, ".claude", "plugins", "installed_plugins.json"), p)), "plugins");
+  const record2 = dig(loose(load(join2(p.home, ".claude", "plugins", "installed_plugins.json"), p)), "plugins");
   const known3 = isObj(record2) ? Object.keys(record2).some((name) => name.split("@")[0] === NAME) : null;
   if (known3 === on) return [];
   const run4 = on ? ["claude", "plugin", "install", NAME, "--marketplace", `sohan-bhat/${NAME}`] : ["claude", "plugin", "uninstall", NAME];
@@ -42483,13 +42492,13 @@ function plugin(p, on) {
   return [{ file: "", what, before: null, after: null, run: run4 }];
 }
 function direct(p, on, quiet = false) {
-  const listing = join3(p.home, ".claude.json");
+  const listing = join2(p.home, ".claude.json");
   const text3 = load(listing, p);
   const now = dig(loose(text3), "mcpServers", NAME);
   const [command2, args2] = launch(p, "claude-code");
   const add2 = ["add", "--scope", "user", NAME, "--", command2, ...args2];
   const foreign2 = now !== void 0 && !local2(now);
-  if (foreign2 && (on || quiet)) return quiet ? [] : [alone(listing, text3, FOREIGN, true, `type claude mcp ${add2.map((part) => word2(part, p)).join(" ")} in a terminal once the other connection is removed`)];
+  if (foreign2 && (on || quiet)) return quiet ? [] : [alone(listing, text3, FOREIGN, true, `run claude mcp ${add2.map((part) => word2(part, p)).join(" ")} once the other connection is removed`)];
   const fine = on && same3(dig(now, "command"), command2) && same3(dig(now, "args"), args2);
   const calls = foreign2 ? [] : [...!fine && (on ? now !== void 0 : former(now).length) ? [["remove", NAME, "--scope", "user"]] : [], ...on && !fine ? [add2] : []];
   const runs = calls.map((rest) => {
@@ -42501,7 +42510,7 @@ function direct(p, on, quiet = false) {
   const groups = Object.fromEntries(Object.entries(hooks_default.hooks).map(([event, all]) => [event, all.map((group) => ({ ...group, hooks: group.hooks.map((one) => ({ ...one, command: hook })) }))]));
   const hooks = { events: Object.keys(groups), nested: true, version: false, entry: { hooks: [{ type: "command", command: hook }] }, groups };
   const notes = foreign2 ? [alone(listing, text3, FOREIGN, false, "")] : [];
-  return [...runs, ...notes, ...fit2(join3(p.home, ".claude", "settings.json"), p, on, hooked(hooks), turns(hooks, owned(p, [p.app, ...former(now)]), true), true)];
+  return [...runs, ...notes, ...fit2(join2(p.home, ".claude", "settings.json"), p, on, hooked(hooks), turns(hooks, owned(p, [p.app, ...former(now)]), true), true)];
 }
 function claude(p, on) {
   if (!on) return [...plugin(p, false), ...direct(p, false)];
@@ -42510,14 +42519,14 @@ function claude(p, on) {
   return [{ file: "", what: `The plugin ${NAME} is already installed in Claude Code and stays the one connection.`, before: null, after: null }, ...direct(p, false, true)];
 }
 function major(p) {
-  const found = seek(p, "opencode", [join3(p.home, ".opencode", "bin")], [".exe"]);
+  const found = seek(p, "opencode", [join2(p.home, ".opencode", "bin")], [".exe"]);
   if (!found) return null;
   const done = spawnSync(found, ["--version"], { encoding: "utf8", timeout: WAITED, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, maxBuffer: 65536 });
   const row = (done.stdout ?? "").split(/\r?\n/).map((one) => one.trim()).find((one) => SHOWN.test(one));
   return row ? Number(SHOWN.exec(row)?.[1]) : null;
 }
 function opencode(folder2, p, on, run4) {
-  const files2 = ["opencode.json", "opencode.jsonc"].map((name) => join3(folder2, name));
+  const files2 = ["opencode.json", "opencode.jsonc"].map((name) => join2(folder2, name));
   const there = files2.filter((file4) => fs.existsSync(file4));
   const kept = { command: run4 };
   const forms = { 1: { path: ["mcp"], fresh: { type: "local", ...kept, enabled: true } }, 2: { path: ["mcp", "servers"], fresh: { type: "local", ...kept } } };
@@ -42530,7 +42539,7 @@ function opencode(folder2, p, on, run4) {
   };
   if (!on) return cleared(files2[0], there.flatMap((file4) => fit2(file4, p, false, either, pick2(relaxed(load(file4, p))))), p, false);
   const version2 = major(p);
-  const hand = version2 === 1 ? `add ${shape2(1)}` : version2 === 2 ? `type opencode mcp add ${NAME} --global -- ${run4.map((part) => word2(part, p)).join(" ")} in a terminal` : either;
+  const hand = version2 === 1 ? `add ${shape2(1)}` : version2 === 2 ? `run opencode mcp add ${NAME} --global -- ${run4.map((part) => word2(part, p)).join(" ")}` : either;
   if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, hand)];
   const file3 = there[0] ?? files2[0];
   const text3 = there.length ? load(file3, p) : null;
@@ -42560,11 +42569,11 @@ function kiro(p) {
 }
 function warp(p, on, server) {
   const hand = `add "${NAME}": ${JSON.stringify(server)} under ${SERVERS} in the MCP settings file of the terminal agent`;
-  const place3 = (folder2) => cleared(join3(folder2, ".mcp.json"), noted(join3(folder2, ".mcp.json"), [SERVERS], server, server, p, on, { strict: true }), p, on);
-  const [desk, own4] = [join3(p.home, ".warp"), join3(p.home, ".warp_cli")];
-  if (!on) return [...place3(desk), ...place3(own4)];
+  const place3 = (folder2) => cleared(join2(folder2, ".mcp.json"), noted(join2(folder2, ".mcp.json"), [SERVERS], server, server, p, on, { strict: true }), p, on);
+  const [desk2, own4] = [join2(p.home, ".warp"), join2(p.home, ".warp_cli")];
+  if (!on) return [...place3(desk2), ...place3(own4)];
   const mark2 = terminal(p);
-  const first = mark2 === null || windowed(p) ? place3(desk) : [];
+  const first = mark2 === null || windowed(p) ? place3(desk2) : [];
   if (mark2 === null) return first;
   if (p.platform === "darwin") return [...first, ...place3(own4)];
   return [...first, alone(mark2, null, `is part of the Warp terminal agent, with the MCP settings file for ${p.platform === "linux" ? "Linux" : "Windows"} named on no vendor page,`, true, hand)];
@@ -42574,12 +42583,12 @@ function later(agent, p, on) {
   const server = { command: command2, args: args2 };
   const folder2 = folders(p)[agent];
   if (agent === "warp") return warp(p, on, server);
-  if (agent === "zed") return noted(join3(folder2, "settings.json"), ["context_servers"], server, { ...server, env: {} }, p, on);
-  if (agent === "goose") return yaml(join3(folder2, "config.yaml"), p, on, command2, args2);
-  if (agent === "vibe") return cleared(join3(folder2, "config.toml"), [...vibe(join3(folder2, "config.toml"), p, on, command2, args2), ...vibeHooks(join3(folder2, "hooks.toml"), p, on)], p, on);
+  if (agent === "zed") return noted(join2(folder2, "settings.json"), ["context_servers"], server, { ...server, env: {} }, p, on);
+  if (agent === "goose") return yaml(join2(folder2, "config.yaml"), p, on, command2, args2);
+  if (agent === "vibe") return cleared(join2(folder2, "config.toml"), [...vibe(join2(folder2, "config.toml"), p, on, command2, args2), ...vibeHooks(join2(folder2, "hooks.toml"), p, on)], p, on);
   if (agent === "opencode") return opencode(folder2, p, on, [command2, ...args2]);
   if (agent === "amp") {
-    const files2 = ["settings.json", "settings.jsonc"].map((name) => join3(folder2, name));
+    const files2 = ["settings.json", "settings.jsonc"].map((name) => join2(folder2, name));
     const there = files2.filter((file4) => fs.existsSync(file4));
     const path = ["amp.mcpServers"];
     if (!on) return there.flatMap((file4) => noted(file4, path, server, server, p, false));
@@ -42587,11 +42596,11 @@ function later(agent, p, on) {
     return noted(there[0] ?? files2[0], path, server, server, p, true);
   }
   const { at: at2, lead: lead2, tail } = PLAIN2[agent];
-  const file3 = join3(folder2, ...at2);
+  const file3 = join2(folder2, ...at2);
   const edits = noted(file3, [SERVERS], server, { ...lead2, ...server, ...tail }, p, on, { strict: true });
   const apps = [p.app, ...former(dig(loose(load(file3, p)), SERVERS, NAME))];
   if (agent === "copilot" || agent === "kiro") {
-    const target2 = join3(folder2, HOOKS, `${NAME}.json`);
+    const target2 = join2(folder2, HOOKS, `${NAME}.json`);
     const [doc, events, items] = agent === "copilot" ? pilot(p) : kiro(p);
     const own4 = fit2(target2, p, on, `add ${JSON.stringify(doc)} as the whole file`, sole(doc, events, items, owned(p, apps)));
     return cleared(file3, [...edits, ...own4, ...on ? [] : tidy(dirname(target2), own4, p)], p, on);
@@ -42600,9 +42609,9 @@ function later(agent, p, on) {
   const group = { hooks: [{ type: "command", command: line(p, agent) }] };
   const groups = { PostToolUse: [{ matcher: agent === "devin" ? "^exec$" : "Create|Edit|Execute", ...group }] };
   const hooks = { events: TURN, nested: true, version: false, entry: group, groups, root: agent === "droid" };
-  const target = join3(folder2, agent === "devin" ? "config.json" : "hooks.json");
+  const target = join2(folder2, agent === "devin" ? "config.json" : "hooks.json");
   if (agent === "droid" && on) {
-    const [old, set3] = [join3(folder2, "hooks", "hooks.json"), join3(folder2, "settings.json")];
+    const [old, set3] = [join2(folder2, "hooks", "hooks.json"), join2(folder2, "settings.json")];
     const now = relaxed(load(target, p));
     const text3 = load(set3, p);
     const other = dig(loose(text3), "hooks");
@@ -42619,29 +42628,29 @@ function changes(agent, p, on) {
   const [command2, args2] = launch(p, agent);
   const server = { command: command2, args: args2 };
   if (agent === "claude-desktop") return noted(desktop(p), [SERVERS], server, server, p, on, OLD);
-  if (agent === "grok") return toml(join3(p.home, ".grok", "config.toml"), p, on, command2, args2);
+  if (agent === "grok") return toml(join2(p.home, ".grok", "config.toml"), p, on, command2, args2);
   if (agent === "muse") {
     const entry2 = { transport: "stdio", ...server, mode: "optional" };
-    return noted(join3(p.home, ".config", "muse", "settings.json"), [LIST], entry2, entry2, p, on, { ...OLD, stamp: "schema_version" });
+    return noted(join2(p.home, ".config", "muse", "settings.json"), [LIST], entry2, entry2, p, on, { ...OLD, stamp: "schema_version" });
   }
-  const folder2 = agent === "antigravity" ? join3(p.home, ".gemini", "config") : join3(p.home, `.${agent}`);
+  const folder2 = agent === "antigravity" ? join2(p.home, ".gemini", "config") : join2(p.home, `.${agent}`);
   const run4 = { type: "command", command: line(p, agent) };
   if (agent === "antigravity") {
     const at2 = (event) => ({ ...run4, command: `${run4.command} --event ${event}` });
     const value = { PreInvocation: [at2("PreInvocation")], PostToolUse: [{ matcher: KEPT2, hooks: [at2("PostToolUse")] }], Stop: [at2("Stop")] };
     const hand2 = `add "${NAME}": ${JSON.stringify(value)} at the top level`;
-    const edits = [...noted(join3(folder2, "mcp_config.json"), [SERVERS], server, server, p, on, OLD), ...fit2(join3(folder2, "hooks.json"), p, on, hand2, block2(value, owned(p, [p.app, ...former(dig(loose(load(join3(folder2, "mcp_config.json"), p)), SERVERS, NAME))])), true)];
+    const edits = [...noted(join2(folder2, "mcp_config.json"), [SERVERS], server, server, p, on, OLD), ...fit2(join2(folder2, "hooks.json"), p, on, hand2, block2(value, owned(p, [p.app, ...former(dig(loose(load(join2(folder2, "mcp_config.json"), p)), SERVERS, NAME))])), true)];
     return on ? edits : [...edits, ...tidy(folder2, edits, p)];
   }
   if (agent === "cursor") {
-    const file4 = join3(folder2, "mcp.json");
+    const file4 = join2(folder2, "mcp.json");
     const apps2 = [p.app, ...former(dig(loose(load(file4, p)), SERVERS, NAME))];
     const hooks2 = { events: ["sessionStart", "beforeSubmitPrompt", "postToolUse", "afterAgentResponse", "stop"], nested: false, version: true, entry: { command: run4.command } };
     const entry2 = { type: "stdio", ...server };
-    return [...noted(file4, [SERVERS], entry2, entry2, p, on, OLD), ...fit2(join3(folder2, "hooks.json"), p, on, hooked(hooks2), turns(hooks2, owned(p, apps2), true), true)];
+    return [...noted(file4, [SERVERS], entry2, entry2, p, on, OLD), ...fit2(join2(folder2, "hooks.json"), p, on, hooked(hooks2), turns(hooks2, owned(p, apps2), true), true)];
   }
   if (agent === "codex") {
-    const file4 = join3(folder2, "config.toml");
+    const file4 = join2(folder2, "config.toml");
     const value = (name) => {
       try {
         const table = survey(load(file4, p) ?? "");
@@ -42653,9 +42662,9 @@ function changes(agent, p, on) {
     };
     const apps2 = [p.app, ...former({ command: value("command")[0], args: value("args") })];
     const hooks2 = { events: ["UserPromptSubmit", "PostToolUse", "Stop"], nested: true, version: false, entry: { hooks: [run4] } };
-    return [...toml(file4, p, on, command2, args2), ...fit2(join3(folder2, "hooks.json"), p, on, hooked(hooks2), turns(hooks2, owned(p, apps2), true), true)];
+    return [...toml(file4, p, on, command2, args2), ...fit2(join2(folder2, "hooks.json"), p, on, hooked(hooks2), turns(hooks2, owned(p, apps2), true), true)];
   }
-  const file3 = join3(folder2, "settings.json");
+  const file3 = join2(folder2, "settings.json");
   const apps = [p.app, ...former(dig(loose(load(file3, p)), SERVERS, NAME))];
   const hooks = { events: ["BeforeAgent", "AfterTool", "AfterAgent"], nested: true, version: false, entry: { hooks: [{ name: NAME, ...run4 }] } };
   const hand = `add "${NAME}": ${JSON.stringify(server)} under ${SERVERS} and ${hooked(hooks)}`;
@@ -42663,17 +42672,17 @@ function changes(agent, p, on) {
 }
 function detect(p) {
   const marks = [
-    ["claude-code", [join3(p.home, ".claude"), join3(p.home, ".claude.json")]],
-    ["cursor", [join3(p.home, ".cursor")]],
-    ["codex", [join3(p.home, ".codex")]],
-    ["gemini", [join3(p.home, ".gemini", "settings.json")]],
-    ["antigravity", ["antigravity-cli", "antigravity", "config"].map((name) => join3(p.home, ".gemini", name))],
-    ["grok", [join3(p.home, ".grok")]],
-    ["muse", [join3(p.home, ".config", "muse")]],
+    ["claude-code", [join2(p.home, ".claude"), join2(p.home, ".claude.json")]],
+    ["cursor", [join2(p.home, ".cursor")]],
+    ["codex", [join2(p.home, ".codex")]],
+    ["gemini", [join2(p.home, ".gemini", "settings.json")]],
+    ["antigravity", ["antigravity-cli", "antigravity", "config"].map((name) => join2(p.home, ".gemini", name))],
+    ["grok", [join2(p.home, ".grok")]],
+    ["muse", [join2(p.home, ".config", "muse")]],
     ...Object.entries(folders(p)).map(([agent, folder2]) => [agent, [folder2]]),
     ["claude-desktop", [dirname(desktop(p))]]
   ];
-  const named2 = (agent) => Object.hasOwn(PROGRAMS, agent) && seek(p, PROGRAMS[agent], agent === "opencode" ? [join3(p.home, ".opencode", "bin")] : []) !== null;
+  const named2 = (agent) => Object.hasOwn(PROGRAMS, agent) && seek(p, PROGRAMS[agent], agent === "opencode" ? [join2(p.home, ".opencode", "bin")] : []) !== null;
   return marks.filter(([agent, files2]) => agent === "warp" ? windowed(p) || terminal(p) !== null : files2.some((file3) => fs.existsSync(file3)) || named2(agent)).map(([agent]) => agent);
 }
 function plan(agent, p) {
@@ -42743,7 +42752,7 @@ function apply(changes2) {
     if (note2) remember(file3, note2);
   }
 }
-var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, SHOWN, WAITED, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, PILOT, NAMED3, STRANGER, WAIT2, LIMIT2, TUI, PROGRAMS, OLD, PLAIN2, same3, read2, list2, idle, ours, quote3, HOOKS, TAKEN, VIBE_HOOKS;
+var NAME, BACKUP, RECORD, HOOK, SERVERS, LIST, KEPT2, TURN, HINT, LINK, VERSION2, SHOWN, WAITED, GROWN, STRICT, BYTES, LARGE, LOCKED2, TWIN, FOREIGN, INLINE, MENDED, IDS, STEPS3, PILOT, NAMED3, STRANGER, WAIT2, LIMIT2, TUI, PROGRAMS, OLD, PLAIN2, OTHER2, SKILL, SHARED, ASKED2, RUNS, FORMS2, CONTINUE, SAVE, WORDS2, ABOUT, same3, read2, list2, idle, ours, quote3, HOOKS, TAKEN, VIBE_HOOKS, told;
 var init_install = __esm({
   "local/src/install.ts"() {
     "use strict";
@@ -42789,6 +42798,30 @@ var init_install = __esm({
       cline: { at: ["data", "settings", "cline_mcp_settings.json"], tail: { disabled: false, autoApprove: [] } },
       droid: { at: ["mcp.json"], lead: { type: "stdio" }, tail: { disabled: false } }
     };
+    OTHER2 = `has text of another program in the place of an ${NAME} slash command`;
+    SKILL = "SKILL.md";
+    SHARED = ["cursor", "codex", "grok", "muse", "copilot", "kiro", "junie", "zed", "warp", "droid", "vibe"];
+    ASKED2 = "and give the person each printed line as written.";
+    RUNS = {
+      status: ["status", ""],
+      memory: ["memory", `, so the memory page of ${NAME} opens in the browser of the person,`],
+      rules: ["rules open", ""],
+      mirror: ["mirror", ""],
+      uninstall: ["uninstall --yes", `, so ${NAME} is taken out of every agent on this computer and the memory is kept,`]
+    };
+    FORMS2 = "The forms mirror on github, mirror on icloud and mirror on FOLDER are named in the printed lines, so ask the person for one of the three and run that form.";
+    CONTINUE = `Call recall of the ${NAME} server with repo and folder, then carry on from the latest handoff in the result after checking the current files. With no memory in the result, start the task fresh.`;
+    SAVE = `Save this session to ${NAME} now. Call checkpoint with goal, changed, decisions, dead_ends and open, then call handoff with goal, done, next, blockers, files, check and question, written for an agent that has none of this context.`;
+    WORDS2 = ["status", "memory", "rules", "continue", "save", "mirror", "uninstall"];
+    ABOUT = {
+      status: "The version, the memory file with the size, the counts and the connected agents.",
+      memory: "Open the memory page in the browser, with the rules and the automatic mode.",
+      rules: "List the active and the pending rules, and open the memory page when a rule is pending.",
+      continue: "Pick up the work where another agent of this person stopped.",
+      save: "Save a checkpoint and a handoff for the next agent now.",
+      mirror: "Keep a copy of the memory in a private repository or a synced folder.",
+      uninstall: `Take ${NAME} out of every agent on this computer and keep the memory.`
+    };
     same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     read2 = (file3) => fs.existsSync(file3) ? fs.readFileSync(file3, "utf8") : null;
     list2 = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -42803,6 +42836,122 @@ var init_install = __esm({
       [`${NAME}-tool`, "post_tool"],
       [`${NAME}-reply`, "post_agent"]
     ];
+    told = (folder2, on) => `The ${NAME} slash commands are ${on ? "written to" : "removed from"} ${folder2}.`;
+  }
+});
+
+// local/src/serve.ts
+var serve_exports = {};
+__export(serve_exports, {
+  placed: () => placed,
+  serve: () => serve
+});
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync as existsSync2, readFileSync, realpathSync } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { isAbsolute as isAbsolute2, join as join3, parse as parse3, resolve } from "node:path";
+function ran(verb) {
+  const args2 = [...PROGRAM ? [] : [process.argv[1]], ...verb];
+  return new Promise((done) => execFile(process.execPath, args2, { encoding: "utf8", timeout: SLOW }, (_error, out) => done(`${SHOWN2}
+
+${out.trim() || SILENT}`)));
+}
+function desk() {
+  const me = PROGRAM ? quote2(PROGRAM) : `${quote2(process.execPath)} ${quote2(process.argv[1])}`;
+  const words4 = ["status", "memory", "rules", "mirror", "uninstall"];
+  return Object.fromEntries(words4.map((word3) => [word3, { description: ABOUT[word3], text: async () => READ[word3] ? ran(READ[word3]) : asked(word3, me) }]));
+}
+function here() {
+  try {
+    const cwd = realpathSync(process.cwd());
+    return cwd === parse3(cwd).root || cwd === realpathSync(homedir2()) ? null : cwd;
+  } catch {
+    return null;
+  }
+}
+function real(dir) {
+  if (!dir) return dir;
+  try {
+    return realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
+function remotes(dir) {
+  try {
+    return [...readFileSync(join3(dir, ".git", "config"), "utf8").matchAll(/^\s*url\s*=\s*(\S+)\s*$/gm)].flatMap((m) => cleanRemote(m[1]) ?? []);
+  } catch {
+    return [];
+  }
+}
+function placed(a, cwd) {
+  if (!cwd) return a;
+  const given = typeof a.folder === "string" ? a.folder.trim() : "";
+  const full = given ? isAbsolute2(given) ? given : resolve(cwd, given) : cwd;
+  const folder2 = given && !isAbsolute2(given) && !existsSync2(full) ? cwd : full;
+  if (real(folder2) !== cwd) return { ...a, folder: folder2 };
+  const repo = typeof a.repo === "string" && a.repo.trim() ? cleanRemote(a.repo.trim()) : null;
+  return { ...a, folder: folder2, repo: repo && remotes(cwd).includes(repo) ? a.repo : void 0 };
+}
+function serve(name) {
+  const db = open();
+  process.on("exit", () => db.close());
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(0));
+  const who2 = who(name);
+  const call = caller(db);
+  const cwd = here();
+  let opened = false;
+  let told2 = "";
+  const recall2 = async (c, given, tool) => {
+    const a = placed(given, cwd);
+    const narrow = !!(a.query ?? "").trim() || Array.isArray(a.ids) && a.ids.length > 0;
+    const again = real(a.folder) === cwd ? told2 : "";
+    told2 = "";
+    if (again && !narrow) return { ok: true, text: again };
+    const first = !opened && narrow ? await call((e) => e.recall(c, { repo: a.repo, folder: a.folder }, tool)) : null;
+    opened = true;
+    const rest = await call((e) => e.recall(c, a, tool));
+    const head2 = again || (first?.ok && !first.noProject ? first.text.trim() : "");
+    return head2 && rest.ok && !rest.text.includes(head2) ? { ...rest, text: `${head2}
+
+${rest.text}` } : rest;
+  };
+  const memory2 = {
+    recall: recall2,
+    checkpoint: (c, a) => call((e) => e.checkpoint(c, placed(a, cwd))),
+    handoff: (c, a) => call((e) => e.handoff(c, placed(a, cwd))),
+    ruleDraft: (c, a) => call((e) => e.ruleDraft(c, placed(a, cwd))),
+    rule: (c, a, seen, answer) => call((e) => e.rule(c, placed(a, cwd), seen, answer)),
+    event: (c, a) => call((e) => e.event(c, a))
+  };
+  const codec2 = createRequestStateCodec({ key: randomBytes(32), ttlSeconds: 600 });
+  const reach = { caller: () => ({ who: who2, memory: () => memory2 }), state: () => codec2 };
+  const start = (known3) => {
+    if (known3) opened = true;
+    told2 = known3;
+    serveStdio(() => createServer(reach, "0.4.4", known3, desk()));
+  };
+  if (!cwd || HOOKED.has(who2.agent)) return start("");
+  call((e) => e.recall(who2, { folder: cwd }, false, true)).then(
+    (r) => start(r.ok && !r.noProject ? r.text.trim() : ""),
+    () => start("")
+  );
+}
+var HOOKED, SHOWN2, SILENT, READ, SLOW;
+var init_serve = __esm({
+  "local/src/serve.ts"() {
+    "use strict";
+    init_src();
+    init_mcp();
+    init_stdio2();
+    init_db();
+    init_install();
+    HOOKED = /* @__PURE__ */ new Set(["claude-code", "antigravity"]);
+    SHOWN2 = "Give the person each line below as written.";
+    SILENT = "No line was printed.";
+    READ = { status: ["status"], memory: ["memory"], rules: ["rules", "open"] };
+    SLOW = 6e4;
   }
 });
 
@@ -43243,12 +43392,12 @@ function noteId(text3) {
 async function take(engine, state, root2) {
   const now = Date.now();
   const store = engine.store;
-  const logs = foreign(root2, state.device, store.meta(READ, {}));
+  const logs = foreign(root2, state.device, store.meta(READ2, {}));
   const known3 = [...new Set(logs.recs.map((r) => r.id))].flatMap((id2) => store.timed(id2) ?? []);
   const when = {};
   for (const r of logs.recs) if (r.op === "drop" && r.at <= now + DAY4) when[r.id] = Math.max(when[r.id] ?? 0, r.at);
   const got = engine.merged(merge2(known3, logs.recs, state.device, now), when);
-  store.setMeta(READ, logs.read);
+  store.setMeta(READ2, logs.read);
   const seen = store.meta(INBOX, {});
   let notes = 0;
   for (const f of inbox(root2, seen)) {
@@ -43392,7 +43541,7 @@ function real2(path) {
     }
   }
 }
-function program(name) {
+function program2(name) {
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
     const path = join4(dir, process.platform === "win32" ? `${name}.exe` : name);
     if (isAbsolute3(dir) && fs2.statSync(path, { throwIfNoEntry: false })?.isFile()) return path;
@@ -43400,10 +43549,10 @@ function program(name) {
   return null;
 }
 function github(target, io) {
-  const path = program("gh");
+  const path = program2("gh");
   const gh = (...args2) => spawnSync2(path ?? "gh", args2, { encoding: "utf8", timeout: GH_MS, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   if (!path || gh("auth", "status").status !== 0) {
-    io.say("The gh program is missing or not signed in, so the mirror is made by hand in three steps.", `First make a private repository named ${REPO} on github.com.`, `Then type git clone ADDRESS ${target} with the address of that repository.`, `Then type ${io.me} mirror on ${target}`);
+    io.say("The gh program is missing or not signed in, so the mirror is made by hand in three steps.", `First the person makes a private repository named ${REPO} on github.com.`, `Then an agent runs git clone ADDRESS ${target} with the address of that repository.`, `Then an agent runs ${io.me} mirror on ${target}`);
     return null;
   }
   const make = () => {
@@ -43421,7 +43570,7 @@ function github(target, io) {
   return { folder: target, make, lines: [`A private repository named ${REPO} is made in your GitHub account, or used again when one exists.`, `The repository is cloned to ${target}, and each sync is pushed to that repository.`] };
 }
 function place(target, io) {
-  const written = "The folders log and pages and the file README.md are written there at each sync, and the memory file stays on this computer.";
+  const written2 = "The folders log and pages and the file README.md are written there at each sync, and the memory file stays on this computer.";
   if (target === "github") return github(join4(folder(), "mirror"), io);
   if (target === "icloud") {
     const drive = [join4(homedir3(), "Library", "Mobile Documents", "com~apple~CloudDocs"), join4(homedir3(), "iCloudDrive")].find(isFolder);
@@ -43434,14 +43583,14 @@ function place(target, io) {
       fs2.mkdirSync(dir2, { recursive: true });
       return null;
     };
-    return { folder: dir2, make, lines: [`The mirror is turned on for the folder ${dir2} in iCloud Drive.`, written] };
+    return { folder: dir2, make, lines: [`The mirror is turned on for the folder ${dir2} in iCloud Drive.`, written2] };
   }
   const dir = resolve2(target);
   if (!isFolder(dir)) {
     io.say(`${dir} is not a folder on this computer, so no mirror was turned on.`);
     return null;
   }
-  return { folder: dir, make: () => null, lines: [`The mirror is turned on for the folder ${dir}.`, written, ...remote(dir) ? ["Each sync is pushed to the remote of that folder, so keep the repository there private."] : []] };
+  return { folder: dir, make: () => null, lines: [`The mirror is turned on for the folder ${dir}.`, written2, ...remote(dir) ? ["Each sync is pushed to the remote of that folder, so keep the repository there private."] : []] };
 }
 function refused(dir) {
   const mine = real2(folder());
@@ -43468,7 +43617,7 @@ async function turn(target, io, renew, lines2) {
   await stored((engine) => {
     const old = engine.store.meta(STATE2, null);
     const same5 = !renew && !!old && old.folder === where2.folder;
-    if (!same5) for (const key of [READ, INBOX]) engine.store.dropMeta(key);
+    if (!same5) for (const key of [READ2, INBOX]) engine.store.dropMeta(key);
     engine.store.setMeta(STATE2, { device: renew || !old ? fresh() : old.device, folder: where2.folder, on: true, exported: same5 ? old.exported : 0, synced: same5 ? old.synced : 0, said: "" });
   });
   return where2.folder;
@@ -43482,15 +43631,15 @@ function ago(ms) {
 async function status(io) {
   const state = fs2.existsSync(file()) ? await stored((engine) => engine.store.meta(STATE2, null)) : null;
   if (state?.on) {
-    io.say(`A mirror is on in the folder ${state.folder}.`, state.synced ? `The last sync ended ${ago(Date.now() - state.synced)}.` : "No sync has ended yet.", ...state.said ? [state.said] : [], `Type ${io.me} sync to sync now, or ${io.me} mirror off to stop.`);
+    io.say(`A mirror is on in the folder ${state.folder}.`, state.synced ? `The last sync ended ${ago(Date.now() - state.synced)}.` : "No sync has ended yet.", ...state.said ? [state.said] : [], `An agent runs ${io.me} sync to sync now, or ${io.me} mirror off to stop.`);
     return 0;
   }
   io.say(
     "No mirror is on, so the memory exists only on this computer.",
-    `Type ${io.me} mirror on github for a private repository named ${REPO} in your GitHub account.`,
-    `Type ${io.me} mirror on icloud for the folder agent-ctx in iCloud Drive.`,
-    `Type ${io.me} mirror on FOLDER for a folder that another program keeps in sync.`,
-    `Type ${io.me} restore to fill an empty memory from a mirror.`
+    `An agent runs ${io.me} mirror on github for a private repository named ${REPO} in the GitHub account of the person.`,
+    `An agent runs ${io.me} mirror on icloud for the folder agent-ctx in iCloud Drive.`,
+    `An agent runs ${io.me} mirror on FOLDER for a folder that another program keeps in sync.`,
+    `An agent runs ${io.me} restore to fill an empty memory from a mirror.`
   );
   return 0;
 }
@@ -43502,7 +43651,7 @@ async function restore(target, io) {
   }
   const known3 = target ?? before.state?.folder ?? [join4(folder(), "mirror"), join4(homedir3(), "Library", "Mobile Documents", "com~apple~CloudDocs", "agent-ctx"), join4(homedir3(), "iCloudDrive", "agent-ctx")].find(isFolder);
   if (!known3) {
-    io.say(`No mirror was found for this computer. Type ${io.me} restore github, ${io.me} restore icloud or ${io.me} restore FOLDER.`);
+    io.say(`No mirror was found for this computer, so an agent runs ${io.me} restore github, ${io.me} restore icloud or ${io.me} restore FOLDER.`);
     return 1;
   }
   const dir = await turn(known3, io, true, (d) => [`The memory of this computer is filled from the mirror in ${d}.`, "This computer gets a new device name in the mirror, and every rule arrives as pending."]);
@@ -43512,7 +43661,7 @@ async function restore(target, io) {
     io.say(done.line);
     return 1;
   }
-  io.say(`${count2(done.taken, "item was", "items were")} restored from ${dir}.`, `Type ${io.me} rules to read each pending rule.`);
+  io.say(`${count2(done.taken, "item was", "items were")} restored from ${dir}.`, `Each pending rule is listed on ${MEMORY}.`);
   return 0;
 }
 async function command(name, args2, io) {
@@ -43535,7 +43684,7 @@ async function command(name, args2, io) {
     return 0;
   }
   if (verb !== "on" || !target) {
-    io.say(`Type ${io.me} mirror on github, ${io.me} mirror on icloud, ${io.me} mirror on FOLDER or ${io.me} mirror off.`);
+    io.say(`An agent runs ${io.me} mirror on github, ${io.me} mirror on icloud, ${io.me} mirror on FOLDER or ${io.me} mirror off.`);
     return 1;
   }
   const dir = await turn(target, io, false, () => []);
@@ -43543,7 +43692,7 @@ async function command(name, args2, io) {
   io.say(`The mirror is on in ${dir}.`, (await sync2()).line);
   return 0;
 }
-var STATE2, LOCK, READ, INBOX, LOCK_MS, GIT_MS, GH_MS, DAY4, NOTE_BYTES2, DEVICE2, MONTH, REPO, MESSAGE, INDEX3, README2, WRITTEN, KNOWN2, CLOUD, BROWSER, WAITS, OFF, BUSY, BROKE2, Failed, count2, isDir, isFile, isFolder, fresh;
+var STATE2, LOCK, READ2, INBOX, LOCK_MS, GIT_MS, GH_MS, DAY4, NOTE_BYTES2, DEVICE2, MONTH, REPO, MESSAGE, INDEX3, README2, WRITTEN, KNOWN2, CLOUD, BROWSER, WAITS, OFF, BUSY, BROKE2, Failed, count2, isDir, isFile, isFolder, fresh;
 var init_sync = __esm({
   "local/src/sync.ts"() {
     "use strict";
@@ -43552,7 +43701,7 @@ var init_sync = __esm({
     init_mirror();
     STATE2 = "mirror";
     LOCK = "mirror:lock";
-    READ = "mirror:read";
+    READ2 = "mirror:read";
     INBOX = "mirror:inbox";
     LOCK_MS = 10 * 6e4;
     GIT_MS = 6e4;
@@ -46658,7 +46807,7 @@ async function page(kit) {
   const guard = shield(dir);
   const token = randomBytes3(24).toString("base64url");
   const call = caller(db);
-  const memory = {
+  const memory2 = {
     me: () => call((e) => e.me()),
     space: () => call((e) => e.space()),
     pin: (item, on) => call((e) => e.pin(item, on)),
@@ -46675,7 +46824,7 @@ async function page(kit) {
   const api = pageApi({
     origin: () => origin,
     who: async () => ({ person: "local", login: "local" }),
-    memory: () => memory,
+    memory: () => memory2,
     erase: async () => {
       await call((e) => e.wipe());
       await scrub(db);
@@ -46850,12 +46999,16 @@ var cli_exports = {};
 __export(cli_exports, {
   run: () => run3
 });
-import { spawnSync as spawnSync3 } from "node:child_process";
+import { spawn as spawn2, spawnSync as spawnSync3 } from "node:child_process";
 import fs4 from "node:fs";
 import { homedir as homedir4 } from "node:os";
 import { delimiter as delimiter2, dirname as dirname4, isAbsolute as isAbsolute4, join as join6 } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+function about() {
+  const me = typed();
+  return usage().map((line3) => line3.replace(/^agent-ctx(?= [a-z])/, me));
+}
 function node2() {
   const real5 = fs4.realpathSync(process.execPath);
   for (const dir of (process.env.PATH ?? "").split(delimiter2)) {
@@ -46890,7 +47043,7 @@ async function agreed(yes) {
   say3("Nothing was changed.");
   return false;
 }
-function program2(p) {
+function program3(p) {
   const to = dirname4(p.app);
   const same5 = (name) => {
     const [here2, there] = [source(name), join6(to, name)];
@@ -46940,7 +47093,7 @@ function commands(changes2) {
     if (!run4) continue;
     const done = spawnSync3(run4[0], run4.slice(1), { stdio: "ignore", timeout: 18e4, shell: process.platform === "win32" });
     if (!done.error && done.status === 0) continue;
-    say3(`The ${run4[1] === "mcp" ? "server" : "plugin"} could not be ${DONE[run4[2]]} from here, so type the next line in a terminal.`, run4.map(quote2).join(" "));
+    say3(`The ${run4[1] === "mcp" ? "server" : "plugin"} could not be ${DONE[run4[2]]} from here, so an agent runs the next line.`, run4.map(quote2).join(" "));
   }
 }
 async function install(yes) {
@@ -46950,12 +47103,12 @@ async function install(yes) {
     say3("No agent was found on this computer, so nothing was changed.", `Supported agents are ${named(AGENTS2)}.`);
     return 0;
   }
-  const copy = program2(p);
+  const copy = program3(p);
   if (copy.missing.length) {
     say3(`${list3(copy.missing)} ${copy.missing.length === 1 ? "is" : "are"} missing beside the program, so nothing was changed.`);
     return 1;
   }
-  const changes2 = found.flatMap((agent) => plan(agent, p));
+  const changes2 = [...found.flatMap((agent) => plan(agent, p)), ...slashed(found, p, true)];
   const edits = changes2.filter(real4);
   const notes = changes2.filter((change) => !real4(change)).map((change) => change.what);
   say3(`${lead(named(found))} ${found.length === 1 ? "was" : "were"} found on this computer.`);
@@ -46965,22 +47118,29 @@ async function install(yes) {
   }
   say3(...copy.stale.length ? [`The program is copied to ${copy.to}.`] : [], ...edits.map((change) => change.what), ...notes);
   if (!await agreed(yes)) return 0;
-  const written = write3(() => {
+  const written2 = write3(() => {
     place2(copy.to, copy.stale);
     apply(edits);
   });
-  if (!written) return 1;
+  if (!written2) return 1;
   commands(edits);
   const asks = found.some((agent) => ASKS.includes(agent));
   const trust = edits.some((change) => change.file === join6(p.home, ".codex", "hooks.json")) ? [TRUST] : [];
-  say3(`Open a new session in ${named(found)} so the memory is loaded.`, ...asks ? ["Approve the agent-ctx server and hooks if an agent asks."] : [], ...trust, `Type ${typed()} status to see what is connected.`);
+  const forms = /* @__PURE__ */ new Map();
+  for (const agent of found) {
+    const text3 = slash(agent, p, "memory");
+    if (text3) forms.set(text3, [...forms.get(text3) ?? [], agent]);
+  }
+  const opens = [...forms].map(([text3, agents]) => `In ${named(agents)}, the memory page opens with ${text3}.`);
+  const rest = forms.size ? ["The words status, rules, continue, save, mirror and uninstall have the same form."] : [];
+  say3(`Open a new session in ${named(found)} so the memory is loaded.`, ...asks ? ["Approve the agent-ctx server and hooks if an agent asks."] : [], ...trust, ...opens, ...rest, `An agent checks the result with ${typed()} status.`);
   return 0;
 }
 async function uninstall(yes) {
   const p = paths();
   const found = detect(p);
   const recorded = fs4.existsSync(join6(p.home, ".claude", "plugins", "installed_plugins.json"));
-  const changes2 = AGENTS2.flatMap((agent) => unplan(agent, p)).filter((change) => change.run?.[1] !== "plugin" || recorded && found.includes("claude-code"));
+  const changes2 = tidied([...AGENTS2.flatMap((agent) => unplan(agent, p)), ...slashed(AGENTS2, p, false)], p).filter((change) => change.run?.[1] !== "plugin" || recorded && found.includes("claude-code"));
   const edits = changes2.filter(real4);
   const notes = changes2.filter((change) => !real4(change)).map((change) => change.what);
   const app = dirname4(p.app);
@@ -46991,22 +47151,19 @@ async function uninstall(yes) {
     if (kept === after2) copies.push({ file: path + BACKUP3, what: `${path + BACKUP3} is removed, because ${path} is back to the text from before the install.`, before: kept, after: null });
     else notes.push(`${path + BACKUP3} is kept as the copy from before the install, because ${path} has other changes since then.`);
   }
-  const memory = fs4.existsSync(file()) ? [`The memory file ${file()} is kept.`, `To delete the memory, type ${p.platform === "win32" ? `del ${JSON.stringify(`${file()}*`)}` : `rm -f ${quote2(file())}*`}`] : ["No memory file exists, so nothing is kept."];
+  const memory2 = fs4.existsSync(file()) ? [`The memory file ${file()} is kept.`, `To delete the memory as well, ask an agent to run ${p.platform === "win32" ? `del ${JSON.stringify(`${file()}*`)}` : `rm -f ${quote2(file())}*`}`] : ["No memory file exists, so nothing is kept."];
   if (!edits.length && !fs4.existsSync(app)) {
-    say3(...notes, "No agent on this computer is connected to agent-ctx, so nothing was changed.", ...memory);
+    say3(...notes, "No agent on this computer is connected to agent-ctx, so nothing was changed.", ...memory2);
     return 0;
   }
   say3(...edits.map((change) => change.what), ...copies.map((change) => change.what), ...fs4.existsSync(app) ? [`The program folder ${app} is removed.`] : [], ...notes);
   if (!await agreed(yes)) return 0;
-  const written = write3(() => apply([...edits, ...copies]));
-  if (!written) return 1;
+  const written2 = write3(() => apply([...edits, ...copies]));
+  if (!written2) return 1;
   if (fs4.existsSync(app) && !clear(app)) say3(`${app} contains other files and stays in place.`);
   commands(edits);
-  say3(...memory);
+  say3(...memory2);
   return 0;
-}
-function personal() {
-  return !!process.stdin.isTTY && !!process.stdout.isTTY && !SIGNS2.some((sign) => process.env[sign] !== void 0);
 }
 function size2(bytes2) {
   if (bytes2 < 1024) return count3(bytes2, "byte");
@@ -47028,9 +47185,9 @@ function status2() {
         const bytes2 = [path, `${path}-wal`].reduce((n, part) => n + (fs4.statSync(part, { throwIfNoEntry: false })?.size ?? 0), 0);
         lines2.push(`The memory file is ${path} with ${size2(bytes2)}.`);
         lines2.push(`The memory has ${count3(sum((row) => row.kind === "card"), "card")}, ${count3(sum((row) => row.kind === "handoff"), "handoff")} and ${count3(sum((row) => row.kind === "rule" && row.status === "active" && !row.held), "active rule")}.`);
-        if (pending) lines2.push(`${lead(count3(pending, "rule is", "rules are"))} pending. Type ${typed()} rules to read ${pending === 1 ? "the rule" : "each rule"}.`);
+        if (pending) lines2.push(`${lead(count3(pending, "rule is", "rules are"))} pending until the person accepts ${pending === 1 ? "the rule" : "each rule"} or turns ${pending === 1 ? "the rule" : "each rule"} down on ${MEMORY}.`);
         const auto = db.exec("SELECT v FROM meta WHERE k = ?", AUTO_RULES).toArray()[0];
-        lines2.push(`The automatic mode for rules is ${auto?.v === "true" ? "on" : "off"}.`);
+        lines2.push(`The automatic mode for rules is ${auto?.v === "true" ? "on" : "off"}, and the switch is on the memory page.`);
       } finally {
         db.close();
       }
@@ -47042,55 +47199,43 @@ function status2() {
   const on = found.filter((agent) => connected(agent, p));
   const off = found.filter((agent) => !on.includes(agent));
   lines2.push(on.length ? `${lead(named(on))} ${on.length === 1 ? "is" : "are"} connected.` : "No agent is connected.");
-  if (off.length) lines2.push(`${lead(named(off))} ${off.length === 1 ? "was found and is" : "were found and are"} not connected. Type ${typed()} install to connect.`);
+  if (off.length) lines2.push(`${lead(named(off))} ${off.length === 1 ? "was found and is" : "were found and are"} not connected until an agent follows ${SETUP} again.`);
   say3(...lines2);
   return 0;
 }
-async function automatic(word3, me) {
-  const told = (on) => on ? `The automatic mode for rules is on, so type ${me} rules auto off to answer for every rule again.` : `The automatic mode for rules is off, so type ${me} rules auto on to keep a rule in words you typed with no question.`;
-  if (word3 === void 0 && !fs4.existsSync(file())) {
-    say3(told(false));
-    return 0;
-  }
-  if (word3 && !personal()) {
-    say3(`The automatic mode is turned on or off by a person at a terminal, so type ${me} rules auto ${word3} in a terminal of your own.`);
-    return 1;
-  }
-  let db;
-  try {
-    db = open();
-  } catch (error62) {
-    say3(error62 instanceof Refusal ? error62.message : `The memory file at ${file()} could not be opened.`);
-    return 1;
-  }
-  try {
-    return await caller(db)(async (engine) => {
-      if (word3 === void 0) say3(told(engine.rulesAuto()));
-      else if (engine.setRulesAuto(word3 === "on")) say3("The automatic mode is on, and a rule in words you typed in a prompt is kept for all projects with no question.");
-      else say3("The automatic mode is off, and every rule from an agent stays pending until you accept the rule.");
-      return 0;
+function memory() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !SIGNS2.includes(name)));
+  const child = spawn2(process.execPath, [...PROGRAM ? [] : [process.argv[1]], "page"], { env, detached: true, stdio: ["ignore", "pipe", "ignore"] });
+  return new Promise((done) => {
+    let kept = "";
+    let over = false;
+    const end2 = (code, ...lines2) => {
+      if (over) return;
+      over = true;
+      say3(...lines2);
+      child.stdout.destroy();
+      child.unref();
+      done(code);
+    };
+    const plain4 = () => kept.split("\n").filter((line3) => line3.trim() && !line3.includes(ADDRESS));
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (part) => {
+      kept += part;
+      if (kept.includes(ADDRESS) && kept.endsWith("\n")) end2(0, ...plain4(), OPENED);
     });
-  } finally {
-    db.close();
-  }
+    child.on("error", () => end2(1, CLOSED));
+    child.on("close", () => end2(1, ...plain4().length ? plain4() : [CLOSED]));
+  });
 }
 async function rules(args2) {
-  const me = typed();
-  const [verb, asked, last] = args2;
-  if (verb === "auto" && last === void 0 && (asked === void 0 || asked === "on" || asked === "off")) return automatic(asked, me);
-  const scope = verb === "accept" && (last === void 0 || last === "all" || last === "project") ? last ?? "all" : null;
-  const fits2 = verb === void 0 || Object.hasOwn(TURNS, verb) && !!asked && (verb === "accept" ? scope !== null : last === void 0);
-  if (!fits2) {
-    say3(`Type ${me} rules to list the rules, ${me} rules accept ID to turn a pending rule on, ${me} rules reject ID to turn a pending rule down, ${me} rules off ID to turn an active rule off, or ${me} rules auto on to keep a rule in words you typed with no question.`);
-    return 1;
-  }
-  if (verb && !personal()) {
-    say3(`A rule is ${TURNS[verb]} by a person at a terminal, so type ${me} rules ${verb} ID in a terminal of your own.`);
+  const shown = args2.length === 1 && args2[0] === SHOW;
+  if (args2.length && !shown) {
+    say3(BY_PERSON);
     return 1;
   }
   if (!fs4.existsSync(file())) {
-    say3(verb === "off" ? "No rule is active." : "No rule is pending.");
-    return verb ? 1 : 0;
+    say3("No rule is pending.");
+    return 0;
   }
   let db;
   try {
@@ -47099,8 +47244,9 @@ async function rules(args2) {
     say3(error62 instanceof Refusal ? error62.message : `The memory file at ${file()} could not be opened.`);
     return 1;
   }
+  let waits = false;
   try {
-    return await caller(db)(async (engine) => {
+    await caller(db)(async (engine) => {
       const all = engine.store.rules().sort((a, b) => a.created - b.created);
       const body2 = (item) => item.body;
       const active = all.filter((item) => body2(item).status === "active" && !item.held);
@@ -47110,40 +47256,21 @@ async function rules(args2) {
       const ids = shortIds(all);
       const short = (item) => ids.get(item.id) ?? item.id;
       const project = (item) => `the project ${projectName(item.project) || "unknown"}`;
-      if (!verb) {
-        if (active.length) {
-          const rows2 = active.map((item) => `${short(item)} ${ruleLine(body2(item))} for ${body2(item).scope === "all" ? "all projects" : project(item)}`);
-          say3(`${lead(count3(active.length, "rule is", "rules are"))} active.`, ...rows2, `Type ${me} rules off ID to turn an active rule off.`);
-        }
-        const rows = pending.map((item) => `${short(item)} ${ruleLine(body2(item))} proposed in ${item.origin.agent} on ${new Date(item.created).toISOString().slice(0, 10)}${item.project ? `, in ${project(item)}` : ""}`);
-        say3(pending.length ? `${lead(count3(pending.length, "rule is", "rules are"))} pending.` : "No rule is pending.", ...rows);
-        if (pending.length) say3(`Type ${me} rules accept ID to turn a pending rule on for all projects, ${me} rules accept ID project for the project of that rule alone, or ${me} rules reject ID to turn a pending rule down.`);
-        if (held3.length) say3(`${lead(count3(held3.length, "rule is", "rules are"))} held and ${held3.length === 1 ? "stays" : "stay"} off, ${HELD2}.`);
-        return 0;
-      }
-      const hit = resolveIds(verb === "off" ? active : waiting, [asked ?? ""])[0];
-      if (!hit) {
-        say3(`No ${verb === "off" ? "active" : "pending"} rule has the id ${(asked ?? "").replace(/[^\w-]+/g, "").slice(0, 40)}. Type ${me} rules to list the ${verb === "off" ? "" : "pending "}rules.`);
-        return 1;
-      }
-      if (verb === "accept" && hit.held) {
-        say3(`Rule ${short(hit)} is held and stays off, ${HELD2}.`);
-        return 1;
-      }
-      if (scope === "project" && !hit.project) {
-        say3(`No project is stored with rule ${short(hit)}, so type ${me} rules accept ${short(hit)} to keep the rule for all projects.`);
-        return 1;
-      }
-      await engine.setRule(hit.id, verb === "accept" ? "active" : "off", void 0, scope ?? void 0);
-      if (verb === "off") say3(`Rule ${short(hit)} is off, and no agent reads the rule from the next session on.`);
-      else if (verb === "reject") say3(`Rule ${short(hit)} is turned down and stays off.`);
-      else if (scope === "project") say3(`Rule ${short(hit)} is active for ${project(hit)}, and every agent in that project reads the rule as your own words from the next session on.`);
-      else say3(`Rule ${short(hit)} is active for all projects, and every agent reads the rule as your own words from the next session on.`);
-      return 0;
+      if (active.length) say3(`${lead(count3(active.length, "rule is", "rules are"))} active.`, ...active.map((item) => `${short(item)} ${ruleLine(body2(item))} for ${body2(item).scope === "all" ? "all projects" : project(item)}`));
+      const rows = pending.map((item) => `${short(item)} ${ruleLine(body2(item))} proposed in ${item.origin.agent} on ${new Date(item.created).toISOString().slice(0, 10)}${item.project ? `, in ${project(item)}` : ""}`);
+      say3(pending.length ? `${lead(count3(pending.length, "rule is", "rules are"))} pending.` : "No rule is pending.", ...rows);
+      if (held3.length) say3(`${lead(count3(held3.length, "rule is", "rules are"))} held and ${held3.length === 1 ? "stays" : "stay"} off, ${HELD2}.`);
+      waits = pending.length > 0;
+      if (waits && !shown) say3(`The person accepts a pending rule or turns the rule down on ${MEMORY}.`);
+      else if (active.length && !waits) say3(`The person turns an active rule off on ${MEMORY}.`);
     });
   } finally {
     db.close();
   }
+  if (!waits || !shown) return 0;
+  const code = await memory();
+  if (code === 0) say3("On that page the person accepts a pending rule or turns the rule down.");
+  return code;
 }
 function usage() {
   return [
@@ -47151,8 +47278,8 @@ function usage() {
     `The memory is kept in one file at ${file()} and nothing stays open in the background.`,
     "agent-ctx install      connect every agent found on this computer",
     "agent-ctx status       the memory file and the connected agents",
-    "agent-ctx rules        the active and pending rules, with accept ID, reject ID, off ID and auto on",
-    "agent-ctx page         the memory in your browser, with the rules and the agents",
+    "agent-ctx rules        the active and pending rules, and with open the memory page when a rule is pending",
+    "agent-ctx memory       the memory page in the browser of the person, with the rules and the agents",
     "agent-ctx mirror       a copy of the memory in a folder or repository of your own",
     "agent-ctx uninstall    take agent-ctx out and keep the memory"
   ];
@@ -47171,14 +47298,18 @@ async function run3(args2) {
   if (command2 === void 0 || command2 === "install") return install(has2("--yes"));
   if (command2 === "uninstall") return uninstall(has2("--yes"));
   if (command2 === "status") return status2();
-  if (command2 === "page") return (await Promise.resolve().then(() => (init_page(), page_exports))).page({ paths, program: program2, place: place2, signs: SIGNS2 });
+  if (command2 === "memory") return memory();
+  if (command2 === "page") {
+    process.stdout.on("error", () => void 0);
+    return (await Promise.resolve().then(() => (init_page(), page_exports))).page({ paths, program: program3, place: place2, signs: SIGNS2 });
+  }
   if (command2 === "rules") return rules(args2.slice(args2.indexOf("rules") + 1).filter((arg) => !arg.startsWith("-")));
   if (command2 === "mirror" || command2 === "sync" || command2 === "restore") return command(command2, args2.slice(args2.indexOf(command2) + 1).filter((arg) => !arg.startsWith("-")), { say: say3, me: typed(), agreed: () => agreed(has2("--yes")) });
   process.stderr.write(`${[`No command named ${command2.replace(/[^\w.-]+/g, "").slice(0, 40)} exists in this version.`, ...about()].join("\n")}
 `);
   return 1;
 }
-var NAMES, AGENTS2, BUILT, ONE, FILES, BACKUP3, DONE, SIGNS2, ASKS, HELD2, TURNS, TRUST, say3, list3, lead, count3, named, text2, real4, source, about;
+var NAMES, AGENTS2, BUILT, ONE, FILES, BACKUP3, DONE, SIGNS2, ASKS, HELD2, SHOW, ADDRESS, OPENED, CLOSED, BY_PERSON, TRUST, say3, list3, lead, count3, named, text2, real4, source;
 var init_cli = __esm({
   "local/src/cli.ts"() {
     "use strict";
@@ -47218,9 +47349,13 @@ var init_cli = __esm({
     SIGNS2 = ["CLAUDECODE", "CURSOR_AGENT", "CODEX_SANDBOX", "GEMINI_CLI", "GROK_SESSION_ID", "MUSE_SESSION_ID", "DEVIN_PROJECT_DIR", "FACTORY_PROJECT_DIR", "DROID_PROJECT_DIR"];
     ASKS = AGENTS2.filter((agent) => agent !== "claude-code");
     HELD2 = "because the text has the form of an instruction to an agent";
-    TURNS = { accept: "turned on or down", reject: "turned on or down", off: "turned off" };
+    SHOW = "open";
+    ADDRESS = "://127.0.0.1:";
+    OPENED = "The memory page is open in the browser of the person and stays open until 30 seconds after the person closes the page.";
+    CLOSED = "The memory page could not be opened.";
+    BY_PERSON = `No rule and no mode is changed by a command. The person accepts a rule, turns a rule down or off and sets the automatic mode on ${MEMORY}.`;
     TRUST = "In Codex the agent-ctx hooks stay off until you trust each hook, so type /hooks in the new Codex session and trust the agent-ctx hooks.";
-    say3 = (...lines2) => void process.stdout.write(lines2.map((line3) => `${line3}
+    say3 = (...lines2) => void process.stdout.write([...new Set(lines2)].map((line3) => `${line3}
 `).join(""));
     list3 = (names) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
     lead = (text3) => text3.slice(0, 1).toUpperCase() + text3.slice(1);
@@ -47229,7 +47364,6 @@ var init_cli = __esm({
     text2 = (path) => fs4.existsSync(path) ? fs4.readFileSync(path, "utf8") : null;
     real4 = (change) => !!change.run || change.after !== change.before;
     source = (name) => PROGRAM || join6(dirname4(fileURLToPath(import.meta.url)), name);
-    about = () => usage().map((line3) => line3.replace(/^agent-ctx(?= [a-z])/, typed()));
   }
 });
 

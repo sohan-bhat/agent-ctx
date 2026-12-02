@@ -3830,8 +3830,10 @@ var db_exports = {};
 __export(db_exports, {
   CAPS: () => CAPS,
   Db: () => Db,
+  MEMORY: () => MEMORY,
   PROGRAM: () => PROGRAM,
   Refusal: () => Refusal,
+  SETUP: () => SETUP,
   caller: () => caller,
   file: () => file,
   folder: () => folder,
@@ -3907,7 +3909,7 @@ function open(wait = BUSY_MS) {
 function local(text) {
   let out = text;
   for (const [from, to] of WORDS) if (out.includes(from)) out = out.split(from).join(to);
-  return out.includes(AT_PAGE) ? out.split(AT_PAGE).join(`Rule saved as pending. The person turns the rule on in a terminal with ${typed()} rules.`) : out;
+  return out.includes(AT_PAGE) ? out.split(AT_PAGE).join(`Rule saved as pending. The person turns the rule on with Accept on ${MEMORY}.`) : out;
 }
 function who(name) {
   const clean2 = (name ?? "").replace(/\s+/g, " ").replace(/[^\p{L}\p{N} ._-]+/gu, "").replace(/ +/g, " ").trim().slice(0, 40).trim();
@@ -3933,7 +3935,7 @@ function caller(db) {
     throw e;
   });
 }
-var SCHEMA2, BUSY_MS, NEWER, STEPS2, STATEMENTS_KEPT, LOCKED, OTHER, SOURCE2, AT_PAGE, PROGRAM, CAPS, WORDS, Refusal, Db;
+var SCHEMA2, BUSY_MS, NEWER, STEPS2, STATEMENTS_KEPT, LOCKED, OTHER, SOURCE2, AT_PAGE, SETUP, MEMORY, PROGRAM, CAPS, WORDS, Refusal, Db;
 var init_db = __esm({
   "local/src/db.ts"() {
     "use strict";
@@ -3949,6 +3951,8 @@ var init_db = __esm({
     OTHER = "another agent";
     SOURCE2 = "npx -y github:sohan-bhat/agent-ctx";
     AT_PAGE = "Rule saved as pending. The person turns the rule on with Accept at the agent-ctx page.";
+    SETUP = "https://sohanbhat.me/agent-ctx/setup.md";
+    MEMORY = "the memory page, which opens with the agent-ctx slash command memory";
     PROGRAM = globalThis.Bun?.isStandaloneExecutable ? process.execPath : "";
     CAPS = { ...MAX, perMinute: 1e5, perDay: 1e5, storedPerDay: 5e3, storeBytes: 100 * 1024 * 1024 };
     WORDS = [
