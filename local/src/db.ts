@@ -18,6 +18,9 @@ const OTHER = 'another agent';
 const SOURCE = 'npx -y github:sohan-bhat/agent-ctx';
 const AT_PAGE = 'Rule saved as pending. The person turns the rule on with Accept at the agent-ctx page.';
 
+export const SETUP = 'https://sohanbhat.me/agent-ctx/setup.md';
+export const MEMORY = 'the memory page, which opens with the agent-ctx slash command memory';
+
 export const PROGRAM = (globalThis as { Bun?: { isStandaloneExecutable?: boolean } }).Bun?.isStandaloneExecutable ? process.execPath : '';
 
 export const CAPS: Max = { ...MAX, perMinute: 100000, perDay: 100000, storedPerDay: 5000, storeBytes: 100 * 1024 * 1024 };
@@ -196,7 +199,7 @@ export function open(wait = BUSY_MS): Db {
 export function local(text: string): string {
   let out = text;
   for (const [from, to] of WORDS) if (out.includes(from)) out = out.split(from).join(to);
-  return out.includes(AT_PAGE) ? out.split(AT_PAGE).join(`Rule saved as pending. The person turns the rule on in a terminal with ${typed()} rules.`) : out;
+  return out.includes(AT_PAGE) ? out.split(AT_PAGE).join(`Rule saved as pending. The person turns the rule on with Accept on ${MEMORY}.`) : out;
 }
 
 export function who(name: string | undefined): Caller {
