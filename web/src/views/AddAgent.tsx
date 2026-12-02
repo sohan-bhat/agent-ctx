@@ -200,7 +200,7 @@ export function Agents({ open, onOpenChange, back }: { open: boolean; onOpenChan
               </DialogTitle>
             </div>
             {chosen.plan.command ? (
-              <CopyLine step={{ type: 'copy', label: 'Type this command in a terminal', text: () => chosen.plan.command ?? '' }} at="" onUse={() => {}} />
+              <CopyLine step={{ type: 'copy', label: 'The plugin for Claude Code is installed with this line.', text: () => chosen.plan.command ?? '' }} at="" onUse={() => {}} />
             ) : (
               <ul className="grid grid-cols-1 gap-2 text-sm" data-lines>
                 {chosen.plan.lines.map((line) => (

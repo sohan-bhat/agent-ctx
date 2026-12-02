@@ -23,7 +23,7 @@ const SUMS = 'SHA256SUMS';
 const RELEASES = 'https://github.com/sohan-bhat/agent-ctx/releases/latest/download';
 const AGENTS: Agent[] = ['claude-code', 'cursor', 'codex', 'gemini', 'claude-desktop'];
 const BACKUP = '.agent-ctx-backup';
-const refused = (): string => `Type ${typed()} page in a terminal to open the memory page.`;
+const REFUSED = 'This address has no key for the memory page. Open the memory page again.';
 const STALE = 'These changes are different now. Read the lines again.';
 const QUIET = 30;
 const FIRST = 300;
@@ -285,7 +285,7 @@ export async function page(kit: Kit): Promise<number> {
     if (!agent) return err(404, 'No such agent.');
     if (!b || typeof b.on !== 'boolean' || !Array.isArray(b.lines)) return err(400, 'Send on as true or false, and the lines you saw.');
     const now = steps(kit, agent, p);
-    if (now.command) return err(400, 'Type the command in a terminal.');
+    if (now.command) return err(400, 'Nothing is written from the page for this agent.');
     if (!now.write || b.on === now.connected || JSON.stringify(b.lines) !== JSON.stringify(now.lines)) return err(409, STALE);
     try {
       now.write();
@@ -338,7 +338,7 @@ export async function page(kit: Kit): Promise<number> {
       const given = address.slice(1, cut < 0 ? address.length : cut);
       const from = req.headers.origin;
       if (req.headers.host !== origin.slice(7) || (from !== undefined && from !== origin) || !address.startsWith('/') || !same(given, token)) {
-        return reply(res, 403, PLAIN, `${refused()}\n`);
+        return reply(res, 403, PLAIN, `${REFUSED}\n`);
       }
       loaded = true;
       quiet = 0;

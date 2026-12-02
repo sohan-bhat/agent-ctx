@@ -32,7 +32,7 @@ const GOAL = 'Glaze the kiln shelf with the cone 6 mix';
 const RULE = { text: 'Indent Python with two spaces', words: 'from now on indent Python with two spaces', scope: 'all' };
 const FILES_SERVER = { mcpServers: { files: { command: 'npx', args: ['-y', 'files-server'] } } };
 const INSTALL = 'claude plugin install agent-ctx --marketplace sohan-bhat/agent-ctx';
-const REFUSED = 'Type npx -y github:sohan-bhat/agent-ctx page in a terminal to open the memory page.';
+const REFUSED = 'This address has no key for the memory page. Open the memory page again.';
 const OPEN = /^The memory page is open at (http:\/\/127\.0\.0\.1:(\d+)\/([\w-]+)\/) and stays open until 30 seconds after you close the page\.$/m;
 const POLICY = "default-src 'none'; script-src 'self'";
 
@@ -479,7 +479,7 @@ test('Claude Code gets the command to type and no command is run from the page',
   const p = await start(where);
   assert.deepEqual(json<Plan>(await call(p, '/agents/claude-code/plan')), { connected: false, command: INSTALL, lines: [], ready: false });
   const refused = await call(p, '/agents/claude-code', { method: 'POST', body: { on: true, lines: [] } });
-  assert.deepEqual([refused.status, json<{ error: string }>(refused).error], [400, 'Type the command in a terminal.']);
+  assert.deepEqual([refused.status, json<{ error: string }>(refused).error], [400, 'Nothing is written from the page for this agent.']);
   assert.deepEqual([calls(where), tree(where.HOME), existsSync(app(where))], [[], before, false]);
   put(join(where.HOME, '.claude', 'plugins', 'installed_plugins.json'), { version: 2, plugins: { 'agent-ctx@agent-ctx': [{ scope: 'user' }] } });
   assert.deepEqual(json<Plan>(await call(p, '/agents/claude-code/plan')), { connected: true, command: 'claude plugin uninstall agent-ctx', lines: [], ready: false });
