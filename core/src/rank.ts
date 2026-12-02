@@ -1,5 +1,5 @@
 import { B, K1, idf, joinPhrases, languagesOf, projectLanguages, stem, synonymsOf, tokens, type Lang } from './text.ts';
-import { itemText, projectName, type CardBody, type Item } from './model.ts';
+import { itemText, projectName, type CardBody, type HandoffBody, type Item } from './model.ts';
 
 export const DAY = 86400000;
 export const MIN_MATCH = 2;
@@ -160,15 +160,17 @@ function median(xs: number[]): number {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-export function rankItems(items: Item[], query: string, now: number): Hit[] {
+interface Tally { pool: Item[]; small: boolean; terms: Term[]; long: boolean; total: number; best: number; acc: Map<number, Acc> }
+
+function tally(items: Item[], query: string): Tally | null {
   const pool = (items ?? []).filter((i) => !i.held && i.kind !== 'rule');
-  if (!pool.length || !(query ?? '').trim()) return [];
+  if (!pool.length || !(query ?? '').trim()) return null;
   const p = poolOf(pool);
   const n = pool.length;
   const avg = p.avg || 1;
   const small = n < SMALL_POOL;
   const terms = queryTerms(query, p, n, small);
-  if (!terms.length || !terms.some((t) => t.alts.length)) return [];
+  if (!terms.length || !terms.some((t) => t.alts.length)) return null;
   const long = terms.length > SHORT_TERMS;
   const total = terms.reduce((a, t) => a + t.weight, 0);
   const rareMax = Math.max(2, Math.round(RARE * n));
@@ -197,7 +199,13 @@ export function rankItems(items: Item[], query: string, now: number): Hit[] {
       acc.set(doc, s);
     }
   }
-  if (!acc.size) return [];
+  return acc.size ? { pool, small, terms, long, total, best, acc } : null;
+}
+
+export function rankItems(items: Item[], query: string, now: number): Hit[] {
+  const t = tally(items, query);
+  if (!t) return [];
+  const { pool, small, terms, long, total, best, acc } = t;
   if (small) {
     const least = terms.length <= 2 ? 1 : 2;
     return [...acc]
@@ -228,6 +236,53 @@ export function rankItems(items: Item[], query: string, now: number): Hit[] {
       return { item, score: k.s.score * recency(item.created, now), matched: k.s.matched };
     })
     .sort((a, b) => b.score - a.score);
+}
+
+export interface FarSettings { match: number; twice: number; cover: number }
+
+export const FAR: FarSettings = { match: 4, twice: 3, cover: 0.4 };
+export const TWIN_JACCARD = 0.45;
+export const TWIN_CONTAINS = 0.7;
+export const FAR_SHOWN = 2;
+
+const words = new WeakMap<Item, Set<string>>();
+
+function wordsOf(i: Item): Set<string> {
+  const hit = words.get(i);
+  if (hit) return hit;
+  const out = new Set(tokens(itemText(i)));
+  words.set(i, out);
+  return out;
+}
+
+function twins(a: Item, b: Item): boolean {
+  const x = wordsOf(a);
+  const y = wordsOf(b);
+  let shared = 0;
+  for (const t of x) if (y.has(t)) shared++;
+  return shared / Math.max(1, x.size + y.size - shared) >= TWIN_JACCARD && shared / Math.max(1, Math.min(x.size, y.size)) >= TWIN_CONTAINS;
+}
+
+export function farItems(others: Item[], query: string, now: number, projects: { key: string; names: string[] }[], current: string, shown: Item[] = [], settings: Partial<FarSettings> = {}): Hit[] {
+  const bar = { ...FAR, ...settings };
+  const names = new Map((projects ?? []).map((p) => [p.key, namesOf(p)]));
+  const notes = (others ?? []).filter((i) => i && i.project && i.project !== current && portable(i, names.get(i.project) ?? namesOf({ key: i.project, names: [] })));
+  const t = tally(notes, query);
+  if (!t) return [];
+  const hits: Hit[] = [];
+  for (const [doc, s] of t.acc) {
+    const item = t.pool[doc];
+    if (s.matched < Math.min(bar.twice, bar.match) || (t.total ? s.evidence / t.total : 0) < bar.cover) continue;
+    if (s.matched < bar.match && !notes.some((n) => n.project !== item.project && twins(n, item))) continue;
+    hits.push({ item, score: s.score * recency(item.created, now), matched: s.matched });
+  }
+  const out: Hit[] = [];
+  for (const h of hits.sort((a, b) => b.score - a.score || (a.item.id < b.item.id ? -1 : 1))) {
+    if (out.length >= FAR_SHOWN) break;
+    if ([...shown, ...out.map((o) => o.item)].some((i) => i.kind === 'card' && twins(i, h.item))) continue;
+    out.push(h);
+  }
+  return out;
 }
 
 function sessionOf(i: Item): string | null {
@@ -269,4 +324,16 @@ export function namedProjects(query: string, projects: { key: string; names: str
     if (namesOf(p).some((name) => q.includes(` ${name} `))) out.push(p.key);
   }
   return out;
+}
+
+const PATH = /(?:^|[\s"'`(<[])(?:~|\.{1,2}|[a-z]:)?[\\/][\w.-]+|(?=[\w.-]*[a-z])[\w.-]+[\\/][\w.-]+[\\/]|[\w.-]{2,}[\\/](?![\w.-])|[\w.-]+[\\/][\w-]*[._][\w.-]+|[\w-]*[._][\w.-]*[\\/][\w.-]+/i;
+const FILE = /(?:^|[^\w.])(?:\.[a-z][\w-]+|(?![A-Z][A-Za-z0-9]*\.js\b)[\w-]{2,}\.[a-z][a-z0-9]{0,4})(?![\w.])/;
+
+export function portable(item: Item, names: string[]): boolean {
+  if (!item || item.kind !== 'card' || item.held || item.folded) return false;
+  if ((item.body as CardBody).changed?.length || (item.body as unknown as HandoffBody).files?.length) return false;
+  const text = itemText(item);
+  if (PATH.test(text) || FILE.test(text)) return false;
+  const plain = ` ${plainWords(text)} `;
+  return !(names ?? []).some((name) => name.length >= 2 && plain.includes(` ${name} `));
 }

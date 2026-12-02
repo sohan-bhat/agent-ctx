@@ -1,10 +1,11 @@
 import { CALL_CHARS, FIRST_CHARS, RESULT_CHARS, RULES_SHOWN, cut, itemText, projectName, ruleLine, type CardBody, type DroppedBody, type HandoffBody, type Item, type RuleBody } from './model.ts';
-import { isChat, namedProjects, namesOf, rankItems, recent, typoOf } from './rank.ts';
+import { farItems, isChat, namedProjects, namesOf, rankItems, recent, typoOf, type FarSettings } from './rank.ts';
 import { idf, joinPhrases, synonymsOf, tokens } from './text.ts';
 
 export interface RecallInput {
   project: string;
   items: Item[];
+  others?: Item[];
   projects: { key: string; names: string[] }[];
   query?: string;
   first: boolean;
@@ -17,6 +18,7 @@ export interface RecallInput {
   ids?: string[];
   tool?: boolean;
   loose?: Partial<LooseSettings>;
+  far?: Partial<FarSettings>;
 }
 export interface RecallOutput { text: string; delivered: string[]; topics?: string[]; others?: string[] }
 
@@ -325,6 +327,11 @@ export function recall(input: RecallInput): RecallOutput {
         shown.add(h.item.id);
         earlier.push(block(h.item, where));
       }
+    }
+    const strangers = (input.others ?? []).filter((i) => i && fresh(i) && !shown.has(i.id));
+    for (const h of farItems(strangers, query, now, input.projects ?? [], project, live.filter((i) => shown.has(i.id)), input.far)) {
+      shown.add(h.item.id);
+      earlier.push(block(h.item, ` in ${nameOf(h.item.project, 'another-project')}`));
     }
   }
   sections.push({ title: 'EARLIER', blocks: earlier });

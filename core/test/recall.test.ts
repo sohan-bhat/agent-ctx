@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { NO_NEXT } from '../src/events.ts';
 import { EMPTY_RECALL, FOOTER, HEADER, NO_MATCH, SCOPE, OTHERS_CHARS, TOPICS, TOPIC_CHARS, hookOutput, looseMatches, quietPrompt, recall, resolveIds, shortIds, topicList, type RecallInput } from '../src/recall.ts';
 import { CALL_CHARS, FIRST_CHARS, RESULT_CHARS, RULES_SHOWN, type Body, type Item, type Kind, type Via } from '../src/model.ts';
+import { FAR, farItems, portable } from '../src/rank.ts';
 import { SET2B, SET3, SET4, SETS } from './precision.ts';
 import * as lang from './corpus-lang.ts';
 
@@ -167,6 +168,67 @@ test('an item of another project never prints without a named project', () => {
   assert.match(named.text, /> 2026-11-19 codex in knightmare\. Transposition table cache/);
   const byName = recall(input(all, { query: 'the chess engine transposition table cache', first: false }));
   assert.ok(byName.delivered.includes(other.id));
+});
+
+const LAPTOP = 'how much memory does the laptop have for a docker container';
+const FACT = 'The laptop has 8 GB of memory, so a docker container stays under 4 GB';
+
+test('a note of another project arrives through others when the match is far above the bar, marked with the name of the project, after the notes of the current project and two at most', () => {
+  const mine = item('card', { goal: 'Pick the memory limit of the docker container for the recipe images' }, { days: 2 });
+  const fact = item('card', { goal: FACT }, { project: Q, days: 9 });
+  const slow = item('card', { goal: 'On the laptop the docker container of the opening book took nine minutes to start, and most of the memory went to the linker' }, { project: Q, days: 4 });
+  const froze = item('card', { goal: 'Memory pressure on the laptop froze the editor while a docker container ran, so close the browser and the music player first' }, { project: Q, days: 30 });
+  const weak = item('card', { goal: 'The build server has plenty of memory' }, { project: Q, days: 1 });
+  const out = recall(input([mine], { others: [fact, slow, froze, weak], query: LAPTOP, first: false }));
+  assert.deepEqual(out.delivered, [mine.id, fact.id, slow.id]);
+  const lines = out.text.split('\n').filter((l) => l.startsWith('> '));
+  assert.match(lines[1], /^> 2026-11-11 codex in knightmare\. The laptop has 8 GB of memory/);
+  assert.match(lines[2], /^> 2026-11-16 codex in knightmare\. On the laptop the docker container/);
+  shape(out.text);
+  assert.deepEqual(recall(input([mine, fact, slow, froze], { query: LAPTOP, first: false })).delivered, [mine.id]);
+  assert.deepEqual(recall(input([mine], { others: [fact], query: 'memory of the laptop for a container', first: false })).delivered, [mine.id]);
+  assert.deepEqual(recall(input([mine], { others: [fact] })).delivered, [mine.id]);
+  assert.deepEqual(recall(input([mine], { others: [fact], query: LAPTOP, first: false, seen: [fact.id], once: true })).delivered, [mine.id]);
+  assert.deepEqual(recall(input([], { others: [fact], query: LAPTOP, first: false })).delivered, [fact.id]);
+  assert.deepEqual(FAR, { match: 4, twice: 3, cover: 0.4 });
+});
+
+test('a note that names a file, a folder or the project of the note, a held note, a handoff and a rule stay in the project of the note', () => {
+  const stay: Item[] = [
+    item('card', { goal: FACT, changed: [{ path: 'docs/limits.md' }] }, { project: Q }),
+    item('card', { goal: FACT, changed: [{ path: 'Makefile' }] }, { project: Q }),
+    item('card', { goal: `${FACT}, as src/build/limits.ts says` }, { project: Q }),
+    item('card', { goal: `${FACT}, see limits.toml` }, { project: Q }),
+    item('card', { goal: `${FACT}, set in .env for now` }, { project: Q }),
+    item('card', { goal: `${FACT} in the build/ folder` }, { project: Q }),
+    item('card', { goal: `${FACT} for knightmare` }, { project: Q }),
+    item('card', { goal: `${FACT} for the chess engine` }, { project: Q }),
+    item('card', { goal: FACT }, { project: Q, extra: { held: true } }),
+    item('card', { goal: FACT }, { project: Q, extra: { folded: true } }),
+    item('handoff', { goal: FACT, next: 'Keep the docker container small on the laptop memory' }, { project: Q, session: 'z' }),
+    item('rule', { text: FACT, words: FACT, scope: 'project', status: 'active', proof: 'page' }, { project: Q }),
+    item('card', { goal: FACT }, { project: P }),
+  ];
+  for (const note of stay) assert.deepEqual(recall(input([], { others: [note], query: LAPTOP, first: false })).delivered, [], JSON.stringify(note.body));
+  const names = ['knightmare', 'chess engine'];
+  for (const note of stay.slice(0, 10)) assert.equal(portable(note, names), false, JSON.stringify(note.body));
+  for (const text of ['e.g. 4 GB at most, i.e. half', 'as Node.js 22.16 and v1.2 need', 'for I/O and read/write work on 03/04', 'said the person on 03/04/2026. Then the build ran']) {
+    const note = item('card', { goal: `${FACT}, ${text}` }, { project: Q });
+    assert.equal(portable(note, names), true, text);
+    assert.deepEqual(farItems([note], LAPTOP, NOW, projects, P).map((h) => h.item.id), [note.id], text);
+  }
+});
+
+test('a note saved in two projects passes a lower bar and arrives once', () => {
+  const R = 'folder:rollcall';
+  const query = 'colour blind status';
+  const one = item('card', { goal: 'Record how the person sees colour', decisions: [{ what: 'never show a status by red and green alone', why: 'the person is red green colour blind' }] }, { project: Q, days: 20 });
+  const two = item('card', { goal: 'remember I am red green colour blind, so never show a status with red and green alone' }, { project: R, days: 5 });
+  assert.deepEqual(recall(input([], { others: [one], query, first: false })).delivered, []);
+  assert.deepEqual(recall(input([], { others: [one, two], query, first: false })).delivered, [two.id]);
+  assert.deepEqual(recall(input([], { others: [one, { ...two, project: Q }], query, first: false })).delivered, []);
+  const here = item('card', { goal: 'The person is red green colour blind, so never show a status by red and green alone' }, { days: 2 });
+  assert.deepEqual(recall(input([here], { others: [one, two], query, first: false })).delivered, [here.id]);
 });
 
 test('rules only come with the first call and only when active', () => {
