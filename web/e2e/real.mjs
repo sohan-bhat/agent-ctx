@@ -298,7 +298,7 @@ async function run(b, w, h, dir) {
     await page.getByRole('textbox', { name: 'New rule' }).waitFor();
     const r0 = await page.locator('[data-rule]').count();
     await page.getByRole('textbox', { name: 'New rule' }).fill(rule);
-    await page.getByRole('radio', { name: 'All projects' }).click();
+    await page.locator('[aria-label="Projects for the new rule"]').getByRole('radio', { name: 'All projects' }).click();
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     const added = await waitFor(async () => (await page.locator('[data-rule]').count()) === r0 + 1, 3000);
     await page.keyboard.press('Escape');

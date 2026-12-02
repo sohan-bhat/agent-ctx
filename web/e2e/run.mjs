@@ -256,7 +256,7 @@ async function signedIn(b, url, w, h) {
     const r0 = await page.locator('[data-rule]').count();
     const text = `Use tabs in the config files ${w}`;
     await page.getByRole('textbox', { name: 'New rule' }).fill(text);
-    await page.getByRole('radio', { name: 'All projects' }).click();
+    await page.locator('[aria-label="Projects for the new rule"]').getByRole('radio', { name: 'All projects' }).click();
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     const r1 = await waitFor(async () => {
       const n = await page.locator('[data-rule]').count();
@@ -596,6 +596,17 @@ async function rulesAndAgents(b, url, w, h) {
     const accepted = await waitFor(async () => (await page.locator('[data-rule]').count()) === kept0 + 1 && !(await page.locator(`[data-pending="${id}"]`).count()), 3000);
     const keptLine = await page.locator(`[data-rule="${id}"] [data-line]`).textContent().catch(() => '');
     check(`${tag} Accept sends the shown line and the kept list shows that line`, accepted && keptLine?.trim() === '"push to main after each fix"', keptLine ?? '');
+    const whereOf = async (rule) => ((await page.locator(`[data-rule="${rule}"] .num`).textContent().catch(() => '')) ?? '').trim();
+    const wide = await whereOf(id);
+    const second = page.locator('[data-pending]').first();
+    const id2 = await second.getAttribute('data-pending');
+    const choices = await second.getByRole('radio').evaluateAll((list) => list.map((e) => `${e.textContent.trim()} ${e.getAttribute('aria-checked')}`));
+    await second.getByRole('radio', { name: 'Only this project' }).click();
+    await second.getByRole('button', { name: 'Accept' }).click();
+    await waitFor(async () => (await page.locator(`[data-rule="${id2}"]`).count()) === 1, 3000);
+    const narrow = await whereOf(id2);
+    check(`${tag} a pending rule is kept for all projects unless Only this project is chosen`, choices.join() === 'All projects true,Only this project false' && wide === 'all projects' && narrow === 'lantern', `${choices.join()} | ${wide} | ${narrow}`);
+    check(`${tag} the hosted app has no switch for the automatic mode and no map view`, (await page.locator('[data-rule]').count()) > 2 && !(await page.locator('[data-auto]').count()) && !(await page.locator('[aria-label=Views]').count()));
     await page.keyboard.press('Escape');
     await waitFor(() => page.evaluate(() => !document.querySelector('[role=dialog]')), 3000);
     await page.locator('[data-agent="Grok Build"] button').click();
