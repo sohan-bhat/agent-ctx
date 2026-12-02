@@ -263,7 +263,7 @@ test('no file, no tool answer and no hook output carries the port or the token',
     ['rule', RULE],
     ['recall', { folder: KILN }],
   ]);
-  assert.equal(answers[1], 'Rule saved as pending. The person turns the rule on in a terminal with npx -y github:sohan-bhat/agent-ctx rules.');
+  assert.equal(answers[1], 'Rule saved as pending. The person turns the rule on with Accept on the memory page, which opens with the agent-ctx slash command memory.');
   const prompt = hook(where, 'claude-code', { hook_event_name: 'UserPromptSubmit', session_id: 's-1', cwd: KILN, prompt: 'carry on with the kiln shelf and the glaze' });
   assert.ok(prompt.out.includes(GOAL), prompt.out);
   assert.equal((await call(p, '/space')).status, 200);
@@ -284,12 +284,12 @@ test('the page reads and flips the automatic mode for rules, and a call with no 
   assert.deepEqual(json(await call(p, '/auto-rules')), { on: false });
   assert.deepEqual(json(await call(p, '/auto-rules', { method: 'POST', body: { on: true } })), { on: true });
   assert.deepEqual(json(await call(p, '/auto-rules')), { on: true });
-  assert.ok(said(run(MAIN, ['status'], where).out).includes('The automatic mode for rules is on.'));
+  assert.ok(said(run(MAIN, ['status'], where).out).includes('The automatic mode for rules is on, and the switch is on the memory page.'));
   hook(where, 'claude-code', { hook_event_name: 'UserPromptSubmit', session_id: 's-1', cwd: KILN, prompt: 'from now on fire the kiln only on weekdays' });
   const told = await server(where, 'claude-code', [['rule', { folder: KILN, text: 'Weekdays', words: 'fire the kiln only on weekdays' }]]);
   assert.deepEqual(told, ['The person typed these words in a prompt and the automatic mode is on, so the rule is active for all projects.']);
   assert.deepEqual(json(await call(p, '/auto-rules', { method: 'POST', body: { on: false } })), { on: false });
-  assert.ok(said(run(MAIN, ['status'], where).out).includes('The automatic mode for rules is off.'));
+  assert.ok(said(run(MAIN, ['status'], where).out).includes('The automatic mode for rules is off, and the switch is on the memory page.'));
   await stop(p);
 });
 

@@ -71,7 +71,7 @@ const PLAIN: Record<Plain, { at: string[]; lead?: Obj; tail?: Obj }> = {
 
 const OTHER = `has text of another program in the place of an ${NAME} slash command`;
 const SKILL = 'SKILL.md';
-const SHARED: Agent[] = ['cursor', 'codex', 'grok', 'muse', 'copilot', 'kiro', 'junie', 'zed', 'cline', 'warp', 'droid', 'vibe'];
+const SHARED: Agent[] = ['cursor', 'codex', 'grok', 'muse', 'copilot', 'kiro', 'junie', 'zed', 'warp', 'droid', 'vibe'];
 const ASKED = 'and give the person each printed line as written.';
 const RUNS: Record<Exclude<Word, 'continue' | 'save'>, [string, string]> = {
   status: ['status', ''],
@@ -854,6 +854,7 @@ function slashes(agent: Agent, p: Paths, on: boolean): Slash | null {
   if (agent === 'claude-code') return on && (p.node || !plugin(p, true).length) ? null : skill(join(p.home, '.claude', 'skills'));
   if (agent === 'antigravity') return skill(join(p.home, '.gemini', 'config', 'skills'));
   if (agent === 'devin') return skill(join(folders(p).devin, 'skills'));
+  if (agent === 'cline') return skill(join(folders(p).cline, 'skills'));
   if (agent === 'opencode') return { folder: join(folders(p).opencode, 'commands'), file: (word) => [`${NAME}-${word}.md`], body: (word, me) => `---\ndescription: ${ABOUT[word]}\n---\n\n${asked(word, me)}\n`, typed: (word) => `/${NAME}-${word}` };
   if (agent === 'gemini') return { folder: join(p.home, '.gemini', 'commands', NAME), file: (word) => [`${word}.toml`], body: (word, me) => `description = ${JSON.stringify(ABOUT[word])}\nprompt = ${JSON.stringify(asked(word, me))}\n`, typed: (word) => `/${NAME}:${word}` };
   return null;
@@ -867,10 +868,6 @@ export function slash(agent: Agent, p: Paths, word: Word): string | null {
 
 const told = (folder: string, on: boolean): string => `The ${NAME} slash commands are ${on ? 'written to' : 'removed from'} ${folder}.`;
 
-function hushed(changes: Change[], folder: string): Change[] {
-  return changes.map((change) => (change.folder && (change.file === folder || dirname(change.file) === folder) ? { ...change, what: told(folder, false) } : change));
-}
-
 function written(set: Slash, p: Paths, on: boolean): Change[] {
   const me = program(p);
   const what = told(set.folder, on);
@@ -880,16 +877,21 @@ function written(set: Slash, p: Paths, on: boolean): Change[] {
   });
 }
 
-function commands(agent: Agent, p: Paths, on: boolean): Change[] {
-  const set = slashes(agent, p, on);
-  if (!set) return [];
-  const joined = (one: Agent): boolean => one !== agent && detect(p).includes(one) && core(one, p, true).every((change) => !change.file && !change.run);
-  return !on && SHARED.includes(agent) && SHARED.some(joined) ? [] : written(set, p, on);
+export function slashed(agents: Agent[], p: Paths, on: boolean): Change[] {
+  const out: Change[] = [];
+  for (const agent of agents) {
+    const set = slashes(agent, p, on);
+    for (const change of set ? written(set, p, on) : []) if (!out.some((one) => one.file === change.file)) out.push(change);
+  }
+  return out;
 }
 
-export function shared(p: Paths): Change[] {
-  const folder = join(p.home, '.agents', 'skills');
-  return hushed(swept(written(skill(folder), p, false), p), folder);
+export function tidied(changes: Change[], p: Paths): Change[] {
+  const folders = (IDS as Agent[]).flatMap((agent) => slashes(agent, p, false)?.folder ?? []);
+  return swept(changes, p).map((change) => {
+    const folder = change.folder ? folders.find((one) => change.file === one || dirname(change.file) === one) : undefined;
+    return folder ? { ...change, what: told(folder, false) } : change;
+  });
 }
 
 function swept(edits: Change[], p: Paths): Change[] {
@@ -940,7 +942,7 @@ function direct(p: Paths, on: boolean, quiet = false): Change[] {
   const [command, args] = launch(p, 'claude-code');
   const add = ['add', '--scope', 'user', NAME, '--', command, ...args];
   const foreign = now !== undefined && !local(now);
-  if (foreign && (on || quiet)) return quiet ? [] : [alone(listing, text, FOREIGN, true, `type claude mcp ${add.map((part) => word(part, p)).join(' ')} in a terminal once the other connection is removed`)];
+  if (foreign && (on || quiet)) return quiet ? [] : [alone(listing, text, FOREIGN, true, `run claude mcp ${add.map((part) => word(part, p)).join(' ')} once the other connection is removed`)];
   const fine = on && same(dig(now, 'command'), command) && same(dig(now, 'args'), args);
   const calls = foreign ? [] : [...(!fine && (on ? now !== undefined : former(now).length) ? [['remove', NAME, '--scope', 'user']] : []), ...(on && !fine ? [add] : [])];
   const runs = calls.map((rest): Change => {
@@ -984,7 +986,7 @@ function opencode(folder: string, p: Paths, on: boolean, run: string[]): Change[
   };
   if (!on) return cleared(files[0], there.flatMap((file) => fit(file, p, false, either, pick(relaxed(load(file, p))))), p, false);
   const version = major(p);
-  const hand = version === 1 ? `add ${shape(1)}` : version === 2 ? `type opencode mcp add ${NAME} --global -- ${run.map((part) => word(part, p)).join(' ')} in a terminal` : either;
+  const hand = version === 1 ? `add ${shape(1)}` : version === 2 ? `run opencode mcp add ${NAME} --global -- ${run.map((part) => word(part, p)).join(' ')}` : either;
   if (there.length > 1) return [alone(there[0], load(there[0], p), `lies beside ${there[1]} with no stated order`, true, hand)];
   const file = there[0] ?? files[0];
   const text = there.length ? load(file, p) : null;
@@ -1079,11 +1081,6 @@ function later(agent: Later, p: Paths, on: boolean): Change[] {
 }
 
 function changes(agent: Agent, p: Paths, on: boolean): Change[] {
-  const all = [...core(agent, p, on), ...commands(agent, p, on)];
-  return on ? all : hushed(swept(all, p), slashes(agent, p, false)?.folder ?? '');
-}
-
-function core(agent: Agent, p: Paths, on: boolean): Change[] {
   if (agent === 'claude-code') return claude(p, on);
   if (Object.hasOwn(folders(p), agent)) return later(agent as Later, p, on);
   const [command, args] = launch(p, agent);

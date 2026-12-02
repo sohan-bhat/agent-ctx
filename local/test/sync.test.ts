@@ -301,7 +301,7 @@ test('a deleted memory is filled again by restore with a new device name, and a 
   const before = items(a);
   const device = meta<State>(a, 'mirror')?.device ?? '';
   for (const name of readdirSync(a.AGENT_CTX_HOME)) rmSync(join(a.AGENT_CTX_HOME, name));
-  assert.deepEqual([cli(a, 'restore').code, said(cli(a, 'restore'))[0].startsWith('No mirror was found for this computer. Type ')], [1, true]);
+  assert.deepEqual([cli(a, 'restore').code, said(cli(a, 'restore'))[0].startsWith('No mirror was found for this computer, so an agent runs ')], [1, true]);
   const back = cli(a, 'restore', shared);
   assert.deepEqual([back.code, back.err], [0, '']);
   assert.deepEqual(said(back).slice(0, 4), [`The memory of this computer is filled from the mirror in ${shared}.`, 'This computer gets a new device name in the mirror, and every rule arrives as pending.', WRITTEN, `3 items were restored from ${shared}.`]);
@@ -539,8 +539,8 @@ test(
     writeFileSync(join(open.root, 'signed-out'), '');
     const lines = [said(cli(bareHome, 'mirror', 'on', 'github')), said(cli(open, 'mirror', 'on', 'github'))];
     for (const [k, where] of [bareHome, open].entries()) {
-      assert.deepEqual(lines[k].slice(0, 3), ['The gh program is missing or not signed in, so the mirror is made by hand in three steps.', 'First make a private repository named agent-ctx-memory on github.com.', `Then type git clone ADDRESS ${dir(where)} with the address of that repository.`]);
-      assert.match(lines[k][3], new RegExp(`^Then type .* mirror on ${dir(where).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+      assert.deepEqual(lines[k].slice(0, 3), ['The gh program is missing or not signed in, so the mirror is made by hand in three steps.', 'First the person makes a private repository named agent-ctx-memory on github.com.', `Then an agent runs git clone ADDRESS ${dir(where)} with the address of that repository.`]);
+      assert.match(lines[k][3], new RegExp(`^Then an agent runs .* mirror on ${dir(where).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
       assert.deepEqual([lines[k].length, existsSync(dir(where)), meta<State>(where, 'mirror')], [4, false, null]);
     }
     for (const text of [...out.split('\n').filter((l) => l.trim() && !l.includes('spawn')), ...said(second), ...said(refused), ...lines[0]]) assert.equal(BANNED.exec(proper(text.replace(/\r/g, ''), a).split(b.root).join('').split(open.root).join('').split(bareHome.root).join('')), null, text);

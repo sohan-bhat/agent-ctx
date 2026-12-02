@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { projectName, ruleLine, shortIds, type Item, type RuleBody } from '../../core/src/index.ts';
 import { AUTO_RULES } from '../../service/src/engine.ts';
 import { MEMORY, PROGRAM, Refusal, SETUP, caller, file, folder, open, quote, typed, type Db } from './db.ts';
-import { apply, connected, detect, plan, shared, slash, unplan, type Agent, type Change, type Paths } from './install.ts';
+import { apply, connected, detect, plan, slash, slashed, tidied, unplan, type Agent, type Change, type Paths } from './install.ts';
 import { command as mirror } from './sync.ts';
 
 declare const VERSION: string;
@@ -42,7 +42,6 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocal
 const named = (agents: Agent[]): string => list(agents.map((agent) => NAMES[agent]));
 const text = (path: string): string | null => (fs.existsSync(path) ? fs.readFileSync(path, 'utf8') : null);
 const real = (change: Change): boolean => !!change.run || change.after !== change.before;
-const once = (changes: Change[]): Change[] => changes.filter((change, at) => !change.file || changes.findIndex((one) => one.file === change.file && one.after === change.after) === at);
 const source = (name: string): string => PROGRAM || join(dirname(fileURLToPath(import.meta.url)), name);
 function about(): string[] {
   const me = typed();
@@ -157,7 +156,7 @@ async function install(yes: boolean): Promise<number> {
     say(`${list(copy.missing)} ${copy.missing.length === 1 ? 'is' : 'are'} missing beside the program, so nothing was changed.`);
     return 1;
   }
-  const changes = once(found.flatMap((agent) => plan(agent, p)));
+  const changes = [...found.flatMap((agent) => plan(agent, p)), ...slashed(found, p, true)];
   const edits = changes.filter(real);
   const notes = changes.filter((change) => !real(change)).map((change) => change.what);
   say(`${lead(named(found))} ${found.length === 1 ? 'was' : 'were'} found on this computer.`);
@@ -180,9 +179,9 @@ async function install(yes: boolean): Promise<number> {
     const text = slash(agent, p, 'memory');
     if (text) forms.set(text, [...(forms.get(text) ?? []), agent]);
   }
-  const slashed = [...forms].map(([text, agents]) => `In ${named(agents)}, the memory page opens with ${text}.`);
+  const opens = [...forms].map(([text, agents]) => `In ${named(agents)}, the memory page opens with ${text}.`);
   const rest = forms.size ? ['The words status, rules, continue, save, mirror and uninstall have the same form.'] : [];
-  say(`Open a new session in ${named(found)} so the memory is loaded.`, ...(asks ? ['Approve the agent-ctx server and hooks if an agent asks.'] : []), ...trust, ...slashed, ...rest, `An agent checks the result with ${typed()} status.`);
+  say(`Open a new session in ${named(found)} so the memory is loaded.`, ...(asks ? ['Approve the agent-ctx server and hooks if an agent asks.'] : []), ...trust, ...opens, ...rest, `An agent checks the result with ${typed()} status.`);
   return 0;
 }
 
@@ -190,7 +189,7 @@ async function uninstall(yes: boolean): Promise<number> {
   const p = paths();
   const found = detect(p);
   const recorded = fs.existsSync(join(p.home, '.claude', 'plugins', 'installed_plugins.json'));
-  const changes = once([...AGENTS.flatMap((agent) => unplan(agent, p)), ...shared(p)]).filter((change) => change.run?.[1] !== 'plugin' || (recorded && found.includes('claude-code')));
+  const changes = tidied([...AGENTS.flatMap((agent) => unplan(agent, p)), ...slashed(AGENTS, p, false)], p).filter((change) => change.run?.[1] !== 'plugin' || (recorded && found.includes('claude-code')));
   const edits = changes.filter(real);
   const notes = changes.filter((change) => !real(change)).map((change) => change.what);
   const app = dirname(p.app);

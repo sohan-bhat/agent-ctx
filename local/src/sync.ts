@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import type { Engine } from '../../service/src/engine.ts';
 import { SAY } from '../../service/src/limits.ts';
-import { Refusal, caller, file, folder as home, open, who, type Call } from './db.ts';
+import { MEMORY, Refusal, caller, file, folder as home, open, who, type Call } from './db.ts';
 import { line, logPath, merge, note, outgoing, pages, parse, readme, type Rec } from './mirror.ts';
 
 export interface State { device: string; folder: string; on: boolean; exported: number; synced: number; said: string }
@@ -313,7 +313,7 @@ function github(target: string, io: Io): Place | null {
   const path = program('gh');
   const gh = (...args: string[]) => spawnSync(path ?? 'gh', args, { encoding: 'utf8', timeout: GH_MS, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   if (!path || gh('auth', 'status').status !== 0) {
-    io.say('The gh program is missing or not signed in, so the mirror is made by hand in three steps.', `First make a private repository named ${REPO} on github.com.`, `Then type git clone ADDRESS ${target} with the address of that repository.`, `Then type ${io.me} mirror on ${target}`);
+    io.say('The gh program is missing or not signed in, so the mirror is made by hand in three steps.', `First the person makes a private repository named ${REPO} on github.com.`, `Then an agent runs git clone ADDRESS ${target} with the address of that repository.`, `Then an agent runs ${io.me} mirror on ${target}`);
     return null;
   }
   const make = (): string | null => {
@@ -397,15 +397,15 @@ function ago(ms: number): string {
 async function status(io: Io): Promise<number> {
   const state = fs.existsSync(file()) ? await stored((engine) => engine.store.meta<State | null>(STATE, null)) : null;
   if (state?.on) {
-    io.say(`A mirror is on in the folder ${state.folder}.`, state.synced ? `The last sync ended ${ago(Date.now() - state.synced)}.` : 'No sync has ended yet.', ...(state.said ? [state.said] : []), `Type ${io.me} sync to sync now, or ${io.me} mirror off to stop.`);
+    io.say(`A mirror is on in the folder ${state.folder}.`, state.synced ? `The last sync ended ${ago(Date.now() - state.synced)}.` : 'No sync has ended yet.', ...(state.said ? [state.said] : []), `An agent runs ${io.me} sync to sync now, or ${io.me} mirror off to stop.`);
     return 0;
   }
   io.say(
     'No mirror is on, so the memory exists only on this computer.',
-    `Type ${io.me} mirror on github for a private repository named ${REPO} in your GitHub account.`,
-    `Type ${io.me} mirror on icloud for the folder agent-ctx in iCloud Drive.`,
-    `Type ${io.me} mirror on FOLDER for a folder that another program keeps in sync.`,
-    `Type ${io.me} restore to fill an empty memory from a mirror.`,
+    `An agent runs ${io.me} mirror on github for a private repository named ${REPO} in the GitHub account of the person.`,
+    `An agent runs ${io.me} mirror on icloud for the folder agent-ctx in iCloud Drive.`,
+    `An agent runs ${io.me} mirror on FOLDER for a folder that another program keeps in sync.`,
+    `An agent runs ${io.me} restore to fill an empty memory from a mirror.`,
   );
   return 0;
 }
@@ -418,7 +418,7 @@ async function restore(target: string | undefined, io: Io): Promise<number> {
   }
   const known = target ?? before.state?.folder ?? [join(home(), 'mirror'), join(homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', 'agent-ctx'), join(homedir(), 'iCloudDrive', 'agent-ctx')].find(isFolder);
   if (!known) {
-    io.say(`No mirror was found for this computer. Type ${io.me} restore github, ${io.me} restore icloud or ${io.me} restore FOLDER.`);
+    io.say(`No mirror was found for this computer, so an agent runs ${io.me} restore github, ${io.me} restore icloud or ${io.me} restore FOLDER.`);
     return 1;
   }
   const dir = await turn(known, io, true, (d) => [`The memory of this computer is filled from the mirror in ${d}.`, 'This computer gets a new device name in the mirror, and every rule arrives as pending.']);
@@ -428,7 +428,7 @@ async function restore(target: string | undefined, io: Io): Promise<number> {
     io.say(done.line);
     return 1;
   }
-  io.say(`${count(done.taken, 'item was', 'items were')} restored from ${dir}.`, `Type ${io.me} rules to read each pending rule.`);
+  io.say(`${count(done.taken, 'item was', 'items were')} restored from ${dir}.`, `Each pending rule is listed on ${MEMORY}.`);
   return 0;
 }
 
@@ -452,7 +452,7 @@ export async function command(name: string, args: string[], io: Io): Promise<num
     return 0;
   }
   if (verb !== 'on' || !target) {
-    io.say(`Type ${io.me} mirror on github, ${io.me} mirror on icloud, ${io.me} mirror on FOLDER or ${io.me} mirror off.`);
+    io.say(`An agent runs ${io.me} mirror on github, ${io.me} mirror on icloud, ${io.me} mirror on FOLDER or ${io.me} mirror off.`);
     return 1;
   }
   const dir = await turn(target, io, false, () => []);

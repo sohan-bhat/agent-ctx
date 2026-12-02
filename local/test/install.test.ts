@@ -1305,7 +1305,7 @@ const OPEN_TEXT = [
 ].join('\n');
 const openEntry = (p: Paths): Files => ({ type: 'local', command: [p.node, p.app, 'mcp', '--agent', 'opencode'] });
 const openFirst = (p: Paths): Files => ({ ...openEntry(p), enabled: true });
-const openTyped = (p: Paths): string => `type opencode mcp add agent-ctx --global -- ${p.node} ${p.app} mcp --agent opencode in a terminal`;
+const openTyped = (p: Paths): string => `run opencode mcp add agent-ctx --global -- ${p.node} ${p.app} mcp --agent opencode`;
 const openBoth = (p: Paths): string => `add "agent-ctx": ${JSON.stringify(openFirst(p))} under mcp for OpenCode 1 or "agent-ctx": ${JSON.stringify(openEntry(p))} under mcp.servers for OpenCode 2`;
 
 function programAt(dir: string, name: string, body: string): string {
@@ -1384,7 +1384,7 @@ describe('opencode', () => {
     assert.deepEqual(look(join(p.home, OPEN)), { $schema: 'https://opencode.ai/config.json', theme: 'system', mcp: { servers: { 'agent-ctx': openEntry(p) } } });
     assert.deepEqual([plan('opencode', p), connected('opencode', p)], [[], true]);
     put(join(p.home, '.config/opencode/opencode.jsonc'), '{}\n');
-    assert.match(plan('opencode', p)[0].what, / lies beside .* with no stated order and was left alone\. To connect by hand, type opencode mcp add agent-ctx --global -- /);
+    assert.match(plan('opencode', p)[0].what, / lies beside .* with no stated order and was left alone\. To connect by hand, run opencode mcp add agent-ctx --global -- /);
     fs.rmSync(join(p.home, '.config/opencode/opencode.jsonc'));
     disconnect('opencode', p);
     assert.equal(text(join(p.home, OPEN)), body);
