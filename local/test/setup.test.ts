@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, test as plainTest } from 'node:test';
 import { toolList } from '../../service/src/mcp.ts';
 import { WORDS, plan, slash, slashed, type Agent, type Paths } from '../src/install.ts';
-import { BANNED, MAIN, ROOT, one, place, preload, run, server, type Ran } from './kit.ts';
+import { BANNED, MAIN, ROOT, one, place, preload, put, run, server, stub, type Ran } from './kit.ts';
 
 type Form = 'curl' | 'npx';
 type System = Paths['platform'];
@@ -180,6 +180,25 @@ test('the setup document names the program files, the status command, the mirror
   for (const word of commands) assert.ok(after.includes(word) || bare.includes(word), `${word} is missing`);
   const sources = SOURCES.map(read).join('\n');
   for (const span of spans(text).filter((span) => /^[A-Za-z][A-Za-z-]*( [A-Za-z,-]+)+\.?$/.test(span))) assert.ok(sources.includes(span), `${span} is in no source file`);
+});
+
+test('the setup document has the restart of open Claude Code sessions after a plugin update, the way on after a failed update and the status line, in the words of a real run', () => {
+  const text = guide();
+  const steps = section(text, 'Steps').split(/\n(?=\d+\. )/);
+  const where = place(TMP);
+  stub(where);
+  const old = (): void => put(join(where.HOME, '.claude/plugins/installed_plugins.json'), { version: 2, plugins: { 'agent-ctx@agent-ctx': [{ scope: 'user', version: '0.0.1' }] } });
+  old();
+  const failed = run(MAIN, ['install', '--yes'], where, '', { STUB_FAIL: '1' }).out;
+  const status = run(MAIN, ['status'], where).out;
+  const done = run(MAIN, ['install', '--yes'], where).out;
+  const told = (step: string, span: string, out: string): boolean => spans(step).includes(span) && out.split('\n').filter((line) => line.includes(span)).length === 1;
+  assert.equal(told(steps[3], 'stays at the older version', failed) && /run the install line once more/.test(steps[3]), true, steps[3]);
+  assert.equal(told(steps[4], 'older version', status), true, steps[4]);
+  assert.equal(told(steps[5], 'is updated in Claude Code', done), true, steps[5]);
+  const restart = steps[5].split(/(?<=\.) /).find((sentence) => sentence.includes('is updated in Claude Code')) ?? '';
+  assert.match(restart.trim(), /open Claude Code session only after a restart of that session, so tell the person to restart each open Claude Code session\.$/);
+  assert.equal(done.includes('stays at the older version'), false, done);
 });
 
 test('every line of the setup document outside code passes the wording check and the Markdown stays plain', () => {

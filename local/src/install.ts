@@ -957,11 +957,11 @@ export function older(p: Paths, version: string): string | null {
 }
 
 function plugin(p: Paths, on: boolean, version = ''): Change[] {
-  const step = (run: string[], what: string): Change => ({ file: '', what: `${what} Claude Code with the command ${run.join(' ')}.`, before: null, after: null, run });
-  if (recorded(p) !== on) return [on ? step(['claude', 'plugin', 'install', NAME, '--marketplace', `sohan-bhat/${NAME}`], `The plugin ${NAME} is installed in`) : step(['claude', 'plugin', 'uninstall', NAME], `The plugin ${NAME} is removed from`)];
+  const step = (run: string[], what: string): Change => ({ file: '', what: `${what} with the command ${run.join(' ')}.`, before: null, after: null, run });
+  if (recorded(p) !== on) return [on ? step(['claude', 'plugin', 'install', NAME, '--marketplace', `sohan-bhat/${NAME}`], `The plugin ${NAME} is installed in Claude Code`) : step(['claude', 'plugin', 'uninstall', NAME], `The plugin ${NAME} is removed from Claude Code`)];
   const from = on ? older(p, version) : null;
   if (from === null) return [];
-  return [step(['claude', 'plugin', 'marketplace', 'update', NAME], `The marketplace ${NAME} is refreshed in`), step(['claude', 'plugin', 'update', `${NAME}@${NAME}`], `The plugin ${NAME} is updated${from && ` from version ${from}`} in`)];
+  return [step(['claude', 'plugin', 'marketplace', 'update', NAME], `The marketplace ${NAME} is refreshed in Claude Code`), step(['claude', 'plugin', 'update', `${NAME}@${NAME}`], `The plugin ${NAME} is updated in Claude Code${from && ` from version ${from}`}`)];
 }
 
 function direct(p: Paths, on: boolean, quiet = false): Change[] {

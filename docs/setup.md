@@ -12,7 +12,7 @@ agent-ctx is one memory on a person's computer, shared by the coding agents of t
 
 2. Run the line. Every supported agent found on this computer is connected, and each change is printed as one line. An agent is found by the settings folder in the home folder, and Gemini CLI, Devin, Kiro, Junie, OpenCode, Cline, Droid, Mistral Vibe and the Warp terminal agent also by the program in a folder of `PATH`, with no start of that program.
 
-3. Read the printed lines before you go on. After `No agent was found on this computer, so nothing was changed.` stop and give the person the list of supported agents from the next line. A line that ends with `so nothing was installed.` contains the cause of a failed first install line, and the second install line is the way on from there. A line that ends with `so an agent runs the next line.` is followed by one command of Claude Code, so run that command. A line with `and was left alone.` contains the path of a settings file that was not changed, or the path of the Warp terminal agent on Linux and on Windows, and the entry to add by hand, or for OpenCode 2 the command to run.
+3. Read the printed lines before you go on. After `No agent was found on this computer, so nothing was changed.` stop and give the person the list of supported agents from the next line. A line that ends with `so nothing was installed.` contains the cause of a failed first install line, and the second install line is the way on from there. A line that ends with `so an agent runs the next line.` is followed by one command of Claude Code, so run that command. After a line with `stays at the older version` run the install line once more, because an update command for the plugin of Claude Code failed. A line with `and was left alone.` contains the path of a settings file that was not changed, or the path of the Warp terminal agent on Linux and on Windows, and the entry to add by hand, or for OpenCode 2 the command to run.
 
 4. Check the result by running the status command yourself, in the first form below after the first install line and in the second form after the second install line.
 
@@ -20,9 +20,9 @@ agent-ctx is one memory on a person's computer, shared by the coding agents of t
 
        node ~/.agent-ctx/app/agent-ctx.mjs status
 
-   The last line of the install output contains the same command with the full path for this computer. The first line of the status output is `agent-ctx 0.4.5`, and every fact in this document is true for that version. The setup is complete when one status line ends with `connected.` and contains the name of every agent that was found, and no line contains `not connected`. A line that begins with `No memory file exists yet at` is normal until the first session of a connected agent.
+   The last line of the install output contains the same command with the full path for this computer. The first line of the status output is `agent-ctx 0.4.5`, and every fact in this document is true for that version. The setup is complete when one status line ends with `connected.` and contains the name of every agent that was found, and no line contains `not connected` or `older version`. A line that begins with `No memory file exists yet at` is normal until the first session of a connected agent.
 
-5. Tell the person to open a new session in each connected agent and to approve the agent-ctx server and the hooks when an agent asks. In Codex no question appears and a warning is printed at the start, so the person types `/hooks` in the new Codex session and trusts each agent-ctx hook, and until then no agent-ctx hook is run in Codex. Then give the person the slash command that opens the memory page in each connected agent, from the install lines that begin with `In ` or from the table under Slash commands, and nothing else to learn. The memory is loaded only at the start of a session, so your current session has no agent-ctx tools.
+5. Tell the person to open a new session in each connected agent and to approve the agent-ctx server and the hooks when an agent asks. In Codex no question appears and a warning is printed at the start, so the person types `/hooks` in the new Codex session and trusts each agent-ctx hook, and until then no agent-ctx hook is run in Codex. Then give the person the slash command that opens the memory page in each connected agent, from the install lines that begin with `In ` or from the table under Slash commands, and nothing else to learn. The memory is loaded only at the start of a session, so your current session has no agent-ctx tools. After a printed line with `is updated in Claude Code` the new plugin is loaded in an open Claude Code session only after a restart of that session, so tell the person to restart each open Claude Code session.
 
 ## What is written
 
@@ -70,7 +70,7 @@ In the table, `~` is the home folder, and with the variable `AGENT_CTX_HOME` set
 | The Claude desktop app on Linux | `~/.config/Claude/claude_desktop_config.json` | The server `agent-ctx` under `mcpServers` |
 | The Claude desktop app on Windows | `%APPDATA%\Claude\claude_desktop_config.json` | The server `agent-ctx` under `mcpServers` |
 
-With the agent-ctx plugin already installed in Claude Code, that plugin stays the one connection after the curl line, and nothing is written for Claude Code.
+With the agent-ctx plugin already installed in Claude Code, that plugin stays the one connection after the curl line, and nothing is written for Claude Code. A plugin of a version below the version of the program is updated by either install line through two commands of Claude Code, with one printed line for each command.
 
 The two Warp products have separate files, and each file is written only when that product is found. For the Warp terminal agent on Linux and on Windows no file is written, because the MCP settings file for those systems is named on no vendor page, and one printed line contains the entry to add by hand.
 

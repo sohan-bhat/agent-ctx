@@ -204,7 +204,7 @@ test('an install over an older plugin runs the two update commands in order and 
       const said = lines(r.out);
       const at = said.indexOf(`The marketplace agent-ctx is refreshed in Claude Code with the command claude ${REFRESH}.`);
       assert.ok(at > 0, r.out);
-      assert.equal(said[at + 1], `The plugin agent-ctx is updated${had ? ` from version ${had}` : ''} in Claude Code with the command claude ${UPDATE}.`);
+      assert.equal(said[at + 1], `The plugin agent-ctx is updated in Claude Code${had ? ` from version ${had}` : ''} with the command claude ${UPDATE}.`);
       assert.equal(said.includes('Open a new session in Claude Code so the memory is loaded.'), true, r.out);
       assert.equal(said.some((line) => line.includes('could not be')), false, r.out);
       assert.deepEqual(calls(where), [REFRESH, UPDATE]);

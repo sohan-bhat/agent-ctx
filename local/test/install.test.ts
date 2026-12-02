@@ -349,7 +349,7 @@ describe('claude-code', () => {
   };
   const update = (from = ''): Change => ({
     file: '',
-    what: `The plugin agent-ctx is updated${from && ` from version ${from}`} in Claude Code with the command claude plugin update agent-ctx@agent-ctx.`,
+    what: `The plugin agent-ctx is updated in Claude Code${from && ` from version ${from}`} with the command claude plugin update agent-ctx@agent-ctx.`,
     before: null,
     after: null,
     run: ['claude', 'plugin', 'update', 'agent-ctx@agent-ctx'],
