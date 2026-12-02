@@ -322,17 +322,6 @@ const FAQ = [
   ],
 ];
 
-const ROWS = RELEASED
-  ? [
-      ...FAQ.slice(0, 3),
-      [
-        "Can I install without an agent?",
-        "Yes, run `curl -fsSL https://sohanbhat.me/agent-ctx/install.sh | sh` in a terminal on macOS or Linux, or `npx -y github:sohan-bhat/agent-ctx` with Node 22.16 or newer on another system.",
-      ],
-      ...FAQ.slice(3),
-    ]
-  : FAQ;
-
 const whole = (text: string) =>
   text.split(/(\S*agent-ctx\S*)/).map((part, i) =>
     i % 2 ? (
@@ -1175,7 +1164,7 @@ function Site() {
         <Tested />
         <section className="site-column site-faq" data-site="faq">
           <h2 id="faq">FAQ</h2>
-          {ROWS.map(([question, answer]) => (
+          {FAQ.map(([question, answer]) => (
             <div key={question}>
               <h3>{whole(question)}</h3>
               <p>

@@ -1484,8 +1484,8 @@ async function released(b, site, w, h) {
     check(`${tag} the whole prompt is visible in the pill, on one row from 640 px and on two rows at most below, with no cut and no scroll, and the pill ends inside the text column`, pill.room > 100 && pill.need <= pill.room && pill.over <= 0.5 && pill.moved === 0 && pill.flow !== 'auto' && pill.flow !== 'scroll' && !/ellipsis/.test(pill.cut) && pill.held && pill.rows >= 1 && pill.rows <= (w >= 640 ? 1 : 2) && pill.high < (w >= 640 ? 50 : 80), `${pill.need} px of content in ${pill.room} px, ${pill.cut}, ${pill.rows} rows, ${Math.round(pill.high ?? 0)} px tall, ${pill.held ? 'all inside' : 'text outside the pill'}`);
     const readme = fs.readFileSync(path.join(web, '..', 'README.md'), 'utf8');
     const lines = [/\n {4}(curl -fsSL \S+ \| sh)\n/.exec(readme)?.[1] ?? 'no curl line', /\n {4}(npx -y \S+)\n/.exec(readme)?.[1] ?? 'no npx line'];
-    const hand = s.items.find((i) => /without an agent/.test(i.q));
-    check(`${tag} the FAQ has eleven rows and one of them holds the two install lines of the README for a setup without an agent`, s.items.length === 11 && !!hand && lines.every((l) => hand.a.includes(l)), hand ? hand.a : `${s.items.length} rows and no such row`);
+    const hand = s.items.filter((i) => /without an agent/.test(i.q) || /terminal|\bshell\b|command line/i.test(`${i.q} ${i.a}`) || lines.some((l) => i.a.includes(l)));
+    check(`${tag} the FAQ has ten rows, and no row names a terminal or holds an install line of the README`, s.items.length === 10 && !hand.length && lines.every((l) => /^(?:curl|npx) /.test(l)), hand.length ? hand.map((i) => i.q).join(' | ') : `${s.items.length} rows`);
     const boxes = await page.evaluate(() => {
       const ground = getComputedStyle(document.body).backgroundColor;
       const edge = document.querySelector('[data-site=faq]')?.getBoundingClientRect();
@@ -1495,7 +1495,7 @@ async function released(b, site, w, h) {
         return { text: c.textContent, mono: /mono/i.test(cs.fontFamily), ground: cs.backgroundColor !== ground && cs.backgroundColor !== 'rgba(0, 0, 0, 0)', line: cs.borderTopWidth === '1px', held: !!edge && rects.every((r) => r.left >= edge.left - 0.5 && r.right <= edge.right + 0.5) };
       });
     });
-    check(`${tag} each command of the FAQ stands in a box in the console font with a hairline and a ground that differs from the page, inside the column`, boxes.length === 3 && boxes.every((x) => x.mono && x.ground && x.line && x.held) && lines.every((l) => boxes.some((x) => x.text === l)) && boxes.some((x) => /agent-ctx uninstall$/.test(x.text)), boxes.map((x) => `${x.text} ${x.mono ? 'mono' : 'not mono'} ${x.ground ? 'ground' : 'no ground'} ${x.held ? 'inside' : 'outside'}`).join(' | ') || 'no box');
+    check(`${tag} the one command of the FAQ stands in a box in the console font with a hairline and a ground that differs from the page, inside the column`, boxes.length === 1 && boxes.every((x) => x.mono && x.ground && x.line && x.held && /agent-ctx uninstall$/.test(x.text)), boxes.map((x) => `${x.text} ${x.mono ? 'mono' : 'not mono'} ${x.ground ? 'ground' : 'no ground'} ${x.held ? 'inside' : 'outside'}`).join(' | ') || 'no box');
     check(`${tag} the name agent-ctx inside the prompt is never broken across two rows`, pill.parts === 1, `${pill.parts} parts`);
     const button = page.locator('[data-site=action] button');
     const spot = await button.boundingBox().catch(() => null);
