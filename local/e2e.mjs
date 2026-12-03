@@ -7,6 +7,7 @@ import { OWN, PLUGIN, median, shut, tree, workspace } from './harness.mjs';
 const MAIN = join(PLUGIN, 'scripts', 'agent-ctx.mjs');
 const HOOK = join(PLUGIN, 'scripts', 'hook.mjs');
 const PROGRAM = process.env.E2E_PROGRAM ? resolve(process.env.E2E_PROGRAM) : '';
+const VERSION = JSON.parse(readFileSync(join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8')).version;
 const REAL = join(homedir(), '.agent-ctx');
 const TMP = mkdtempSync(join(process.env.E2E_TMP ?? tmpdir(), 'agent-ctx-e2e-'));
 const LATER = ['.copilot', '.config/devin', '.kiro', '.junie', '.config/opencode', '.config/zed', '.cline', '.warp', '.config/goose', '.config/amp', '.factory', '.vibe'];
@@ -103,7 +104,7 @@ function home(name) {
       'echo "$*" >> "$STUB_LOG"',
       `if [ "$1 $2" = "mcp add" ]; then printf '${server}\\n' "$7" > "$HOME/.claude.json"; fi`,
       'if [ "$1 $2" = "mcp remove" ]; then rm -f "$HOME/.claude.json"; fi',
-      `if [ "$1 $2" = "plugin install" ]; then mkdir -p "$HOME/.claude/plugins"; printf '{"version":2,"plugins":{"agent-ctx@agent-ctx":[{"scope":"user"}]}}\\n' > ${record}; fi`,
+      `if [ "$1 $2" = "plugin install" ]; then mkdir -p "$HOME/.claude/plugins"; printf '{"version":2,"plugins":{"agent-ctx@agent-ctx":[{"scope":"user","version":"${VERSION}"}]}}\\n' > ${record}; fi`,
       `if [ "$1 $2" = "plugin uninstall" ]; then rm -f ${record}; rmdir "$HOME/.claude/plugins" 2>/dev/null; fi`,
       'exit 0',
       '',
