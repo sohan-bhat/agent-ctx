@@ -1495,7 +1495,7 @@ async function released(b, site, w, h) {
         return { text: c.textContent, mono: /mono/i.test(cs.fontFamily), ground: cs.backgroundColor !== ground && cs.backgroundColor !== 'rgba(0, 0, 0, 0)', line: cs.borderTopWidth === '1px', held: !!edge && rects.every((r) => r.left >= edge.left - 0.5 && r.right <= edge.right + 0.5) };
       });
     });
-    check(`${tag} the one command of the FAQ stands in a box in the console font with a hairline and a ground that differs from the page, inside the column`, boxes.length === 1 && boxes.every((x) => x.mono && x.ground && x.line && x.held && /agent-ctx uninstall$/.test(x.text)), boxes.map((x) => `${x.text} ${x.mono ? 'mono' : 'not mono'} ${x.ground ? 'ground' : 'no ground'} ${x.held ? 'inside' : 'outside'}`).join(' | ') || 'no box');
+    check(`${tag} the two slash commands of the FAQ stand in boxes in the console font with a hairline and a ground that differs from the page, inside the column, and no box holds a path of the program`, boxes.length === 2 && boxes.every((x) => x.mono && x.ground && x.line && x.held) && boxes.map((x) => x.text).join(' ') === '/agent-ctx-uninstall /agent-ctx:uninstall', boxes.map((x) => `${x.text} ${x.mono ? 'mono' : 'not mono'} ${x.ground ? 'ground' : 'no ground'} ${x.held ? 'inside' : 'outside'}`).join(' | ') || 'no box');
     check(`${tag} the name agent-ctx inside the prompt is never broken across two rows`, pill.parts === 1, `${pill.parts} parts`);
     const button = page.locator('[data-site=action] button');
     const spot = await button.boundingBox().catch(() => null);

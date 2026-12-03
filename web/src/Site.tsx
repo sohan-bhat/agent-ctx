@@ -314,7 +314,7 @@ const FAQ = [
   ],
   [
     "How do I remove agent-ctx?",
-    "Run `~/.agent-ctx/app/agent-ctx uninstall`, and the memory file stays until you delete the folder.",
+    "In most agents, type `/agent-ctx-uninstall` or `/agent-ctx:uninstall`, whichever form the agent offers, and the memory file stays until you delete the folder.",
   ],
   [
     "What does agent-ctx cost?",
