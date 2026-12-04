@@ -171,6 +171,8 @@ Flag values not listed here may appear in later versions.
 
 Longer content is cut to fit the item cap before storage. When a store would be over 80 percent of the store cap after a new item, the oldest unpinned cards are folded, then merged, then deleted, until the store is back under 70 percent. After the cards, handoffs older than 30 days and dropped items may be deleted. Pinned items, rules and handoffs newer than 30 days are always kept. A write is refused when the store would still be over the cap afterwards.
 
+The text of a session start has a cap of 3,000 characters, and at that cap the list of other projects, with at most 8 lines of 90 characters and 700 characters in all, is cut first, then the cards, then the reply inside the handoff, while the rules stay whole.
+
 ## Example lines
 
 These lines are made up. The card, handoff and dropped lines belong in an `items.jsonl` file and the rule line belongs in `rules.jsonl`.
