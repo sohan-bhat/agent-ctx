@@ -1,6 +1,6 @@
 {
   "name": "agent-ctx",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "Shared memory across agents from different vendors",
   "author": {
     "name": "agent-ctx"
