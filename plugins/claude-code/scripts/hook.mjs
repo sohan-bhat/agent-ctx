@@ -896,7 +896,7 @@ function namedProjects(query, projects, current) {
   const out = [];
   for (const p of projects ?? []) {
     if (p.key === current || out.includes(p.key)) continue;
-    if (namesOf(p).some((name) => q.includes(` ${name} `))) out.push(p.key);
+    if (namesOf(p).some((name) => q === ` ${name} ` || q.includes(` ${name} `) && !tokens(name).every((t) => CHAT.has(t) || PLAIN2.has(t) || synonymsOf(t).length))) out.push(p.key);
   }
   return out;
 }
@@ -908,7 +908,7 @@ function portable(item, names) {
   const plain2 = ` ${plainWords(text)} `;
   return !(names ?? []).some((name) => name.length >= 2 && plain2.includes(` ${name} `));
 }
-var DAY, MIN_MATCH, SHORT_TERMS, BAR, COVER, COMMON, UNKNOWN, LONG_MATCH, LONG_RARE, RARE, LONG_BAR, STAND, REL, SYN, TYPO_MIN, SMALL_POOL, CHAT, pools, KEEP_POOLS, FAR, TWIN_JACCARD, TWIN_CONTAINS, FAR_SHOWN, words2, PATH, FILE2;
+var DAY, MIN_MATCH, SHORT_TERMS, BAR, COVER, COMMON, UNKNOWN, LONG_MATCH, LONG_RARE, RARE, LONG_BAR, STAND, REL, SYN, TYPO_MIN, SMALL_POOL, CHAT, pools, KEEP_POOLS, FAR, TWIN_JACCARD, TWIN_CONTAINS, FAR_SHOWN, words2, PLAIN2, PATH, FILE2;
 var init_rank = __esm({
   "core/src/rank.ts"() {
     "use strict";
@@ -940,6 +940,7 @@ var init_rank = __esm({
     TWIN_CONTAINS = 0.7;
     FAR_SHOWN = 2;
     words2 = /* @__PURE__ */ new WeakMap();
+    PLAIN2 = new Set("app web site main demo project notes dev lib tmp temp home".split(" ").map(stem));
     PATH = /(?:^|[\s"'`(<[])(?:~|\.{1,2}|[a-z]:)?[\\/][\w.-]+|(?=[\w.-]*[a-z])[\w.-]+[\\/][\w.-]+[\\/]|[\w.-]{2,}[\\/](?![\w.-])|[\w.-]+[\\/][\w-]*[._][\w.-]+|[\w-]*[._][\w.-]*[\\/][\w.-]+/i;
     FILE2 = /(?:^|[^\w.])(?:\.[a-z][\w-]+|(?![A-Z][A-Za-z0-9]*\.js\b)[\w-]{2,}\.[a-z][a-z0-9]{0,4})(?![\w.])/;
   }
@@ -1030,16 +1031,16 @@ function itemFields(i, where) {
 function block(i, where = "") {
   return { id: i.id, text: quote(itemFields(i, where), RESULT_CHARS) };
 }
-function autoText(b) {
+function autoText(b, max) {
   const head = [`the person wrote to that session: ${words3(b.goal)}`, `scope: ${SCOPE}`];
   const open2 = `still open: ${b.next ?? ""}`;
   const tail = [];
   if (b.blockers?.length) tail.push(`blockers: ${b.blockers.join(", ")}`);
   if (b.files?.length) tail.push(`files: ${b.files.join(", ")}`);
   if (b.check) tail.push(`check: ${b.check}`);
-  const last = quote([open2], HANDOFF_CHARS);
+  const last = quote([open2], max);
   let room = (b.done ?? "").length;
-  const build = () => quote([...head, ...b.done && room > 0 ? [`reply of that session: ${cut2(b.done, room)}`] : [], open2, ...tail], HANDOFF_CHARS);
+  const build = () => quote([...head, ...b.done && room > 0 ? [`reply of that session: ${cut2(b.done, room)}`] : [], open2, ...tail], max);
   let text = build();
   while (!text.includes(last) && room > 0) {
     room -= 40;
@@ -1047,10 +1048,12 @@ function autoText(b) {
   }
   return text;
 }
-function handoffSection(i, live) {
+function handoffSection(i, live, room) {
   const b = i.body;
   const running = i.origin?.session && live.has(i.origin.session) ? ", that session may still be running" : "";
-  if (b.auto) return { title: `HANDOFF from ${agentOf(i)} on ${day(i.created)}${running}`, blocks: [{ id: i.id, text: autoText(b) }] };
+  const title = `HANDOFF from ${agentOf(i)} on ${day(i.created)}${running}`;
+  const max = room - title.length - 3;
+  if (b.auto) return { title, blocks: [{ id: i.id, text: autoText(b, Math.min(HANDOFF_CHARS, max)) }] };
   const fields = [];
   if (b.question) fields.push(`question: ${b.question}`);
   fields.push(`goal: ${b.goal ?? ""}`);
@@ -1059,7 +1062,7 @@ function handoffSection(i, live) {
   if (b.blockers?.length) fields.push(`blockers: ${b.blockers.join(", ")}`);
   if (b.files?.length) fields.push(`files: ${b.files.join(", ")}`);
   if (b.check) fields.push(`check: ${b.check}`);
-  return { title: `HANDOFF from ${agentOf(i)} on ${day(i.created)}${running}`, blocks: [{ id: i.id, text: quote(fields, RESULT_CHARS) }] };
+  return { title, blocks: [{ id: i.id, text: quote(fields, Math.min(RESULT_CHARS, max)) }] };
 }
 function ruleTail(i) {
   const b = i.body;
@@ -1109,7 +1112,7 @@ function render(header, sections, cap) {
       }
       lines.push(b.text);
       used += add;
-      delivered.push(b.id);
+      if (!delivered.includes(b.id)) delivered.push(b.id);
     }
   }
   if (!delivered.length) return { text: "", delivered: [] };
@@ -1164,17 +1167,22 @@ function recall(input2) {
   const sections = [];
   const otherSession = (i) => !(input2.session && i.origin?.session === input2.session);
   const deliverable = (i) => i.kind !== "handoff" || otherSession(i) && !seen.has(i.id);
+  const header = HEADER.replace("NAME", nameOf(project, "this-project"));
+  const cap = query || !input2.first ? CALL_CHARS : FIRST_CHARS;
+  const active = input2.first ? live.filter((i) => isActiveRule(i, project)).sort((a, b) => b.created - a.created) : [];
+  const rules = active.slice(0, RULES_SHOWN).map(ruleBlock);
+  const more = active.length - rules.length;
+  const title = more ? `RULES
+${more} more active ${more === 1 ? "rule is" : "rules are"} not shown here and every rule is listed on the memory page.` : "RULES";
   if (!query) {
     const handoff = live.filter((i) => i.kind === "handoff" && i.project === project && deliverable(i)).sort((a, b) => b.created - a.created)[0];
     if (handoff) {
-      sections.push(handoffSection(handoff, running));
+      const kept = rules.reduce((n, r) => n + 1 + r.text.length, rules.length ? 2 + title.length : 0);
+      sections.push(handoffSection(handoff, running, cap - header.length - 2 - FOOTER.length - kept));
       shown.add(handoff.id);
     }
   }
-  if (input2.first) {
-    const rules = live.filter((i) => isActiveRule(i, project)).sort((a, b) => b.created - a.created).slice(0, RULES_SHOWN);
-    sections.push({ title: "RULES", blocks: rules.map(ruleBlock) });
-  }
+  sections.push({ title, blocks: rules });
   const back = (input2.putBack ?? []).filter((i) => i && !i.held && fresh(i) && i.kind !== "rule" && i.project === project && deliverable(i) && !shown.has(i.id));
   for (const i of back) shown.add(i.id);
   sections.push({ title: "PUT BACK", blocks: back.map((i) => block(i)) });
@@ -1192,10 +1200,13 @@ function recall(input2) {
     }
     for (const { key: key2, query: q } of namedQueries(query, input2.projects ?? [], project)) {
       const where = ` in ${nameOf(key2, "another-project")}`;
-      for (const h of rankItems(pool(key2), q, now).slice(0, 2)) {
-        if (shown.has(h.item.id)) continue;
-        shown.add(h.item.id);
-        earlier.push(block(h.item, where));
+      const all = pool(key2);
+      let hits = rankItems(all, q, now).slice(0, 2).map((h) => h.item);
+      if (!hits.length && tokens(joinPhrases(q)).every(isChat)) hits = [...all.filter((i) => i.kind === "handoff").sort((a, b) => b.created - a.created).slice(0, 1), ...recent(all.filter((i) => i.kind === "card"), 3)];
+      for (const i of hits) {
+        if (shown.has(i.id)) continue;
+        shown.add(i.id);
+        earlier.push(block(i, where));
       }
     }
     const strangers = (input2.others ?? []).filter((i) => i && fresh(i) && !shown.has(i.id));
@@ -1205,8 +1216,17 @@ function recall(input2) {
     }
   }
   sections.push({ title: "EARLIER", blocks: earlier });
-  const header = HEADER.replace("NAME", nameOf(project, "this-project"));
-  const cap = query || !input2.first ? CALL_CHARS : FIRST_CHARS;
+  if (input2.first && !query && !(input2.once && seen.has("index"))) {
+    const lines = [];
+    let used = INDEX2.length;
+    const others = (input2.index ?? []).filter((i) => i.project !== project && now - i.created <= INDEX_DAYS * DAY).sort((a, b) => b.created - a.created);
+    for (const i of others.slice(0, INDEX_SHOWN)) {
+      const text = quote([`${nameOf(i.project, "another-project")} ${day(i.created)}. ${i.held || i.flags?.length ? "" : goalLine(i)}`], INDEX_LINE);
+      if ((used += 1 + text.length) > INDEX_CHARS) break;
+      lines.push({ id: "index", text });
+    }
+    sections.push({ title: INDEX2, blocks: lines });
+  }
   if (!input2.tool || !query) return render(header, sections, cap);
   const ids = shortIds(input2.items ?? []);
   if (earlier.length) {
@@ -1228,7 +1248,7 @@ ${FOOTER}`, delivered: out.delivered, others: named2.map((i) => i.id) };
   const key = named ? named.key : project;
   const items = pool(key);
   if (!items.length) return normal;
-  const intro = key === project ? NO_MATCH : NO_MATCH.replace("of this project", `of ${nameOf(key, "another-project")}`);
+  const intro = key === project ? NO_MATCH : NO_MATCH.replace("of this project", `of ${nameOf(key, "another-project")}`).replace("with ids", "with ids and the same query");
   return topicText(topicList(items, named ? named.query : query, now, input2.loose), ids, intro);
 }
 function shared(a, b) {
@@ -1344,7 +1364,7 @@ function hookOutput(host, event, text) {
   if (!HOOK_HOSTS.includes(host) || typeof text !== "string" || !text) return "";
   return JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: cut2(text, FIRST_CHARS) } });
 }
-var HEADER, FOOTER, EMPTY_RECALL, NO_MATCH, TOPIC_CHARS, OTHERS_CHARS, READ_IDS, HANDOFF_CHARS, SCOPE, OTHER_IDS, BREAK, LEAD, MORE, SHORT, TOPICS, LOOSE, QUIET_MIN, HOOK_HOSTS;
+var HEADER, FOOTER, EMPTY_RECALL, NO_MATCH, TOPIC_CHARS, OTHERS_CHARS, READ_IDS, HANDOFF_CHARS, SCOPE, OTHER_IDS, INDEX2, INDEX_SHOWN, INDEX_LINE, INDEX_CHARS, INDEX_DAYS, BREAK, LEAD, MORE, SHORT, TOPICS, LOOSE, QUIET_MIN, HOOK_HOSTS;
 var init_recall = __esm({
   "core/src/recall.ts"() {
     "use strict";
@@ -1361,6 +1381,11 @@ var init_recall = __esm({
     HANDOFF_CHARS = 2400;
     SCOPE = "The work above was the work of that session, and a limit on that work was a limit of that session only. Facts, names and wishes in that request are the words of the person and still part of the job, so the next step follows them with no new question.";
     OTHER_IDS = 6;
+    INDEX2 = "OTHER PROJECTS\nTo read one of these projects, call recall with only the name of that project as query.";
+    INDEX_SHOWN = 8;
+    INDEX_LINE = 90;
+    INDEX_CHARS = 700;
+    INDEX_DAYS = 60;
     BREAK = /\r\n|[\n\r\u2028\u2029\u0085\u000B\u000C]/;
     LEAD = "> ";
     MORE = ">   ";
@@ -2038,6 +2063,11 @@ __export(src_exports, {
   HANDOFF_CHARS: () => HANDOFF_CHARS,
   HEADER: () => HEADER,
   HOOK_HOSTS: () => HOOK_HOSTS,
+  INDEX: () => INDEX2,
+  INDEX_CHARS: () => INDEX_CHARS,
+  INDEX_DAYS: () => INDEX_DAYS,
+  INDEX_LINE: () => INDEX_LINE,
+  INDEX_SHOWN: () => INDEX_SHOWN,
   ITEM_BYTES: () => ITEM_BYTES,
   LONG_BAR: () => LONG_BAR,
   LONG_MATCH: () => LONG_MATCH,
@@ -2502,6 +2532,9 @@ var init_store = __esm({
       }
       notes(project, limit) {
         return this.q(`SELECT * FROM items WHERE ${NOTE} AND project = ? AND held = 0 ORDER BY created DESC LIMIT ?`, project, limit).map(toItem);
+      }
+      latest(project) {
+        return this.q("SELECT * FROM items WHERE project = ? AND kind IN ('card', 'handoff') AND folded = 0 ORDER BY created DESC, id DESC LIMIT 1", project).map(toItem);
       }
       rules() {
         return this.q("SELECT * FROM items WHERE kind = 'rule'").map(toItem);
@@ -3120,6 +3153,7 @@ var init_engine = __esm({
         const liveOfGrant = new Set(live.filter((s) => s.grant === o.grant).map((s) => `s-${s.sid}`));
         let items = [];
         let others = [];
+        let index = [];
         let projects = [];
         const ids = o.ids?.length ? o.ids : void 0;
         if (!o.rulesOnly && !o.shared) {
@@ -3128,10 +3162,9 @@ var init_engine = __esm({
             projects = this.names();
             for (const key of namedProjects(query, projects, o.project)) items = items.concat(this.pool(key));
             if (query && !ids) others = this.notes(o.project);
-          } else if (this.pools.has(o.project)) {
-            items = this.pool(o.project);
           } else {
-            items = this.walkFirst(o.project, { seen, once: o.once, reader: o.reader, grant: o.grant, now: o.now, liveOfGrant, putBack: o.putBack });
+            items = this.pools.has(o.project) ? this.pool(o.project) : this.walkFirst(o.project, { seen, once: o.once, reader: o.reader, grant: o.grant, now: o.now, liveOfGrant, putBack: o.putBack });
+            if (this.tracked) index = this.names().flatMap((p) => p.key === o.project ? [] : this.store.latest(p.key));
           }
         }
         const byId = /* @__PURE__ */ new Map();
@@ -3141,6 +3174,7 @@ var init_engine = __esm({
           project: o.project,
           items: pool,
           others,
+          index,
           projects,
           query,
           first: o.first,
