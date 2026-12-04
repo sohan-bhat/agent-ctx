@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test as plainTest } from 'node:test';
-import { FOOTER, HEADER, NO_NEXT, SCOPE } from '../../core/src/index.ts';
+import { CALL_CHARS, FOOTER, HEADER, INDEX, NO_NEXT, SCOPE } from '../../core/src/index.ts';
 import { MAX, SAY } from '../../service/src/limits.ts';
 import { CAPS, local } from '../src/db.ts';
 import { HOOK, MAIN, hook, place, rows, run, server, type Json, type Place } from './kit.ts';
@@ -82,6 +82,24 @@ test('six rules at the end of a long request reach the next session whole', () =
   assert.deepEqual([next.code, next.err], [0, '']);
   assert.ok(next.out.includes(`> the person wrote to that session: "${rules}"`), next.out);
   assert.ok(next.out.includes('> reply of that session: The first coat is on.'), next.out);
+});
+
+test('the first prompt in one folder lists the other projects once per session, and a later prompt with the name of one project gets the handoff and the card of that project', () => {
+  const where = place(TMP);
+  session(where);
+  const loom = (prompt: string, id = 's-loom'): { code: number | null; out: string; err: string } => quiet(hook(where, 'claude-code', { ...claude('UserPromptSubmit', { prompt }, id), cwd: '/work/loom' }));
+  const first = loom('Warp the loom for the blue scarf');
+  assert.deepEqual([first.code, first.err], [0, '']);
+  const lines = first.out.split('\n');
+  assert.deepEqual([...lines.slice(0, 4), ...lines.slice(5)], [HEADER.replace('NAME', 'loom'), '', ...INDEX.split('\n'), '', FOOTER]);
+  assert.match(lines[4], new RegExp(`^> kiln \\d{4}-\\d{2}-\\d{2}\\. ${ASK}$`));
+  assert.deepEqual(loom('Thread the heddles for the twill sample'), SILENT);
+  const named = loom('continue the work in kiln');
+  assert.ok(named.out.startsWith(`${HEADER.replace('NAME', 'loom')}\n\nEARLIER\n`) && named.out.length <= CALL_CHARS, named.out);
+  assert.match(named.out, /\n> \d{4}-\d{2}-\d{2} claude-code handoff in kiln\. The person wrote to that session "Glaze the kiln shelf with the cone 6 mix"\. Reply The shelf is glazed and the kiln is loaded\./);
+  assert.match(named.out, /\n> \d{4}-\d{2}-\d{2} claude-code in kiln\. Glaze the kiln shelf with the cone 6 mix\./);
+  assert.deepEqual(loom('continue the work in kiln'), SILENT);
+  assert.equal(loom('Warp the loom for the green scarf', 's-loom-2').out, first.out);
 });
 
 test('the hook ends with exit 0 and prints nothing for broken input, a foreign host, an unknown agent and a memory that cannot be opened', () => {

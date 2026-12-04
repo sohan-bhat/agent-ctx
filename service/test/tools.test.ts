@@ -27,6 +27,19 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
       expect((await p.recall(B, LOOM)).text).toBe('');
     });
 
+    test('the hosted mode gives no list of other projects at a session start', async () => {
+      const p = person();
+      await p.checkpoint(A, { ...KILN, goal: 'Fix the kiln ramp controller' });
+      await p.checkpoint(A, { ...LOOM, goal: 'Warp the loom for the twill sample' });
+      const tool = (await p.recall(B, LOOM)).text;
+      const hook = (await p.event(B, { host: 'claude-code', event: 'UserPromptSubmit', session: 's-index', cwd: LOOM.folder, prompt: 'carry on with the twill sample' })).text;
+      for (const text of [tool, hook]) {
+        expect(text).toContain('Warp the loom for the twill sample');
+        expect(text).not.toContain('OTHER PROJECTS');
+        expect(text).not.toContain('kiln');
+      }
+    });
+
     test('a folder seen with a repo maps to that repo later', async () => {
       const p = person();
       await p.checkpoint(A, { ...KILN, goal: 'Glaze table' });
@@ -846,7 +859,8 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
       const lines = text.split('\n');
       expect(lines[0]).toBe(HEADER.replace('NAME', 'kiln'));
       expect(lines.slice(-3)).toEqual([FOOTER, '', CARRY_ON]);
-      for (const l of lines.slice(1, -3)) expect(l === '' || l === 'RULES' || l.startsWith('> ')).toBe(true);
+      for (const l of lines.slice(1, -3)) expect(l === '' || l === 'RULES' || l === '2 more active rules are not shown here and every rule is listed on the memory page.' || l.startsWith('> ')).toBe(true);
+      expect(lines.slice(2, 4)).toEqual(['RULES', '2 more active rules are not shown here and every rule is listed on the memory page.']);
     });
 
     test('every field a tool description names is a field of that tool', async () => {

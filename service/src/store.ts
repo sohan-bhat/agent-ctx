@@ -144,6 +144,10 @@ export class Store {
     return this.q<ItemRow>(`SELECT * FROM items WHERE ${NOTE} AND project = ? AND held = 0 ORDER BY created DESC LIMIT ?`, project, limit).map(toItem);
   }
 
+  latest(project: string): Item[] {
+    return this.q<ItemRow>("SELECT * FROM items WHERE project = ? AND kind IN ('card', 'handoff') AND folded = 0 ORDER BY created DESC, id DESC LIMIT 1", project).map(toItem);
+  }
+
   rules(): Item[] {
     return this.q<ItemRow>("SELECT * FROM items WHERE kind = 'rule'").map(toItem);
   }

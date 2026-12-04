@@ -294,6 +294,27 @@ test('the first recall of a server that comes with a query still brings the hand
   assert.equal(await b.stop(), 0);
 });
 
+test('a recall with no query lists the other projects, and a recall with only the name of one project brings the handoff and the cards of that project', async () => {
+  const where = place();
+  const shop = await kiln(where);
+  const [loom, app] = ['loom', 'app'].map((name) => join(where.HOME, 'work', name));
+  for (const dir of [loom, app]) mkdirSync(dir);
+  const writer = await open('claude-code', where);
+  assert.equal((await writer.call('handoff', { folder: shop, goal: 'Finish the March firing', next: 'Load the kiln for cone 6' })).isError, false);
+  assert.equal((await writer.call('checkpoint', { folder: app, goal: 'Build the booking screen' })).isError, false);
+  assert.equal(await writer.stop(), 0);
+  const reader = await open('cursor', where);
+  const first = (await reader.call('recall', { folder: loom })).text.split('\n');
+  assert.deepEqual([...first.slice(0, 4), ...first.slice(6)], [HEADER.replace('NAME', 'loom'), '', 'OTHER PROJECTS', 'To read one of these projects, call recall with only the name of that project as query.', '', FOOTER]);
+  assert.match(first.slice(4, 6).join('\n'), /^> app \d{4}-\d{2}-\d{2}\. Build the booking screen\n> kiln \d{4}-\d{2}-\d{2}\. Finish the March firing$/);
+  const named = (await reader.call('recall', { folder: loom, query: 'kiln' })).text;
+  assert.match(named, /\nEARLIER\n> \d{4}-\d{2}-\d{2} claude-code handoff in kiln\. Finish the March firing\. Next Load the kiln for cone 6\.\n> \d{4}-\d{2}-\d{2} claude-code in kiln\. Glaze the kiln shelf\. Decided use cone 6 because cone 10 warps the shelf\.\n/);
+  assert.ok(named.length <= 2400, String(named.length));
+  assert.doesNotMatch((await reader.call('recall', { folder: loom, query: 'what does the app do' })).text, /booking screen/);
+  assert.match((await reader.call('recall', { folder: loom, query: 'app' })).text, /\n> \d{4}-\d{2}-\d{2} claude-code in app\. Build the booking screen\.\n/);
+  assert.equal(await reader.stop(), 0);
+});
+
 test('a checkpoint saved through one process comes back from recall in another as quoted data that names the saving agent', async () => {
   const where = place();
   const writer = await open('claude-code', where);

@@ -366,7 +366,9 @@ test('the map call gives the stored characters of each project and the character
   assert.ok(stored.some((i) => i.project === 'folder:loom' && /"auto":true/.test(i.body)), 'one stored body has a value that is no text');
   assert.deepEqual(map.rules, { items: 0, chars: 0 });
   const [kiln, here, loom] = map.projects;
-  assert.deepEqual([here.start, here.own], [0, 0], 'a project with one pending rule hands nothing to a new session');
+  const alone = hook(where, 'claude-code', { hook_event_name: 'UserPromptSubmit', session_id: 's-map-here', cwd: process.cwd(), prompt: 'continue' });
+  assert.ok(alone.out.includes('\nOTHER PROJECTS\n') && !alone.out.includes('\nRULES\n') && !alone.out.includes(RULE.words), alone.out);
+  assert.deepEqual([here.start, here.own], [alone.out.length, alone.out.length], 'a project with one pending rule hands a new session the list of the other projects and no rule');
   assert.deepEqual([kiln.own, loom.own], [kiln.start, loom.start], 'with no rule for all projects the whole first text belongs to the project');
   const rule = json<Space>(await call(p, '/space')).items.find((i) => i.kind === 'rule') as Item;
   assert.equal((await call(p, `/rules/${rule.id}`, { method: 'POST', body: { status: 'active', line: rule.line, scope: 'all' } })).status, 200);
@@ -378,7 +380,7 @@ test('the map call gives the stored characters of each project and the character
   assert.ok(ruled.projects[0].own < ruled.projects[0].start && ruled.projects[0].own <= kiln.own && ruled.projects[0].own > kiln.own - 400, `${ruled.projects[0].own} of ${ruled.projects[0].start}, ${kiln.own} before the rule`);
   for (const [folder, at] of [[KILN, 0], [LOOM, 2]] as const) {
     const first = hook(where, 'claude-code', { hook_event_name: 'UserPromptSubmit', session_id: `s-map-${at}`, cwd: folder, prompt: 'continue' });
-    assert.ok(first.out.includes('\nRULES\n') && first.out.includes('\nEARLIER\n'), first.out);
+    assert.ok(first.out.includes('\nRULES\n') && first.out.includes('\nEARLIER\n') && first.out.includes('\nOTHER PROJECTS\n'), first.out);
     assert.equal(ruled.projects[at].start, first.out.length, 'the start characters are the characters of the text that the hook hands to a first prompt');
   }
   assert.equal((await ask(p.port, '/api/map')).status, 403);

@@ -641,6 +641,7 @@ export class Engine {
     const liveOfGrant = new Set(live.filter((s) => s.grant === o.grant).map((s) => `s-${s.sid}`));
     let items: Item[] = [];
     let others: Item[] = [];
+    let index: Item[] = [];
     let projects: { key: string; names: string[] }[] = [];
     const ids = o.ids?.length ? o.ids : undefined;
     if (!o.rulesOnly && !o.shared) {
@@ -649,10 +650,9 @@ export class Engine {
         projects = this.names();
         for (const key of namedProjects(query, projects, o.project)) items = items.concat(this.pool(key));
         if (query && !ids) others = this.notes(o.project);
-      } else if (this.pools.has(o.project)) {
-        items = this.pool(o.project);
       } else {
-        items = this.walkFirst(o.project, { seen, once: o.once, reader: o.reader, grant: o.grant, now: o.now, liveOfGrant, putBack: o.putBack });
+        items = this.pools.has(o.project) ? this.pool(o.project) : this.walkFirst(o.project, { seen, once: o.once, reader: o.reader, grant: o.grant, now: o.now, liveOfGrant, putBack: o.putBack });
+        if (this.tracked) index = this.names().flatMap((p) => (p.key === o.project ? [] : this.store.latest(p.key)));
       }
     }
     const byId = new Map<string, Item>();
@@ -662,6 +662,7 @@ export class Engine {
       project: o.project,
       items: pool,
       others,
+      index,
       projects,
       query,
       first: o.first,
