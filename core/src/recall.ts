@@ -137,16 +137,16 @@ function block(i: Item, where = ''): Block {
   return { id: i.id, text: quote(itemFields(i, where), RESULT_CHARS) };
 }
 
-function autoText(b: HandoffBody): string {
+function autoText(b: HandoffBody, max: number): string {
   const head = [`the person wrote to that session: ${words(b.goal)}`, `scope: ${SCOPE}`];
   const open = `still open: ${b.next ?? ''}`;
   const tail: string[] = [];
   if (b.blockers?.length) tail.push(`blockers: ${b.blockers.join(', ')}`);
   if (b.files?.length) tail.push(`files: ${b.files.join(', ')}`);
   if (b.check) tail.push(`check: ${b.check}`);
-  const last = quote([open], HANDOFF_CHARS);
+  const last = quote([open], max);
   let room = (b.done ?? '').length;
-  const build = () => quote([...head, ...(b.done && room > 0 ? [`reply of that session: ${cut(b.done, room)}`] : []), open, ...tail], HANDOFF_CHARS);
+  const build = () => quote([...head, ...(b.done && room > 0 ? [`reply of that session: ${cut(b.done, room)}`] : []), open, ...tail], max);
   let text = build();
   while (!text.includes(last) && room > 0) {
     room -= 40;
@@ -155,10 +155,12 @@ function autoText(b: HandoffBody): string {
   return text;
 }
 
-function handoffSection(i: Item, live: Set<string>): Section {
+function handoffSection(i: Item, live: Set<string>, room: number): Section {
   const b = i.body as HandoffBody;
   const running = i.origin?.session && live.has(i.origin.session) ? ', that session may still be running' : '';
-  if (b.auto) return { title: `HANDOFF from ${agentOf(i)} on ${day(i.created)}${running}`, blocks: [{ id: i.id, text: autoText(b) }] };
+  const title = `HANDOFF from ${agentOf(i)} on ${day(i.created)}${running}`;
+  const max = room - title.length - 3;
+  if (b.auto) return { title, blocks: [{ id: i.id, text: autoText(b, Math.min(HANDOFF_CHARS, max)) }] };
   const fields: string[] = [];
   if (b.question) fields.push(`question: ${b.question}`);
   fields.push(`goal: ${b.goal ?? ''}`);
@@ -167,7 +169,7 @@ function handoffSection(i: Item, live: Set<string>): Section {
   if (b.blockers?.length) fields.push(`blockers: ${b.blockers.join(', ')}`);
   if (b.files?.length) fields.push(`files: ${b.files.join(', ')}`);
   if (b.check) fields.push(`check: ${b.check}`);
-  return { title: `HANDOFF from ${agentOf(i)} on ${day(i.created)}${running}`, blocks: [{ id: i.id, text: quote(fields, RESULT_CHARS) }] };
+  return { title, blocks: [{ id: i.id, text: quote(fields, Math.min(RESULT_CHARS, max)) }] };
 }
 
 function ruleTail(i: Item): string | null {
@@ -285,24 +287,25 @@ export function recall(input: RecallInput): RecallOutput {
   const sections: Section[] = [];
   const otherSession = (i: Item) => !(input.session && i.origin?.session === input.session);
   const deliverable = (i: Item) => i.kind !== 'handoff' || (otherSession(i) && !seen.has(i.id));
+  const header = HEADER.replace('NAME', nameOf(project, 'this-project'));
+  const cap = query || !input.first ? CALL_CHARS : FIRST_CHARS;
+  const active = input.first ? live.filter((i) => isActiveRule(i, project)).sort((a, b) => b.created - a.created) : [];
+  const rules = active.slice(0, RULES_SHOWN).map(ruleBlock);
+  const more = active.length - rules.length;
+  const title = more ? `RULES\n${more} more active ${more === 1 ? 'rule is' : 'rules are'} not shown here and every rule is listed on the memory page.` : 'RULES';
 
   if (!query) {
     const handoff = live
       .filter((i) => i.kind === 'handoff' && i.project === project && deliverable(i))
       .sort((a, b) => b.created - a.created)[0];
     if (handoff) {
-      sections.push(handoffSection(handoff, running));
+      const kept = rules.reduce((n, r) => n + 1 + r.text.length, rules.length ? 2 + title.length : 0);
+      sections.push(handoffSection(handoff, running, cap - header.length - 2 - FOOTER.length - kept));
       shown.add(handoff.id);
     }
   }
 
-  if (input.first) {
-    const rules = live
-      .filter((i) => isActiveRule(i, project))
-      .sort((a, b) => b.created - a.created)
-      .slice(0, RULES_SHOWN);
-    sections.push({ title: 'RULES', blocks: rules.map(ruleBlock) });
-  }
+  sections.push({ title, blocks: rules });
 
   const back = (input.putBack ?? []).filter((i) => i && !i.held && fresh(i) && i.kind !== 'rule' && i.project === project && deliverable(i) && !shown.has(i.id));
   for (const i of back) shown.add(i.id);
@@ -336,8 +339,6 @@ export function recall(input: RecallInput): RecallOutput {
   }
   sections.push({ title: 'EARLIER', blocks: earlier });
 
-  const header = HEADER.replace('NAME', nameOf(project, 'this-project'));
-  const cap = query || !input.first ? CALL_CHARS : FIRST_CHARS;
   if (!input.tool || !query) return render(header, sections, cap);
   const ids = shortIds(input.items ?? []);
   if (earlier.length) {

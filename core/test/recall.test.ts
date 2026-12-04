@@ -49,7 +49,7 @@ function shape(text: string): void {
   const titles: string[] = [];
   for (const line of lines.slice(1, -1)) {
     if (line === '' || line.startsWith('> ')) continue;
-    assert.ok(TITLES.has(line) || /^HANDOFF from [A-Za-z0-9 ._/-]+ on \d{4}-\d{2}-\d{2}(?:, that session may still be running)?$/.test(line), `stray line ${JSON.stringify(line)}`);
+    assert.ok(TITLES.has(line) || /^HANDOFF from [A-Za-z0-9 ._/-]+ on \d{4}-\d{2}-\d{2}(?:, that session may still be running)?$|^\d+ more active rules? (?:is|are) not shown here and every rule is listed on the memory page\.$/.test(line), `stray line ${JSON.stringify(line)}`);
     titles.push(line.split(' ')[0]);
   }
   assert.equal(new Set(titles).size, titles.length, 'a section appears twice');
@@ -251,6 +251,33 @@ test('at most ten rules show, newest first', () => {
   const out = recall(input(rules));
   assert.equal(out.delivered.length, RULES_SHOWN);
   assert.deepEqual(out.delivered, rules.slice(0, 10).map((r) => r.id));
+});
+
+test('six rules of 300 characters stay whole beside a handoff of 2,400 characters, and the reply of that handoff is cut before any rule', () => {
+  const rules = Array.from({ length: 6 }, (_, k) => item('rule', { text: 't', words: `rule ${k} ${'w'.repeat(293)}`, scope: 'all', status: 'active', proof: 'page' }, { days: k + 1, via: 'page' }));
+  const cards = Array.from({ length: 3 }, (_, k) => item('card', { goal: `Card ${k} about the pantry` }, { days: k + 2 }));
+  for (const body of [{ goal: 'Glaze the shelf', done: 'reply '.repeat(400), next: 'Fire the kiln at cone 6', auto: true }, { goal: 'g '.repeat(400), done: 'd '.repeat(400), next: 'n '.repeat(400) }]) {
+    const h = item('handoff', body, { session: 'other' });
+    assert.ok(recall(input([h])).text.length >= (body.auto ? CALL_CHARS : RESULT_CHARS), 'the handoff alone is long');
+    const out = recall(input([h, ...rules, ...cards]));
+    for (const r of rules) assert.ok(out.text.includes(`> "${(r.body as { words: string }).words}" added by the person on `), r.id);
+    assert.deepEqual(out.delivered, [h.id, ...rules.map((r) => r.id)]);
+    assert.ok(out.text.length <= FIRST_CHARS, String(out.text.length));
+    shape(out.text);
+    if (body.auto) assert.match(out.text, /> the person wrote to that session: "Glaze the shelf"\n> scope: [^\n]+\n> reply of that session: (?:reply )+reply…\n> still open: Fire the kiln at cone 6\n/);
+  }
+});
+
+test('with more active rules than the ten shown, one line under RULES counts the rest and names the memory page', () => {
+  const rules = (n: number) => Array.from({ length: n }, (_, k) => item('rule', { text: `r${k}`, words: `rule number ${k} words`, scope: 'all', status: 'active', proof: 'elicit' }, { days: k + 1 }));
+  const off = item('rule', { text: 'o', words: 'switched off words', scope: 'all', status: 'off', proof: 'page' });
+  assert.match(recall(input([...rules(14), off])).text, /\n\nRULES\n4 more active rules are not shown here and every rule is listed on the memory page\.\n> "rule number 0 words" /);
+  assert.match(recall(input([...rules(11), off])).text, /\n\nRULES\n1 more active rule is not shown here and every rule is listed on the memory page\.\n> /);
+  const ten = recall(input([...rules(10), off])).text;
+  assert.match(ten, /\n\nRULES\n> "rule number 0 words" /);
+  assert.ok(!ten.includes('not shown'));
+  shape(ten);
+  shape(recall(input(rules(14))).text);
 });
 
 test('put back items print under PUT BACK and recent cards stop at three', () => {
