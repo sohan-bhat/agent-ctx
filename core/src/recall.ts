@@ -1,11 +1,12 @@
 import { CALL_CHARS, FIRST_CHARS, RESULT_CHARS, RULES_SHOWN, cut, itemText, projectName, ruleLine, type CardBody, type DroppedBody, type HandoffBody, type Item, type RuleBody } from './model.ts';
-import { farItems, isChat, namedProjects, namesOf, rankItems, recent, typoOf, type FarSettings } from './rank.ts';
+import { DAY, farItems, isChat, namedProjects, namesOf, rankItems, recent, typoOf, type FarSettings } from './rank.ts';
 import { idf, joinPhrases, synonymsOf, tokens } from './text.ts';
 
 export interface RecallInput {
   project: string;
   items: Item[];
   others?: Item[];
+  index?: Item[];
   projects: { key: string; names: string[] }[];
   query?: string;
   first: boolean;
@@ -32,6 +33,11 @@ export const READ_IDS = 6;
 export const HANDOFF_CHARS = 2400;
 export const SCOPE = 'The work above was the work of that session, and a limit on that work was a limit of that session only. Facts, names and wishes in that request are the words of the person and still part of the job, so the next step follows them with no new question.';
 export const OTHER_IDS = 6;
+export const INDEX = 'OTHER PROJECTS\nTo read one of these projects, call recall with only the name of that project as query.';
+export const INDEX_SHOWN = 8;
+export const INDEX_LINE = 90;
+export const INDEX_CHARS = 700;
+export const INDEX_DAYS = 60;
 
 const BREAK = /\r\n|[\n\r\u2028\u2029\u0085\u000B\u000C]/;
 const LEAD = '> ';
@@ -225,7 +231,7 @@ function render(header: string, sections: Section[], cap: number): RecallOutput 
       }
       lines.push(b.text);
       used += add;
-      delivered.push(b.id);
+      if (!delivered.includes(b.id)) delivered.push(b.id);
     }
   }
   if (!delivered.length) return { text: '', delivered: [] };
@@ -325,10 +331,13 @@ export function recall(input: RecallInput): RecallOutput {
     }
     for (const { key, query: q } of namedQueries(query, input.projects ?? [], project)) {
       const where = ` in ${nameOf(key, 'another-project')}`;
-      for (const h of rankItems(pool(key), q, now).slice(0, 2)) {
-        if (shown.has(h.item.id)) continue;
-        shown.add(h.item.id);
-        earlier.push(block(h.item, where));
+      const all = pool(key);
+      let hits = rankItems(all, q, now).slice(0, 2).map((h) => h.item);
+      if (!hits.length && tokens(joinPhrases(q)).every(isChat)) hits = [...all.filter((i) => i.kind === 'handoff').sort((a, b) => b.created - a.created).slice(0, 1), ...recent(all.filter((i) => i.kind === 'card'), 3)];
+      for (const i of hits) {
+        if (shown.has(i.id)) continue;
+        shown.add(i.id);
+        earlier.push(block(i, where));
       }
     }
     const strangers = (input.others ?? []).filter((i) => i && fresh(i) && !shown.has(i.id));
@@ -338,6 +347,18 @@ export function recall(input: RecallInput): RecallOutput {
     }
   }
   sections.push({ title: 'EARLIER', blocks: earlier });
+
+  if (input.first && !query && !(input.once && seen.has('index'))) {
+    const lines: Block[] = [];
+    let used = INDEX.length;
+    const others = (input.index ?? []).filter((i) => i.project !== project && now - i.created <= INDEX_DAYS * DAY).sort((a, b) => b.created - a.created);
+    for (const i of others.slice(0, INDEX_SHOWN)) {
+      const text = quote([`${nameOf(i.project, 'another-project')} ${day(i.created)}. ${i.held || i.flags?.length ? '' : goalLine(i)}`], INDEX_LINE);
+      if ((used += 1 + text.length) > INDEX_CHARS) break;
+      lines.push({ id: 'index', text });
+    }
+    sections.push({ title: INDEX, blocks: lines });
+  }
 
   if (!input.tool || !query) return render(header, sections, cap);
   const ids = shortIds(input.items ?? []);
@@ -356,7 +377,7 @@ export function recall(input: RecallInput): RecallOutput {
   const key = named ? named.key : project;
   const items = pool(key);
   if (!items.length) return normal;
-  const intro = key === project ? NO_MATCH : NO_MATCH.replace('of this project', `of ${nameOf(key, 'another-project')}`);
+  const intro = key === project ? NO_MATCH : NO_MATCH.replace('of this project', `of ${nameOf(key, 'another-project')}`).replace('with ids', 'with ids and the same query');
   return topicText(topicList(items, named ? named.query : query, now, input.loose), ids, intro);
 }
 
