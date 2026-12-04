@@ -312,6 +312,8 @@ export function plainWords(s: string): string {
     .trim();
 }
 
+const PLAIN = new Set('app web site main demo project notes dev lib tmp temp home'.split(' ').map(stem));
+
 export function namesOf(p: { key: string; names: string[] }): string[] {
   return [projectName(p.key), ...(p.names ?? [])].map(plainWords).filter((x) => x.length >= 2);
 }
@@ -321,7 +323,7 @@ export function namedProjects(query: string, projects: { key: string; names: str
   const out: string[] = [];
   for (const p of projects ?? []) {
     if (p.key === current || out.includes(p.key)) continue;
-    if (namesOf(p).some((name) => q.includes(` ${name} `))) out.push(p.key);
+    if (namesOf(p).some((name) => q === ` ${name} ` || (q.includes(` ${name} `) && !tokens(name).every((t) => CHAT.has(t) || PLAIN.has(t) || synonymsOf(t).length)))) out.push(p.key);
   }
   return out;
 }

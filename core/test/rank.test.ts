@@ -121,6 +121,26 @@ test('namedProjects finds other projects named as a whole word', () => {
   assert.deepEqual(namedProjects('knightmares and pantryware', projects, cur), []);
 });
 
+test('a project whose name is a common word such as code, app or test is named only by a query that is that name alone', () => {
+  const projects = [
+    { key: 'folder:code', names: ['code'] },
+    { key: 'github.com/acme/app', names: ['app'] },
+    { key: 'folder:test', names: [] },
+    { key: 'folder:api', names: ['docs'] },
+    { key: 'github.com/acme/rollcall', names: ['club app'] },
+    { key: 'folder:lhd', names: [] },
+  ];
+  const cur = 'folder:kiln';
+  assert.deepEqual(namedProjects('run the test again and open the app, the code of the api and the docs', projects, cur), []);
+  assert.deepEqual(namedProjects('what does the app do', projects, cur), []);
+  assert.deepEqual(namedProjects('App', projects, cur), ['github.com/acme/app']);
+  assert.deepEqual(namedProjects(' test ', projects, cur), ['folder:test']);
+  assert.deepEqual(namedProjects('code', projects, cur), ['folder:code']);
+  assert.deepEqual(namedProjects('docs', projects, cur), ['folder:api']);
+  assert.deepEqual(namedProjects('how does the club app sign the codes', projects, cur), ['github.com/acme/rollcall']);
+  assert.deepEqual(namedProjects('what did we do in lhd', projects, cur), ['folder:lhd']);
+});
+
 const FILLER = 'ok so i was looking at this again today and honestly i am not totally sure what we ended up doing last week, can you look it up and tell me before we go any further with the next part of it';
 
 const spread: Item[] = [
