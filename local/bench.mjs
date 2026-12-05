@@ -2059,7 +2059,7 @@ function sourceTable(data) {
     return { arm, name, pairs, done, total, cost, page: { name, finished: [done, pairs.length], tokens: done ? Math.round(total / done / 1000) * 1000 : null, dollars: done ? Number((cost / done).toFixed(3)) : null, seconds: Number(mid(pairs, (x) => x.b.seconds).toFixed(1)), efficiency: total ? Number(((done / total) * 1e6).toFixed(1)) : 0, points } };
   });
   const each = (v, shown) => (v === null ? 'no task finished' : shown(v));
-  const listed = (f) => setups.map((s) => `${f(s)} ${s.arm === 'reread' ? 'after rereading the code' : `with ${s.name}`}`).join(', ');
+  const listed = (f) => setups.map((s) => `${f(s)} ${s.arm === 'reread' ? 'after rereading the code' : `with ${s.name}`}`).join(', ').replace(/, (?=[^,]*$)/, ' and ');
   const out = [
     '| Setup | Tasks finished as asked | Tokens per finished task | Dollars per finished task | Median seconds of the second session | Finished tasks per 1,000,000 tokens | Tokens of all pairs |',
     '|---|---|---|---|---|---|---|',
@@ -2079,7 +2079,7 @@ function sourceTable(data) {
   const notes = [
     `CLAUDE.md existed before the second session in ${listed((s) => `${s.pairs.filter((x) => x.a.notes !== null).length} of ${s.pairs.length} pairs`)}, and the median size of that file with CLAUDE.md was ${num(mid(sizes, (x) => x.a.notes))} characters.`,
     `With agent-ctx the memory reached the second session through the hook of the plugin in ${memory.filter((x) => x.b.hook).length} of ${memory.length} pairs, and recall was called in ${memory.filter((x) => x.b.recall).length}.`,
-    `Step 1 was done after ${listed((s) => `${s.pairs.filter((x) => x.a.one).length} of ${s.pairs.length} first sessions`)}, and step 2 was already done as asked before the second session in ${listed((s) => `${s.pairs.filter((x) => x.b.before).length} pairs`)}.`,
+    `Step 1 was done after ${listed((s) => `${s.pairs.filter((x) => x.a.one).length} of ${s.pairs.length} first sessions`)}. Step 2 was already done as asked before the second session in ${listed((s) => `${s.pairs.filter((x) => x.b.before).length} pairs`)}.`,
     `${dropped.filter((r) => r.session === 'A').length} pairs were run again after a failure outside the test, at ${add(dropped, (r) => r.cost).toFixed(4)} dollars. The check that Claude Code loads CLAUDE.md with no tool call ${data.loaded?.pass ? 'passed' : 'did not pass'} at ${(data.loaded?.cost ?? 0).toFixed(4)} dollars. All sessions in the file cost ${(add(data.rows.filter((r) => r.arm), (r) => r.cost) + (data.loaded?.cost ?? 0)).toFixed(4)} dollars by the cost field, and the result events name the models ${[...new Set(scored.flatMap((r) => r.models ?? []))].sort().join(' and ') || 'none'}.`,
     `For the page: ${JSON.stringify({ sources: setups.map((s) => s.page) })}`,
   ];
