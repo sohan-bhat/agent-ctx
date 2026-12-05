@@ -56,7 +56,8 @@ const LOOKS = [
 const CONFIG = Object.fromEntries(
   LOOKS.map((look, line) => [`line-${line}`, { color: look.color }]),
 );
-const MARGIN = { top: 10, right: 14, bottom: 0, left: 0 };
+const MARGIN = { top: 30, right: 14, bottom: 0, left: 0 };
+const NEAR = 9;
 const GLYPH = 7.2;
 const TALL = 14;
 const COMPACT = new Intl.NumberFormat("en-US", {
@@ -79,18 +80,19 @@ function seat(
   places: Place[][],
   plot: { x: number; y: number; width: number; height: number },
 ) {
-  const marks = places.flatMap((line, of) =>
-    line.flatMap((p, k) =>
-      k
-        ? [
-            { ...p, of },
-            { x: (p.x + line[k - 1].x) / 2, y: (p.y + line[k - 1].y) / 2, of },
-          ]
-        : [{ ...p, of }],
-    ),
+  const drawn = places.flatMap((line, of) =>
+    line.flatMap((p, k) => {
+      const from = line[k - 1] ?? p;
+      const parts = Math.max(1, Math.ceil(Math.hypot(p.x - from.x, p.y - from.y) / 3));
+      return Array.from({ length: parts }, (_, i) => ({
+        x: from.x + ((p.x - from.x) * (i + 1)) / parts,
+        y: from.y + ((p.y - from.y) * (i + 1)) / parts,
+        of,
+      }));
+    }),
   );
   const within = (box: Seat, by: number, line: number) =>
-    marks.filter(
+    drawn.filter(
       (p) =>
         p.of !== line &&
         p.x > box.left - by &&
@@ -112,15 +114,25 @@ function seat(
       .flatMap((rows) => {
         const wide = Math.max(...rows.map((row) => row.length)) * GLYPH;
         const tall = rows.length * TALL;
+        const right = end.x + NEAR;
+        const left = end.x - NEAR - wide;
+        const above = end.y - NEAR - tall;
+        const below = end.y + NEAR;
         return [
-          { left: end.x + 9, top: end.y - tall / 2, end: false },
-          { left: end.x - wide, top: end.y - 9 - tall, end: true },
-          { left: end.x + 9, top: end.y - tall - 1, end: false },
-          { left: end.x - wide, top: end.y - 20 - tall, end: true },
-          { left: end.x - wide / 2, top: end.y - 9 - tall, end: true },
-          { left: end.x + 9, top: end.y + 1, end: false },
-          { left: end.x - wide, top: end.y + 9, end: true },
-          { left: end.x - wide, top: end.y + 20, end: true },
+          { left: right, top: end.y - tall / 2, end: false },
+          { left: end.x - wide, top: above, end: true },
+          { left: right, top: end.y - tall - 1, end: false },
+          { left: end.x - wide / 2, top: above, end: true },
+          { left: right, top: end.y + 1, end: false },
+          { left: end.x - wide, top: below, end: true },
+          { left: end.x - wide / 2, top: below, end: true },
+          { left, top: end.y - tall - 1, end: true },
+          { left, top: end.y - tall / 2, end: true },
+          { left, top: end.y + 1, end: true },
+          { left: end.x - wide, top: above - 11, end: true },
+          { left: end.x - wide, top: below + 11, end: true },
+          { left: end.x, top: above, end: false },
+          { left: end.x, top: below, end: false },
         ].map((at) => ({ ...at, wide, tall, rows }));
       })
       .map((box, order) => ({
@@ -129,13 +141,14 @@ function seat(
           order / 20 +
           (box.left < plot.x + 2 ||
           box.left + box.wide > plot.x + plot.width + MARGIN.right ||
-          box.top < plot.y - MARGIN.top ||
+          box.top < plot.y - MARGIN.top + 1 ||
           box.top + box.tall > plot.y + plot.height - 2
             ? 1000
             : 0) +
-          within(box, 5, -1) +
-          within(box, 14, line) / 8,
-      }));
+          Math.min(within(box, 5, -1), 1) * 100 +
+          within(box, 14, line) / 30,
+      }))
+      .sort((a, z) => a.cost - z.cost);
   });
   const clash = (a: Seat, z: Seat) =>
     a.left < z.left + z.wide + 4 &&
