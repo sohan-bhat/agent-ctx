@@ -12,22 +12,6 @@ export interface Plan {
   ready: boolean;
 }
 
-export interface Weighed {
-  key: string;
-  name: string;
-  items: number;
-  chars: number;
-  start: number;
-  own: number;
-  newest: number;
-}
-
-export interface Weights {
-  projects: Weighed[];
-  rules: { items: number; chars: number };
-  now: number;
-}
-
 export const GONE = 'This page is no longer connected. Type the slash command memory in your agent to open the memory page again.';
 
 export const LABELS: Record<string, string> = { 'claude-code': 'Claude Code', cursor: 'Grok Build desktop', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build terminal', muse: 'Muse Code', 'claude-desktop': 'Claude Desktop' };
@@ -63,7 +47,6 @@ const agent = (id: string) => `/agents/${encodeURIComponent(id)}`;
 export const found = (): Promise<Found[]> => json<{ agents: Found[] }>('GET', '/agents').then((r) => r.agents);
 export const planFor = (id: string): Promise<Plan> => json<Plan>('GET', `${agent(id)}/plan`);
 export const write = (id: string, on: boolean, lines: string[]): Promise<{ connected: boolean }> => json('POST', agent(id), { on, lines });
-export const weights = (): Promise<Weights> => json<Weights>('GET', '/map');
 export const autoRules = (): Promise<boolean> => json<{ on: boolean }>('GET', '/auto-rules').then((r) => r.on);
 export const setAutoRules = (on: boolean): Promise<boolean> => json<{ on: boolean }>('POST', '/auto-rules', { on }).then((r) => r.on);
 
