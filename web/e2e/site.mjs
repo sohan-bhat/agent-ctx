@@ -3613,7 +3613,7 @@ async function calmed(b, site) {
       await page.waitForTimeout(900);
       const seen = await page.evaluate(() => ({ ...(window.__graph ?? { names: [], tall: [] }), running: document.querySelector('[data-site=graph]')?.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length ?? -1, file: performance.getEntriesByType('resource').filter((r) => /\/Graph-[\w-]+\.js$/.test(r.name)).length }));
       const short = seen.names.every((v) => parseFloat(v.split(' ')[1]) <= 0.4 && v.split(' ')[2] === '1');
-      if (reduced) check('with reduced motion the graph arrives with no animation', !!there && seen.names.every((v) => parseFloat(v.split(' ')[1]) <= 0.001) && seen.running === 0, `animations ${seen.names.join(', ') || 'none'}`);
+      if (reduced) check('with reduced motion the graph arrives with no animation', !!there && !seen.names.length && seen.running === 0, `animations ${seen.names.join(', ') || 'none'}`);
       else check('the code of the graph is asked for only when the section comes near, the section keeps one height when the graph arrives, and the graph arrives with one short fade at most and then rests', early.join() === '0,0' && !!there && seen.file === 1 && seen.tall.length === 1 && seen.names.length <= 1 && short && seen.running === 0, `${early[0]} marks and ${early[1]} requests before the scroll, ${seen.file} requests after, heights of ${seen.tall.join(' and ')} px, animations ${seen.names.join(', ') || 'none'}, ${seen.running} still running`);
     } finally {
       await ctx.close();
