@@ -3514,7 +3514,9 @@ async function graphed(b, site, w, h, scheme) {
     const right = (p, v) => !!v && p.line === String(v.i) && p.at === String(v.k) && p.text === want(v.i, v.k) && !!p.spot && Math.hypot(p.spot.x - v.x, p.spot.y - v.y) <= 1 && p.spot.r >= 4 && p.spot.r > rest && rest > 0 && rest <= 3;
     const told = (p, v) => `${p.text || 'no readout'}${v ? ` for ${want(v.i, v.k)}` : ''}, active mark ${p.spot ? `${p.spot.r} px` : 'missing'} for ${rest} px at rest`;
     const none = (p) => !p.line && !p.at && !p.text && !p.spot;
-    const spread = g ? [0.12, 0.3, 0.5, 0.7, 0.9].flatMap((fx) => [0.25, 0.5, 0.8].map((fy) => [g.plot.left + g.plot.width * fx, g.plot.top + g.plot.height * fy])).filter(([x, y]) => clear(x, y)) : [];
+    const grid = g ? [0.12, 0.3, 0.5, 0.7, 0.9].flatMap((fx) => [0.25, 0.5, 0.8].map((fy) => [g.plot.left + g.plot.width * fx, g.plot.top + g.plot.height * fy])) : [];
+    const beside = flat.filter((m) => m.k % 6 === 0 && m.k > 0).map((m) => [m.x + 1, m.y - 1]);
+    const spread = [...grid, ...beside].filter(([x, y]) => clear(x, y));
     if (!touch) {
       const still = await picked(page);
       const seen = [];
