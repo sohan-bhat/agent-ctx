@@ -31,7 +31,6 @@ const TABS = 'indent every Makefile with tabs';
 const AUTO = 'A rule in words you typed in a prompt is kept for all projects with no question.';
 const TYPING = /\bterminal\b/i;
 const sizes = (process.env.SIZES ?? '1440x900,390x664').split(',').filter(Boolean).map((s) => s.split('x').map(Number));
-const parts = (process.env.PARTS ?? 'fetch,page,map').split(',');
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok: !!ok });
@@ -225,6 +224,7 @@ async function run(b, w, h) {
     let s = await space(page);
     check(`${tag} the cards and the handoff of the store are on the page`, shown && all.length >= 7 && s.sheets === notes && s.frames === 2, `${s.sheets} sheets for ${notes} stored notes, ${s.frames} frames for the pending rules`);
     const stamp = ((await page.locator('[data-readout]').textContent().catch(() => '')) ?? '').trim();
+    check(`${tag} the memory page has no view switch`, (await page.locator('[aria-label="Views"]').count()) === 0);
     check(`${tag} the memory page keeps the time slider and the clock`, (await page.locator('[data-slot=slider]').count()) === 1 && /\d\d:\d\d$/.test(stamp), stamp);
     const names = await page.locator('[data-agent]').evaluateAll((list) => list.map((e) => e.getAttribute('data-agent')));
     check(`${tag} the agents of the memory show by product name`, names.join() === 'Claude Code,Grok Build desktop', names.join());
@@ -479,213 +479,6 @@ async function fetched(b) {
   }
 }
 
-const STOCK = [['ferry', 1], ['almanac', 2], ['compass', 1], ['tidepool', 3], ['quarry', 6], ['orchard', 2], ['loom', 9], ['kiln', 4], ['lantern', 14], ['harbor', 7]];
-const VERBS = ['Chart', 'Mend', 'Weigh', 'Sort', 'Label', 'Trim', 'Stack', 'Rinse', 'Carve', 'Fold', 'Braid', 'Polish', 'Gather', 'Measure'];
-const PARTS_OF = ['ledger', 'gate', 'rope', 'crate', 'lamp', 'shelf', 'valve', 'ramp', 'bell', 'hatch', 'winch', 'dial', 'crank', 'vane'];
-
-function stock() {
-  const calls = [];
-  for (const [name, cards] of STOCK) {
-    for (let k = 0; k < cards; k++) {
-      const part = PARTS_OF[(k * 3 + name.length) % PARTS_OF.length];
-      const why = (n) => `the ${name} crew found in round ${k + 1} that the ${part} log lost rows whenever two people saved within one minute, and the fix of pass ${n} keeps one writer per ${part} with a queue behind`;
-      calls.push(['checkpoint', { folder: `/work/${name}`, goal: `${VERBS[k]} the ${part} records of the ${name} crew, round ${k + 1}`, changed: [`src/${name}/${part}-${k}.ts`, `src/${name}/${part}-${k}-queue.ts`, `test/${name}/${part}-${k}.test.ts`], decisions: [`keep the ${part} table sorted by day because ${why(1)}`, `store each ${part} weight in grams because ${why(2)}`, `write the ${part} totals once per night because ${why(3)}`], dead_ends: [`a lock file per ${part} failed on the shared drive of the ${name} crew, since two machines held the same lock for a whole minute`], open: [`the ${part} export of round ${k + 1} still needs a column for the unit and a test with an empty day`], commands: [`npm test -- ${part}-${k}`, `npm run lint -- src/${name}`] }]);
-    }
-  }
-  calls.push(['handoff', { folder: '/work/harbor', goal: 'Finish the tide table for the harbor crew', done: 'The table loads and sorts by day', next: 'Add the spring tide rows and the test for a leap day', files: ['src/harbor/tide.ts'], check: 'npm test -- tide' }]);
-  return calls;
-}
-
-function post(server, pathname, body) {
-  return new Promise((done, fail) => {
-    const origin = `http://127.0.0.1:${server.port}`;
-    const r = request({ host: '127.0.0.1', port: server.port, method: 'POST', path: `/${server.token}/api${pathname}`, headers: { host: `127.0.0.1:${server.port}`, origin, 'content-type': 'application/json' } }, (res) => {
-      res.resume();
-      res.on('end', () => done(res.statusCode));
-    });
-    r.on('error', fail);
-    r.end(JSON.stringify(body));
-  });
-}
-
-const hex = (page, name) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim().toLowerCase(), name);
-
-const inked = (page, x, y, r = 7) =>
-  page.evaluate(
-    ([px, py, pr]) => {
-      const el = document.querySelector('[data-map] canvas');
-      const k = el.width / el.getBoundingClientRect().width;
-      const size = Math.max(2, Math.round(pr * 2 * k));
-      const data = el.getContext('2d').getImageData(Math.round((px - pr) * k), Math.round((py - pr) * k), size, size).data;
-      const seen = new Map();
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] !== 255) continue;
-        const c = `#${[data[i], data[i + 1], data[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-        seen.set(c, (seen.get(c) ?? 0) + 1);
-      }
-      return [...seen.entries()].filter(([, n]) => n >= 4).map(([c]) => c);
-    },
-    [x, y, r],
-  );
-
-const mapState = (page) =>
-  page.evaluate(() => {
-    const root = document.querySelector('[data-map]');
-    const el = root?.querySelector('canvas');
-    if (!root || !el) return null;
-    return { picked: root.getAttribute('data-picked'), layers: Number(root.getAttribute('data-layers')), draws: Number(el.dataset.draws ?? 0), cells: Number(el.dataset.cells ?? 0), line: root.querySelector('[data-map-line]')?.textContent?.trim() ?? '', width: el.width, css: el.getBoundingClientRect().width, dpr: devicePixelRatio, spots: window.__map?.spots() ?? [], grid: window.__map?.grid() ?? null, tile: window.__map?.tile() ?? 0, marks: window.__map?.marks() ?? null, ease: window.__map?.ease ?? 0, text: window.__text ?? -1 };
-  });
-
-async function mapped(b, w, h) {
-  const tag = `${w}x${h}`;
-  const touch = w < 600;
-  const dpr = touch ? 3 : 2;
-  const where = place();
-  const errors = [];
-  const seen = new Set();
-  let server = null;
-  let ctx = null;
-  try {
-    const saved = await agent(where, 'claude-code', stock());
-    server = await start(where);
-    const all = (await ask(server.port, `/${server.token}/api/map`)).text;
-    const empty = JSON.parse(all);
-    ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, hasTouch: touch, ...(engine === 'firefox' ? {} : { isMobile: touch }), colorScheme: 'dark' });
-    await ctx.addInitScript(() => {
-      window.__text = 0;
-      for (const name of ['fillText', 'strokeText']) {
-        const draw = CanvasRenderingContext2D.prototype[name];
-        CanvasRenderingContext2D.prototype[name] = function (...a) {
-          window.__text++;
-          return draw.apply(this, a);
-        };
-      }
-      document.addEventListener('securitypolicyviolation', (e) => console.error(`csp-violation ${e.effectiveDirective} ${e.blockedURI} ${JSON.stringify(e.sample)}`));
-    });
-    const page = await ctx.newPage();
-    page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
-    page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
-    await page.goto(server.base);
-    await ready(page);
-    const views = await page.locator('[aria-label=Views] [role=radio]').evaluateAll((list) => list.map((e) => `${e.textContent.trim()} ${e.getAttribute('aria-checked')}`));
-    await page.locator('[aria-label=Views] [role=radio]', { hasText: 'Map' }).click();
-    await page.waitForSelector('[data-map="1"] canvas[data-draws]', { timeout: 10000 });
-    await page.waitForTimeout(500);
-    let m = await mapState(page);
-    const order = [...empty.projects].filter((p) => p.chars > 0).sort((x, y) => y.newest - x.newest || y.chars - x.chars || (x.key < y.key ? -1 : 1));
-    const own = order.slice(0, 7);
-    const rest = order.slice(7);
-    const about = (chars) => {
-      const n = Math.round(chars / 4);
-      return `${n.toLocaleString()} ${n === 1 ? 'token' : 'tokens'} ${n === 1 ? 'is' : 'are'}`;
-    };
-    const lineOf = (p) => `About ${about(p.chars)} stored for ${p.name}, and about ${about(p.start)} handed to a new session there at the start.`;
-    check(`${tag} the memory page has the views Space and Map and the Space view comes first`, views.join() === 'Space true,Map false' && !(await page.locator('[aria-roledescription=space]').count()), views.join());
-    check(`${tag} ten stored projects give seven layers and one shared bottom layer, with the newest save on top and picked`, saved.filter(Boolean).length === stock().length && order.length === 10 && order[0].name === 'harbor' && m.layers === 8 && m.picked === own[0].key && m.spots.map((s) => s.key).join() === [...own.map((p) => p.key), 'rest'].join(), `${m.layers} layers for ${order.length} projects, ${m.spots.map((s) => s.key.replace('folder:', '')).join(' ')}`);
-    const least = Math.min(...m.spots.map((s) => s.tall));
-    const free = m.spots.filter((s) => s.tall > least + 0.01);
-    const rate = free.map((s) => s.tall / s.chars);
-    const floor = m.spots.filter((s) => s.tall <= least + 0.01);
-    check(`${tag} the thickness of a layer follows the stored tokens and a small project keeps a visible thickness`, free.length >= 5 && Math.max(...rate) / Math.min(...rate) < 1.001 && floor.length >= 1 && floor.every((s) => s.chars * rate[0] < least) && m.spots[7].chars === rest.reduce((n, p) => n + p.chars, 0) && least >= 2.5, m.spots.map((s) => `${s.tall.toFixed(1)} for ${s.chars}`).join(', '));
-    check(`${tag} the line under the picture names the picked project, the stored tokens and the tokens of a first prompt at four characters per token`, m.line === lineOf(own[0]) && own[0].start > 400, m.line);
-    check(`${tag} the canvas has one device pixel per pixel and a whole number of device pixels per cell`, m.dpr === dpr && Math.abs(m.width - m.css * dpr) <= 1 && Number.isInteger(m.grid.pitch) && m.grid.pitch >= 4 * dpr && m.cells > 800, `${m.width} px for ${m.css} CSS px at ${m.dpr}, a cell every ${m.grid.pitch} px, ${m.cells} cells`);
-
-    const quiet = m.draws;
-    await page.waitForTimeout(1200);
-    m = await mapState(page);
-    check(`${tag} nothing is drawn while nothing changes`, m.draws === quiet, `${quiet} draws, then ${m.draws} after 1.2 s`);
-    const box = await page.locator('[data-map] canvas').boundingBox();
-    const tap = async (s) => (touch ? page.touchscreen.tap(box.x + s.x, box.y + s.y) : page.mouse.click(box.x + s.x, box.y + s.y));
-    await tap(m.spots[1]);
-    await waitFor(async () => (await mapState(page)).picked === own[1].key, 2000);
-    await page.waitForTimeout(600);
-    const eased = await mapState(page);
-    await page.waitForTimeout(700);
-    m = await mapState(page);
-    check(`${tag} a press on a layer picks that project with an ease of at most 200 ms and then the drawing stops`, eased.picked === own[1].key && eased.line === lineOf(own[1]) && eased.draws >= quiet + 2 && m.draws === eased.draws && m.ease > 0 && m.ease <= 200, `${eased.draws - quiet} draws in an ease of ${m.ease} ms`);
-    await tap(m.spots[7]);
-    await waitFor(async () => (await mapState(page)).picked === 'rest', 2000);
-    m = await mapState(page);
-    check(`${tag} the bottom layer stands for the three oldest projects`, m.picked === 'rest' && m.line === `About ${about(rest.reduce((n, p) => n + p.chars, 0))} stored for the 3 oldest projects.`, m.line);
-
-    const radios = page.locator('[aria-label="Projects in the memory map"] [role=radio]');
-    await radios.first().focus();
-    const walked = [(await mapState(page)).picked];
-    for (let k = 1; k < 8; k++) {
-      await page.keyboard.press('ArrowDown');
-      await page.waitForTimeout(120);
-      walked.push((await mapState(page)).picked);
-    }
-    const ring = await page.evaluate(() => getComputedStyle(document.querySelector('[data-map] #space')).outlineStyle);
-    check(`${tag} the arrow keys reach every layer and the picture has a focus ring`, (await radios.count()) === 8 && walked.join() === [...own.map((p) => p.key), 'rest'].join() && ring === 'solid', `${walked.map((k) => k.replace('folder:', '')).join(' ')}, outline ${ring}`);
-    await radios.first().focus();
-    await page.waitForTimeout(500);
-
-    const table = await page.locator('[data-map] table tbody tr').evaluateAll((list) => list.map((tr) => [...tr.children].map((c) => c.textContent.trim()).join('|')));
-    const wanted = order.map((p) => `${p.name}|${Math.round(p.chars / 4).toLocaleString()}|${Math.round(p.start / 4).toLocaleString()}`);
-    check(`${tag} a table for screen readers holds the stored tokens and the start tokens of every project`, table.slice(0, -1).join() === wanted.join() && table.at(-1) === 'Active rules for all projects|0', table.slice(0, 3).join(' '));
-
-    const bare = await mapState(page);
-    const texts0 = bare.text;
-    check(`${tag} with no active rule for all projects no blue tile floats above the stack`, empty.rules.chars === 0 && bare.tile === 0 && !bare.marks.blue);
-    const rule = async (text) => {
-      await menu(page, 'Rules');
-      await page.getByRole('textbox', { name: 'New rule' }).fill(text);
-      await page.getByRole('button', { name: 'Add', exact: true }).click();
-      await page.locator('[data-rule]', { hasText: text }).waitFor({ timeout: 4000 });
-      await shut(page);
-    };
-    await rule('run the linter before each push');
-    await waitFor(async () => (await mapState(page)).tile > 0, 8000);
-    const small = await mapState(page);
-    await rule('write every date in ISO form and name each branch after the ticket that asked for the change');
-    await rule('squash the commits before a merge and keep the subject line under fifty characters');
-    await waitFor(async () => (await mapState(page)).tile > small.tile, 8000);
-    m = await mapState(page);
-    const ruled = JSON.parse((await ask(server.port, `/${server.token}/api/map`)).text);
-    check(`${tag} the blue tile appears with the first active rule for all projects and grows with the tokens of those rules`, small.tile > 0 && m.tile > small.tile && ruled.rules.items === 3, `${small.tile.toFixed(1)} cells, then ${m.tile.toFixed(1)} cells for ${Math.round(ruled.rules.chars / 4)} tokens`);
-
-    for (const scheme of ['dark', 'light']) {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.waitForTimeout(500);
-      m = await mapState(page);
-      const [blue, pink] = [await hex(page, '--agent-1'), await hex(page, '--save')];
-      const at = (mark) => (mark ? inked(page, mark.x, mark.y) : []);
-      const got = { tile: await at(m.marks.blue), save: await at(m.marks.pink), band: await at(m.marks.band), plain: await at(m.spots[3]) };
-      check(`${tag} ${scheme} the tiles and the band of the picked layer carry the blue and the pink of the page`, got.tile.includes(blue) && got.save.includes(pink) && got.band.includes(blue) && !got.band.includes(pink) && got.plain.length > 0 && !got.plain.includes(blue) && !got.plain.includes(pink), `${JSON.stringify(got)} for blue ${blue} and pink ${pink}`);
-      for (const text of await texts(page)) seen.add(text);
-      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `map-${tag}-${scheme}.png`) });
-    }
-    const share = ruled.projects.find((p) => p.key === own[0].key);
-    m = await mapState(page);
-    check(`${tag} the band of the picked layer has the share that the notes of the project add to a first prompt`, Math.abs(m.spots[0].share - share.own / share.chars) < 1e-9 && share.own < share.start && share.own > 0, `${(m.spots[0].share * 100).toFixed(1)} percent, ${share.own} of ${share.chars} characters, ${share.start} characters in the whole first prompt`);
-
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    await page.waitForTimeout(400);
-    const still = (await mapState(page)).draws;
-    await tap(m.spots[2]);
-    await waitFor(async () => (await mapState(page)).picked === own[2].key, 2000);
-    await page.waitForTimeout(500);
-    m = await mapState(page);
-    check(`${tag} with reduced motion a pick is drawn once`, m.picked === own[2].key && m.draws === still + 1, `${m.draws - still} draws`);
-    check(`${tag} no word and no number is drawn inside the canvas`, texts0 === 0 && m.text === 0 && m.draws > 8, `${m.text} text calls in ${m.draws} draws`);
-    const o = await overflow(page);
-    check(`${tag} the map view is no wider than the screen`, o.scroll <= 0 && !o.wide.length, JSON.stringify(o));
-    const words = [...seen];
-    const bad = words.filter((text) => PRONOUN.test(text) || MARKS.test(text) || TYPING.test(text));
-    check(`${tag} the map view has no word it, no dash, no semicolon, no parenthesis and no terminal`, words.length > 20 && !bad.length, bad.join(' | '));
-    await page.locator('[aria-label=Views] [role=radio]', { hasText: 'Space' }).click();
-    await ready(page);
-    const s = await space(page);
-    check(`${tag} the Space view comes back with the stored notes`, s.sheets > 10 && !(await page.locator('[data-map]').count()), `${s.sheets} sheets`);
-    check(`${tag} the map view has no console error`, !errors.length, errors.join(' | '));
-  } finally {
-    if (ctx) await ctx.close();
-    if (server && server.child.exitCode === null) server.child.kill('SIGTERM');
-    rmSync(where.dir, { recursive: true, force: true });
-  }
-}
-
 if (!existsSync(path.join(FILES, 'index.html'))) {
   console.log(`No built page was found in ${FILES}. Run npm --prefix web run build:local first.`);
   process.exit(1);
@@ -693,21 +486,16 @@ if (!existsSync(path.join(FILES, 'index.html'))) {
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const b = await browser();
 try {
-  if (parts.includes('fetch')) {
-    try {
-      await fetched(b);
-    } catch (e) {
-      check('the fetch path runs to the end', false, String(e?.message ?? e).split('\n')[0]);
-    }
+  try {
+    await fetched(b);
+  } catch (e) {
+    check('the fetch path runs to the end', false, String(e?.message ?? e).split('\n')[0]);
   }
   for (const [w, h] of sizes) {
-    for (const [part, go] of [['page', run], ['map', mapped]]) {
-      if (!parts.includes(part)) continue;
-      try {
-        await go(b, w, h);
-      } catch (e) {
-        check(`${w}x${h} ${part} runs to the end`, false, String(e?.message ?? e).split('\n')[0]);
-      }
+    try {
+      await run(b, w, h);
+    } catch (e) {
+      check(`${w}x${h} runs to the end`, false, String(e?.message ?? e).split('\n')[0]);
     }
   }
 } finally {
