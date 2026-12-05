@@ -161,6 +161,7 @@ const tok = (n) => `${n.toLocaleString('en-US')} tokens`;
 const parts = (r, k) => [`${r.guess ? '~' : ''}${share(k ? r.without : r.with)}`, `${r.guess && r.tokens[k] ? '~' : ''}${tok(r.tokens[k])}`];
 const SOURCES = MEASURED.sources ?? [];
 const GRAPHED = [[1440, 900], [390, 664], [320, 640]];
+const WIDTHS = [320, 344, 360, 375, 393, 412, 430, 480, 540, 600, 660, 720, 1024, 1920];
 const GRAPH = 'Tasks finished per token';
 const AXES = ['tasks finished', 'tokens used'];
 const HEARD = ['Setup', 'Tasks finished', 'Tokens per finished task', 'Efficiency'];
@@ -3458,10 +3459,11 @@ async function graphed(b, site, w, h, scheme) {
     const reach = (t, m) => Math.hypot(Math.max(t.left - m.x, 0, m.x - t.right), Math.max(t.top - m.y, 0, m.y - t.bottom));
     const ends = SOURCES.map((s, i) => ({ name: s.name, tag: tags.filter((t) => t.name === String(i)), end: g?.lines[i]?.marks.at(-1) })).map((v) => ({ ...v, gap: v.tag.length === 1 && v.end ? reach(v.tag[0], v.end) : Infinity }));
     const covered = flat.filter((m) => tags.some((t) => m.x > t.left - 1 && m.x < t.right + 1 && m.y > t.top - 1 && m.y < t.bottom + 1));
+    const struck = (g?.lines ?? []).flatMap((l) => l.curve).filter(([x, y]) => tags.some((t) => x > t.left && x < t.right && y > t.top && y < t.bottom));
     say(
-      'the name of each setup stands once at the end of that line as a direct label and lies over no mark of any line',
-      () => tags.length === 3 && ends.every((v) => v.tag.length === 1 && v.tag[0].said === v.name && v.gap >= 2 && v.gap <= 24) && !covered.length,
-      () => `${ends.map((v) => `${v.name} ${v.tag.length} times ${px(v.gap)} px from the last mark`).join(', ')}, ${covered.length} marks under a name`,
+      'the name of each setup stands once at the end of that line as a direct label and lies over no mark and no curve of any line',
+      () => tags.length === 3 && ends.every((v) => v.tag.length === 1 && v.tag[0].said === v.name && v.gap >= 2 && v.gap <= 24) && !covered.length && !struck.length,
+      () => `${ends.map((v) => `${v.name} ${v.tag.length} times ${px(v.gap)} px from the last mark`).join(', ')}, ${covered.length} marks and ${struck.length} curve points under a name`,
     );
     const due = [...AXES, ...SOURCES.map((s) => s.name)];
     const words = (g?.texts ?? []).map((t) => t.said);
@@ -3590,6 +3592,44 @@ async function graphed(b, site, w, h, scheme) {
       if (cdp) say('a finger that slides up over the plot scrolls the page as on any other part', () => g.touch === 'pan-y' && swept.y - still.y >= 100 && swept.x === 0, () => `touch action ${g.touch}, page moved ${swept.y - still.y} px down and ${swept.x} px sideways`);
       say('the page with the touched graph has no accessibility violation', () => g.lines.length === 3 && !hits.length, () => hits.slice(0, 4).join(' | '));
     }
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function seated(b, site) {
+  const { ctx, page } = await context(b, { w: 320, h: 900, scheme: 'dark' });
+  try {
+    await page.goto(site.url);
+    await ready(page);
+    const bad = [];
+    for (const w of WIDTHS) {
+      await page.setViewportSize({ width: w, height: 900 });
+      for (let i = 0; i < 2; i++) {
+        await page.evaluate(() => document.fonts.ready.then(() => document.querySelector('[data-site=plot]')?.scrollIntoView({ block: 'center' })));
+        await waitFor(() => page.evaluate(() => document.querySelectorAll('[data-site=graph] [data-site=name]').length > 0), 8000);
+        await page.waitForTimeout(450);
+      }
+      const g = await plotted(page);
+      const tags = (g?.texts ?? []).filter((t) => t.name !== null);
+      const spots = [...(g?.lines ?? []).flatMap((l) => l.marks.map((m) => [m.x, m.y])), ...(g?.lines ?? []).flatMap((l) => l.curve)];
+      const faults = [];
+      SOURCES.forEach((s, i) => {
+        const tag = tags.filter((t) => t.name === String(i));
+        const end = g?.lines[i]?.marks.at(-1);
+        if (tag.length !== 1 || tag[0].said !== s.name || !end) return faults.push(`${s.name} ${tag.length} times`);
+        const t = tag[0];
+        const gap = Math.hypot(Math.max(t.left - end.x, 0, end.x - t.right), Math.max(t.top - end.y, 0, end.y - t.bottom));
+        if (gap < 2 || gap > 24) faults.push(`${s.name} ${Math.round(gap)} px from the last mark`);
+        const hit = spots.filter(([x, y]) => x > t.left && x < t.right && y > t.top && y < t.bottom).length;
+        if (hit) faults.push(`${s.name} over ${hit} points of a line`);
+        if (t.left < g.part.left - 0.5 || t.right > g.part.right + 0.5 || t.top < g.plot.top - 0.5 || t.bottom > g.plot.bottom + 0.5) faults.push(`${s.name} outside the plot`);
+        const other = (g?.texts ?? []).filter((z) => z !== t && !z.readout && t.left < z.right - 0.5 && z.left < t.right - 0.5 && t.top < z.bottom - 0.5 && z.top < t.bottom - 0.5).map((z) => z.said);
+        if (other.length) faults.push(`${s.name} over ${other.join(' and ')}`);
+      });
+      if (!g || faults.length) bad.push(`${w} px ${g ? faults.join(', ') : 'no plot'}`);
+    }
+    check(`at ${WIDTHS.length} widths from ${WIDTHS[0]} to ${WIDTHS.at(-1)} px each name stands once next to the end of that line, inside the plot, over no mark, no curve and no other text`, !bad.length, bad.join(' | ') || `${WIDTHS.join(', ')} px`);
   } finally {
     await ctx.close();
   }
@@ -3764,6 +3804,7 @@ try {
   await run('graph walk', async () => {
     sourced();
     for (const scheme of schemes) for (const [w, h] of GRAPHED) await graphed(b, plain, w, h, scheme);
+    await seated(b, plain);
     await calmed(b, plain);
   });
 
