@@ -257,7 +257,19 @@ function Chart({
           axisLine={{ stroke: "var(--input)" }}
           height={46}
         >
-          <Label value="tokens used" position="insideBottomRight" offset={6} />
+          <Label
+            content={({ viewBox }) =>
+              viewBox && "width" in viewBox ? (
+                <text
+                  x={viewBox.x + viewBox.width}
+                  y={viewBox.y + viewBox.height - 6}
+                  textAnchor="end"
+                >
+                  tokens used
+                </text>
+              ) : null
+            }
+          />
         </XAxis>
         <YAxis
           type="number"
@@ -332,7 +344,7 @@ export default function Graph({ sources }: { sources: Source[] }) {
     );
     pick(best);
   };
-  const last = sources[0].points.length - 1;
+  const last = (sources[0]?.points.length ?? 1) - 1;
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
     const from = spot ?? { line: 0, at: last };
     const steps: Record<string, Spot> = {
@@ -353,6 +365,7 @@ export default function Graph({ sources }: { sources: Source[] }) {
     });
   };
   const point = spot && sources[spot.line].points[spot.at];
+  if (!sources.length) return null;
   return (
     <div
       className="site-plot"
@@ -368,8 +381,13 @@ export default function Graph({ sources }: { sources: Source[] }) {
         if (e.pointerType === "mouse" && document.activeElement !== e.currentTarget)
           pick(null);
       }}
-      onFocus={() => setSpot((was) => was ?? { line: 0, at: last })}
-      onBlur={() => pick(null)}
+      onFocus={(e) => {
+        if (e.target === e.currentTarget)
+          setSpot((was) => was ?? { line: 0, at: last });
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) pick(null);
+      }}
       onKeyDown={move}
     >
       <div className="site-plot-top num">
@@ -377,7 +395,7 @@ export default function Graph({ sources }: { sources: Source[] }) {
         <output data-site="readout">
           {spot && point ? (
             <>
-              <span>{sources[spot.line].name}</span>{" "}
+              <span translate="no">{sources[spot.line].name}</span>{" "}
               <span>{`${point[1]} ${point[1] === 1 ? "task" : "tasks"}`}</span>{" "}
               <span>{`${compact(point[0])} tokens`}</span>
             </>

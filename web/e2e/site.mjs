@@ -3556,6 +3556,10 @@ async function graphed(b, site, w, h, scheme) {
       await page.touchscreen.tap(tx, ty);
       await page.waitForTimeout(120);
       const tapped = [nearest(tx, ty), await picked(page)];
+      const [ux, uy] = spread.find(([x, y]) => nearest(x, y).i !== tapped[0].i) ?? [0, 0];
+      await page.touchscreen.tap(ux, uy);
+      await page.waitForTimeout(120);
+      const again = [nearest(ux, uy), await picked(page)];
       const row = g ? g.plot.top + g.plot.height * 0.55 : 0;
       const [x0, x1] = g ? [g.plot.left + g.plot.width * 0.25, g.plot.left + g.plot.width * 0.8] : [0, 0];
       let slid = [null, await picked(page)];
@@ -3575,9 +3579,9 @@ async function graphed(b, site, w, h, scheme) {
         swept = await picked(page);
       }
       say(
-        'a finger on the plot picks the nearest point and shows the readout of that point, a finger that slides sideways moves the readout along and never moves the page sideways, and the readout lies over no other text',
-        () => none(still) && right(tapped[1], tapped[0]) && (!cdp || (right(slid[1], slid[0]) && (slid[0].i !== tapped[0].i || slid[0].k !== tapped[0].k))) && slid[1].x === 0 && slid[1].y === still.y && !packed.length,
-        () => `tap ${told(tapped[1], tapped[0])}, slide ${slid[0] ? told(slid[1], slid[0]) : 'left out without the touch pipe of Chrome'}, page at ${slid[1].x} and ${slid[1].y} px for 0 and ${still.y} px, ${packed.slice(0, 3).join(', ') || 'no text over another'}`,
+        'a finger on the plot picks the nearest point and shows the readout of that point, a second tap on another line moves the readout there, a finger that slides sideways moves the readout along and never moves the page sideways, and the readout lies over no other text',
+        () => none(still) && right(tapped[1], tapped[0]) && right(again[1], again[0]) && (!cdp || (right(slid[1], slid[0]) && (slid[0].i !== tapped[0].i || slid[0].k !== tapped[0].k))) && slid[1].x === 0 && slid[1].y === still.y && !packed.length,
+        () => `tap ${told(tapped[1], tapped[0])}, second tap ${told(again[1], again[0])}, slide ${slid[0] ? told(slid[1], slid[0]) : 'left out without the touch pipe of Chrome'}, page at ${slid[1].x} and ${slid[1].y} px for 0 and ${still.y} px, ${packed.slice(0, 3).join(', ') || 'no text over another'}`,
       );
       if (cdp) say('a finger that slides up over the plot scrolls the page as on any other part', () => g.touch === 'pan-y' && swept.y - still.y >= 100 && swept.x === 0, () => `touch action ${g.touch}, page moved ${swept.y - still.y} px down and ${swept.x} px sideways`);
       say('the page with the touched graph has no accessibility violation', () => g.lines.length === 3 && !hits.length, () => hits.slice(0, 4).join(' | '));

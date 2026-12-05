@@ -1045,6 +1045,7 @@ const TESTED = MEASURED as {
   }[];
   sources: Source[];
 };
+const SOURCES = TESTED.sources ?? [];
 const Plot = lazy(() => import("@/views/Graph"));
 
 function Jobs({
@@ -1165,7 +1166,7 @@ function Graph() {
       <h2>Tasks finished per token</h2>
       {near ? (
         <Suspense fallback={rest}>
-          <Plot sources={TESTED.sources} />
+          <Plot sources={SOURCES} />
         </Suspense>
       ) : (
         rest
@@ -1181,9 +1182,11 @@ function Graph() {
             </tr>
           </thead>
           <tbody>
-            {TESTED.sources.map((source) => (
+            {SOURCES.map((source) => (
               <tr key={source.name}>
-                <th scope="row">{source.name}</th>
+                <th scope="row" translate="no">
+                  {source.name}
+                </th>
                 <td>{`${source.finished[0]} of ${source.finished[1]} tasks`}</td>
                 <td>
                   {source.tokens === null
@@ -1225,7 +1228,7 @@ function Site() {
         </div>
         <Demo />
         <Tested />
-        <Graph />
+        {SOURCES.length ? <Graph /> : null}
         <section className="site-column site-faq" data-site="faq">
           <h2 id="faq">FAQ</h2>
           {FAQ.map(([question, answer]) => (

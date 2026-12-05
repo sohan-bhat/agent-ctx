@@ -454,7 +454,8 @@
   }
 }
 
-.site-tested h2 {
+.site-tested h2,
+.site-graph h2 {
   text-wrap: balance;
 }
 
@@ -573,6 +574,12 @@
   outline-offset: 6px;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .site-plot[role] {
+    cursor: crosshair;
+  }
+}
+
 .site-plot-top {
   display: flex;
   align-items: flex-end;
@@ -616,6 +623,10 @@
 @container graph (min-width: 30rem) {
   .site-plot {
     --top: 1.125rem;
+  }
+
+  .site-plot-top {
+    padding-right: 14px;
   }
 
   .site-plot output > :first-child {
