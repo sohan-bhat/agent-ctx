@@ -164,7 +164,7 @@ const GRAPHED = [[1440, 900], [390, 664], [320, 640]];
 const GRAPH = 'Tasks finished per token';
 const AXES = ['tasks finished', 'tokens used'];
 const HEARD = ['Setup', 'Tasks finished', 'Tokens per finished task', 'Efficiency'];
-const compact = (n) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const compact = (n) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 }).format(n);
 const tasked = (n) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
 const ASKED = 'Which agents work with agent-ctx?';
 const ROOM_ASKED = 'Does the memory fill the context window of an agent?';
@@ -3291,7 +3291,7 @@ const plotted = (page) =>
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
       const said = node.textContent.trim();
-      if (!said || el.closest('style') || !shown(el)) continue;
+      if (!said || el.closest('style, [data-site=name]') || !shown(el)) continue;
       if (!el.closest('[data-site=plot]')) {
         loose.push(`${el.closest('h2') ? 'H2' : el.tagName} ${said}`);
         continue;
@@ -3302,6 +3302,12 @@ const plotted = (page) =>
       const r = drawn ? el.getBoundingClientRect() : range.getBoundingClientRect();
       const cs = getComputedStyle(el);
       texts.push({ said, ink: drawn ? cs.fill : cs.color, family: cs.fontFamily, figures: cs.fontVariantNumeric, size: parseFloat(cs.fontSize), left: r.left, right: r.right, top: r.top, bottom: r.bottom, name: el.closest('[data-site=name]')?.getAttribute('data-line') ?? null, readout: !!el.closest('[data-site=readout]') });
+    }
+    for (const el of plot.querySelectorAll('[data-site=name]')) {
+      const rows = [...el.querySelectorAll('tspan')].map((row) => row.textContent.trim());
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      texts.push({ said: rows.length ? rows.join(' ') : el.textContent.trim(), ink: cs.fill, family: cs.fontFamily, figures: cs.fontVariantNumeric, size: parseFloat(cs.fontSize), left: r.left, right: r.right, top: r.top, bottom: r.bottom, name: el.getAttribute('data-line'), readout: false });
     }
     const ids = [...new Set([...plot.querySelectorAll('[data-site=point]')].map((e) => e.dataset.line))].sort();
     const lines = ids.map((line) => {
@@ -3368,7 +3374,7 @@ const plotted = (page) =>
       touch: getComputedStyle(plot).touchAction,
       running: part.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
       endless: all.filter((e) => getComputedStyle(e).animationIterationCount.includes('infinite')).length,
-      spoken: quiet ? { hidden: !!quiet.closest('.sr-only') && at(quiet).width <= 2, heads: [...quiet.querySelectorAll('thead th')].map((th) => `${th.textContent.trim()} ${th.getAttribute('scope')}`), rows: [...quiet.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent.trim())), led: [...quiet.querySelectorAll('tbody tr')].every((tr) => tr.firstElementChild?.tagName === 'TH' && tr.firstElementChild.getAttribute('scope') === 'row') } : null,
+      spoken: quiet ? { hidden: !!quiet.closest('.sr-only') && at(quiet.closest('.sr-only')).width <= 2, heads: [...quiet.querySelectorAll('thead th')].map((th) => `${th.textContent.trim()} ${th.getAttribute('scope')}`), rows: [...quiet.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent.trim())), led: [...quiet.querySelectorAll('tbody tr')].every((tr) => tr.firstElementChild?.tagName === 'TH' && tr.firstElementChild.getAttribute('scope') === 'row') } : null,
     };
   });
 
@@ -3447,10 +3453,11 @@ async function graphed(b, site, w, h, scheme) {
     const tags = (g?.texts ?? []).filter((t) => t.name !== null);
     const reach = (t, m) => Math.hypot(Math.max(t.left - m.x, 0, m.x - t.right), Math.max(t.top - m.y, 0, m.y - t.bottom));
     const ends = SOURCES.map((s, i) => ({ name: s.name, tag: tags.filter((t) => t.name === String(i)), end: g?.lines[i]?.marks.at(-1) })).map((v) => ({ ...v, gap: v.tag.length === 1 && v.end ? reach(v.tag[0], v.end) : Infinity }));
+    const covered = flat.filter((m) => tags.some((t) => m.x > t.left - 1 && m.x < t.right + 1 && m.y > t.top - 1 && m.y < t.bottom + 1));
     say(
-      'the name of each setup stands once at the end of that line as a direct label',
-      () => tags.length === 3 && ends.every((v) => v.tag.length === 1 && v.tag[0].said === v.name && v.gap >= 2 && v.gap <= 24),
-      () => ends.map((v) => `${v.name} ${v.tag.length} times ${px(v.gap)} px from the last mark`).join(', '),
+      'the name of each setup stands once at the end of that line as a direct label and lies over no mark of any line',
+      () => tags.length === 3 && ends.every((v) => v.tag.length === 1 && v.tag[0].said === v.name && v.gap >= 2 && v.gap <= 24) && !covered.length,
+      () => `${ends.map((v) => `${v.name} ${v.tag.length} times ${px(v.gap)} px from the last mark`).join(', ')}, ${covered.length} marks under a name`,
     );
     const due = [...AXES, ...SOURCES.map((s) => s.name)];
     const words = (g?.texts ?? []).map((t) => t.said);
