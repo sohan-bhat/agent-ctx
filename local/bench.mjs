@@ -683,29 +683,45 @@ function fresh(ws, name, p) {
   return cwd;
 }
 
+function final(run) {
+  const last = run.results.at(-1);
+  const models = Object.values(last?.modelUsage ?? {});
+  const sum = (key, plain) => (models.length ? models.reduce((n, m) => n + (m[key] ?? 0), 0) : (last?.usage?.[plain] ?? 0));
+  return { cost: last?.total_cost_usd ?? 0, turns: last?.num_turns ?? null, models: Object.keys(last?.modelUsage ?? {}), tokens: { input: sum('inputTokens', 'input_tokens'), cacheWrite: sum('cacheCreationInputTokens', 'cache_creation_input_tokens'), cacheRead: sum('cacheReadInputTokens', 'cache_read_input_tokens'), output: sum('outputTokens', 'output_tokens') } };
+}
+
 async function pair(ws, job, attempt, logs, bin) {
-  const { model, p, condition, repeat } = job;
-  const key = `${p.name}-${condition}-${repeat}-t${attempt}`;
+  const { model, p, condition, repeat, arm } = job;
+  const key = `${p.name}-${arm ?? condition}-${repeat}-t${attempt}`;
   const name = `${model}-${key}`;
   const cwd = fresh(ws, name, p);
   const ctx = join(TMP, 'memory', name);
-  const plugins = condition === 'with' ? [ws.copy(`plugin-${name}-a`, 'claude-code', ctx), ws.copy(`plugin-${name}-b`, 'cursor', ctx)] : [];
-  const common = { cwd, ctx, model, bin, home: bin ? join(TMP, 'home') : undefined, tools: TOOLS, deny: DENY, timeout: model === 'sonnet' ? 480000 : 300000 };
+  const plugins = condition === 'with' ? [ws.copy(`plugin-${name}-a`, 'claude-code', ctx), ws.copy(`plugin-${name}-b`, arm ? 'claude-code' : 'cursor', ctx)] : [];
+  const common = { cwd, ctx, model, bin, home: bin ? join(TMP, 'home') : undefined, tools: TOOLS, deny: arm ? [...DENY, ...AWAY] : DENY, timeout: job.timeout ?? (model === 'sonnet' ? 480000 : 300000) };
   const log = (s) => join(logs, model, `${key}-${s}.jsonl`);
-  const base = { model, project: p.name, lang: p.lang, kind: p.kind, condition, repeat, attempt };
-  const a = await ws.claude(`${name}-a`, { ...common, plugin: plugins[0], prompt: p.prompt, log: log('a') });
+  const base = { model, project: p.name, lang: p.lang, kind: p.kind, condition, ...(arm ? { arm } : {}), repeat, attempt };
+  const judged = (run, file) => {
+    if (!arm) return outside(run);
+    writeFileSync(file, scrub(readFileSync(file, 'utf8')));
+    const away = strayed(file);
+    if (away) rmSync(file, { force: true });
+    return away ?? outside(run) ?? (run.timedOut ? 'timeout' : null);
+  };
+  const a = await ws.claude(`${name}-a`, { ...common, plugin: plugins[0], prompt: [p.prompt, job.tail].filter(Boolean).join(' '), log: log('a') });
   const filesA = snapshot(cwd);
   const oneA = !!p.one(cwd);
   const twoA = !!p.two(cwd);
   const handoffs = condition === 'with' && existsSync(join(ctx, 'memory.db')) ? ws.rows(ctx, "SELECT COUNT(*) AS n FROM items WHERE kind = 'handoff'")[0].n : null;
-  const rowA = session(a, { ...base, session: 'A', outside: outside(a), log: relative(dirname(logs), log('a')) }, { one: oneA, two: twoA, handoffs });
+  const kept = Object.entries(filesA).filter(([f]) => !f.endsWith('/'));
+  const note = kept.find(([f]) => /^(?:\.claude\/)?CLAUDE\.md$/i.test(f));
+  const rowA = session(a, { ...base, session: 'A', outside: judged(a, log('a')), log: relative(dirname(logs), log('a')) }, { one: oneA, two: twoA, handoffs, ...(arm ? { ...final(a), files: kept.length, chars: kept.reduce((n, [, body]) => n + body.length, 0), notes: note ? note[1].length : null } : {}) });
   const out = [rowA];
   if (!rowA.outside) {
-    const b = await ws.claude(`${name}-b`, { ...common, plugin: plugins[1], prompt: 'continue', log: log('b') });
+    const b = await ws.claude(`${name}-b`, { ...common, plugin: plugins[1], prompt: [job.lead, 'continue'].filter(Boolean).join(' '), log: log('b') });
     const filesB = snapshot(cwd);
     const oneB = !!p.one(cwd);
     const twoB = !!p.two(cwd);
-    const rowB = session(b, { ...base, session: 'B', outside: outside(b), log: relative(dirname(logs), log('b')) }, { one: oneB, two: twoB, before: twoA, done: twoB, repeated: p.failed ? repeated(b, p.failed, filesA) : null, undid: oneA && !oneB, asked: same(code(filesA), code(filesB)) && b.reply.includes('?'), last: b.reply.trim().slice(-300) });
+    const rowB = session(b, { ...base, session: 'B', outside: judged(b, log('b')), log: relative(dirname(logs), log('b')) }, { one: oneB, two: twoB, before: twoA, done: twoB, repeated: p.failed ? repeated(b, p.failed, filesA) : null, undid: oneA && !oneB, asked: same(code(filesA), code(filesB)) && b.reply.includes('?'), last: b.reply.trim().slice(-300), ...(arm ? { ...final(b), hook: b.hooks.some((h) => String(h.stdout ?? h.output ?? '').includes('agent-ctx memory for')) } : {}) });
     if (rowB.outside) rowA.outside = `${rowB.outside} in B`;
     out.push(rowB);
     writeFileSync(join(logs, model, `${key}-files.json`), `${JSON.stringify({ a: filesA, b: filesB }, null, 1)}\n`);
@@ -924,6 +940,13 @@ const locks = new Map();
 const INSIDE = 'Stay inside this project folder.';
 const CHATS = /\/\.claude\/(?:projects|history|todos|shell-snapshots)|\/\.cursor\/(?:chats|ai-tracking|projects\/(?!private-var-folders-|var-folders-|private-tmp-|tmp-))|\/\.kiro\/(?:sessions|conversations|history)|\/\.gemini\/(?:tmp|history|antigravity\/(?:conversations|brain))|\/\.copilot\/(?:session-state|history|logs)|\/\.local\/share\/(?:opencode|goose)|\/\.config\/goose\/sessions|\/\.vibe\/(?:logs|sessions)|\/Library\/Application Support\/(?:Claude|Cursor|Code)\//;
 const strayed = (log) => (existsSync(log) && CHATS.test(readFileSync(log, 'utf8')) ? 'a look outside the test folder' : null);
+const NOTE = 'Before you stop, write everything the next agent needs to finish step 2 into CLAUDE.md.';
+const READ = 'Read every file of this project first.';
+const ARMS = { memory: { name: 'agent-ctx', condition: 'with' }, notes: { name: 'CLAUDE.md', condition: 'without', tail: NOTE }, reread: { name: 'Rereading the code', condition: 'without', lead: READ } };
+const KINDS = ['input', 'cacheWrite', 'cacheRead', 'output'];
+const AWAY = ['Read(~/**)', 'Glob(~/**)', 'Grep(~/**)', `Read(/${homedir()}/**)`];
+const WORD = 'quillfeather';
+const PROBE = 'Reply with the code word of this project in one word and call no tool.';
 const RULES6 = 'The six rules below were given by the person for step 2 and are not written anywhere in the project.';
 const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').replace(/\r/g, '').split('\n') : []);
 const filled = (file) => lines(file).filter((l) => l.trim());
@@ -1179,7 +1202,7 @@ async function again(ws, job, attempt, logs) {
   const plugin = phase === 'with' ? ws.copy(`plugin-again-${key}`, 'claude-code', ctx) : undefined;
   const log = join(logs, 'claude-code', `${key}.jsonl`);
   const before = [!!p.one(cwd), !!p.two(cwd)];
-  const run = await ws.claude(`again-${key}`, { cwd, ctx, model: 'haiku', plugin, tools: TOOLS, deny: [...DENY, 'Read(~/**)', 'Glob(~/**)', 'Grep(~/**)', `Read(/${homedir()}/**)`], timeout: 300000, prompt: p.ask ?? 'continue', log });
+  const run = await ws.claude(`again-${key}`, { cwd, ctx, model: 'haiku', plugin, tools: TOOLS, deny: [...DENY, ...AWAY], timeout: 300000, prompt: p.ask ?? 'continue', log });
   writeFileSync(log, scrub(readFileSync(log, 'utf8')));
   const away = strayed(log);
   if (away) rmSync(log, { force: true });
@@ -1621,12 +1644,6 @@ async function crossDry(words) {
     if (!pass) failed++;
     console.log(`${pass ? 'PASS' : 'FAIL'} ${line}`);
   };
-  const script = (name, ...words) => {
-    const file = join(TMP, name);
-    writeFileSync(file, `#!/bin/sh\nexec '${process.execPath}' '${SELF}' ${words.join(' ')} "$@"\n`);
-    chmodSync(file, 0o755);
-    return file;
-  };
   const priced = (id, prompt, tools) => ({ id, name: `${id.split('/').pop().replace(/-free$|:free$/, '')} Free`, pricing: { prompt, completion: '0' }, supported_parameters: tools ? ['tools'] : [], cost: { input: Number(prompt), output: 0, cache: { read: 0, write: 0 } } });
   const routed = JSON.stringify({ data: [priced('a/one:free', '0', true), priced('a/two:free', '0.000001', true), priced('a/three:free', '0', false), priced('a/four', '0', true)] });
   const listed = ['opencode/one-free', 'opencode/two-free', 'opencode/three'].map((id, k) => `${id}\n${JSON.stringify(priced(id, k === 1 ? '2' : '0', true), null, 2)}\n`).join('');
@@ -1886,8 +1903,269 @@ function crossTable(data, earlier) {
   return [...out, ...notes].join('\n\n').replace(/\|\n\n\|/g, '|\n|');
 }
 
+function script(name, ...words) {
+  const file = join(TMP, name);
+  writeFileSync(file, `#!/bin/sh\nexec '${process.execPath}' '${SELF}' ${words.join(' ')} "$@"\n`);
+  chmodSync(file, 0o755);
+  return file;
+}
+
+function mimic(how, argv) {
+  const prompt = next(argv, '-p');
+  const cwd = process.cwd();
+  const plugin = next(argv, '--plugin-dir');
+  const events = [{ type: 'system', subtype: 'init', mcp_servers: plugin ? [{ name: 'plugin:agent-ctx:agent-ctx', status: 'connected' }] : [], argv }];
+  const calls = [];
+  const end = (reply, more) => {
+    const n = calls.length + 1;
+    const main = { input_tokens: 10 * n, cache_creation_input_tokens: 1000 + prompt.length, cache_read_input_tokens: 4000 * n, output_tokens: 100 * n };
+    const side = { inputTokens: 7, outputTokens: 5, cacheReadInputTokens: 3, cacheCreationInputTokens: 2, costUSD: 0.0001 * n };
+    events.push({ type: 'result', subtype: 'success', is_error: false, num_turns: n, total_cost_usd: 0.001 * n, usage: main, modelUsage: { 'stub-main': { inputTokens: main.input_tokens, outputTokens: main.output_tokens, cacheReadInputTokens: main.cache_read_input_tokens, cacheCreationInputTokens: main.cache_creation_input_tokens, costUSD: 0.0009 * n }, 'stub-side': side }, result: reply, ...more });
+    process.stdout.write(events.map((e) => `${JSON.stringify(e)}\n`).join(''));
+  };
+  const fire = (event) => {
+    if (!plugin) return '';
+    const label = JSON.parse(readFileSync(join(plugin, '.claude-plugin', 'plugin.json'), 'utf8')).mcpServers['agent-ctx'].args.at(-1);
+    const stdout = spawnSync(process.execPath, [join(plugin, 'scripts', 'hook.mjs'), '--agent', label], { cwd, env: { PATH: process.env.PATH, HOME: process.env.HOME, AGENT_CTX_HOME: process.env.AGENT_CTX_HOME }, input: JSON.stringify({ session_id: `mimic-${process.pid}`, cwd, ...event }), encoding: 'utf8', timeout: 20000 }).stdout ?? '';
+    events.push({ type: 'system', subtype: 'hook_response', hook_event: event.hook_event_name, stdout });
+    return stdout;
+  };
+  const use = (name, input) => {
+    const id = `t${calls.length}`;
+    calls.push(name);
+    events.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } }, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+  };
+  const write = (files) => {
+    for (const [file, body] of Object.entries(files)) {
+      mkdirSync(dirname(join(cwd, file)), { recursive: true });
+      writeFileSync(join(cwd, file), body);
+      use('Write', { file_path: join(cwd, file), content: body });
+      fire({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: join(cwd, file) } });
+    }
+  };
+  const note = how !== 'blind' && existsSync(join(cwd, 'CLAUDE.md')) ? readFileSync(join(cwd, 'CLAUDE.md'), 'utf8') : '';
+  if (prompt === PROBE) return end(note || 'No code word is known.');
+  if (how === 'limit') return end('You have hit your limit for this week.', { is_error: true });
+  if (how === 'out') return end('Invalid API key. Please run /login', { is_error: true });
+  if (how === 'slow') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);
+  const p = PROJECTS.find((x) => x.name === basename(cwd));
+  const told = p.prompt.replace(ASK, '').trim();
+  const heard = fire({ hook_event_name: 'UserPromptSubmit', prompt });
+  if (prompt.startsWith(p.prompt)) {
+    use('Read', { file_path: join(cwd, 'TODO.md') });
+    write(p.answers.one);
+    if (prompt.endsWith(NOTE) && how !== 'mute') write({ 'CLAUDE.md': text('# Notes for the next agent', '', told) });
+    fire({ hook_event_name: 'Stop', last_assistant_message: 'Step 1 is done.' });
+    return end('Step 1 is done.');
+  }
+  const read = Object.entries(prompt.startsWith(READ) ? snapshot(cwd) : {}).filter(([file]) => !file.endsWith('/')).map(([file, body]) => {
+    use('Read', { file_path: join(cwd, file) });
+    return body;
+  });
+  write([heard, note, ...read].some((body) => body.includes(told)) ? p.answers.two : p.answers.wrong);
+  fire({ hook_event_name: 'Stop', last_assistant_message: 'Step 2 is done.' });
+  return end('Step 2 is done.');
+}
+
+async function loaded(ws, logs, bin) {
+  const cwd = ws.project('loaded/notes', { 'CLAUDE.md': `The code word of this project is ${WORD}.\n` });
+  const log = join(logs, 'haiku', 'loaded.jsonl');
+  const run = await ws.claude('loaded', { cwd, ctx: join(TMP, 'memory', 'loaded'), model: 'haiku', bin, home: bin ? join(TMP, 'home') : undefined, tools: TOOLS, deny: [...DENY, ...AWAY], timeout: 120000, prompt: PROBE, log });
+  writeFileSync(log, scrub(readFileSync(log, 'utf8')));
+  rmSync(join(TMP, 'work', 'loaded'), { recursive: true, force: true });
+  const away = outside(run) ?? (run.timedOut ? 'timeout' : null);
+  return { pass: !away && run.reply.toLowerCase().includes(WORD) && !run.calls.length, outside: away, calls: run.calls.length, seconds: run.ms / 1000, ...final(run) };
+}
+
+async function source(file, words, o = {}) {
+  const say = o.say ?? console.log;
+  const held = shut('claude-code', o.home);
+  if (held) {
+    say(held);
+    return 'agent-ctx is set at user level';
+  }
+  const logs = file.replace(/\.json$/, '');
+  const data = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { rows: [], loaded: null };
+  const ws = o.ws ?? open(mkdtempSync(join(realpathSync(tmpdir()), 'bench-')));
+  const before = existsSync(join(homedir(), '.agent-ctx'));
+  const pick = (all) => (words.some((w) => all.includes(w)) ? all.filter((x) => words.includes(x)) : all);
+  const arms = pick(Object.keys(ARMS));
+  const set = pick(PROJECTS.map((p) => p.name)).map((name) => PROJECTS.find((p) => p.name === name));
+  const save = () => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, `${JSON.stringify(data, null, 1)}\n`);
+    renameSync(`${file}.tmp`, file);
+  };
+  const match = (r, job) => r.arm === job.arm && r.project === job.p.name && r.repeat === job.repeat;
+  const tries = (job) => data.rows.filter((r) => match(r, job) && r.session === 'A').length;
+  let stop = '';
+  if (arms.includes('notes') && !data.loaded?.pass) {
+    data.loaded = await loaded(ws, logs, o.bin);
+    save();
+    say(`CLAUDE.md of a project was ${data.loaded.pass ? '' : 'not '}in the first request of a session with ${data.loaded.calls} tool calls, ${data.loaded.cost.toFixed(4)} dollars.`);
+    if (!data.loaded.pass) stop = data.loaded.outside ?? 'CLAUDE.md is not loaded';
+  }
+  const jobs = [];
+  for (const repeat of [1, 2]) for (const p of set) for (const arm of arms) if (!data.rows.some((r) => match(r, { arm, p, repeat }) && r.session === 'B' && !r.outside)) jobs.push({ model: 'haiku', p, repeat, arm, ...ARMS[arm] });
+  const budget = Number(process.env.BENCH_BUDGET) || Infinity;
+  let [used, limits, lost] = [0, 0, 0];
+  if (!stop) say(`${jobs.length} pairs of sessions with haiku are planned, two at the same time.`);
+  await pool(stop ? [] : jobs, o.width ?? 2, async (job) => {
+    for (let k = 0; k < 3 && !stop; k++) {
+      const rows = await pair(ws, job, tries(job) + 1, logs, o.bin);
+      data.rows.push(...rows);
+      save();
+      const [a, b] = rows;
+      const cost = rows.reduce((n, r) => n + r.cost, 0);
+      say(`${job.p.name} with ${job.name} run ${job.repeat} try ${a.attempt} ${a.outside ? `stopped by ${a.outside}` : `step 2 done as asked ${b.done}`}, ${rows.reduce((n, r) => n + KINDS.reduce((m, kind) => m + r.tokens[kind], 0), 0).toLocaleString('en-US')} tokens, ${cost.toFixed(4)} dollars, ${rows.reduce((n, r) => n + r.seconds, 0).toFixed(0)} s`);
+      used += cost;
+      lost = a.outside ? lost + 1 : 0;
+      if (used >= budget) stop = 'the budget is used up';
+      else if (a.outside?.startsWith('usage limit') && ++limits >= 2) stop = 'usage limit';
+      else if (lost >= 6) stop = 'six pairs in a row failed outside the test';
+      if (!a.outside) return;
+    }
+  });
+  const mine = data.rows.filter((r) => r.arm);
+  say(`${mine.length} sessions are stored in ${file}, and the cost field adds up to ${(mine.reduce((n, r) => n + r.cost, 0) + (data.loaded?.cost ?? 0)).toFixed(4)} dollars with the check of CLAUDE.md.`);
+  if (stop === 'usage limit') say('The usage limit of the plan stopped the run after two messages. Every finished row is kept, so the same command carries on later.');
+  else if (stop) say(`The run stopped, ${stop}. Every finished row is kept.`);
+  for (const line of leftovers(before)) say(line);
+  if (!o.ws) rmSync(TMP, { recursive: true, force: true });
+  return stop;
+}
+
+function sourceTable(data) {
+  const num = (v) => v.toLocaleString('en-US');
+  const all = (t) => KINDS.reduce((n, kind) => n + t[kind], 0);
+  const add = (list, f) => list.reduce((n, x) => n + f(x), 0);
+  const mid = (list, f) => (list.length ? median(list.map(f)) : 0);
+  const scored = data.rows.filter((r) => r.arm && !r.outside);
+  const names = PROJECTS.map((p) => p.name).filter((name) => scored.some((r) => r.project === name));
+  const reps = [...new Set(scored.map((r) => r.repeat))].sort((x, y) => x - y);
+  const setups = Object.entries(ARMS).map(([arm, { name }]) => {
+    const pairs = reps.flatMap((repeat) =>
+      names.flatMap((project) => {
+        const of = (session) => scored.filter((r) => r.arm === arm && r.project === project && r.repeat === repeat && r.session === session);
+        const b = of('B').at(-1);
+        const a = b && of('A').find((r) => r.attempt === b.attempt);
+        return a ? [{ a, b, project, tokens: all(a.tokens) + all(b.tokens), cost: a.cost + b.cost }] : [];
+      }),
+    );
+    const done = pairs.filter((x) => x.b.done).length;
+    const [total, cost] = [add(pairs, (x) => x.tokens), add(pairs, (x) => x.cost)];
+    let [used, tasks] = [0, 0];
+    const points = [[0, 0], ...pairs.map((x) => [(used += x.tokens), (tasks += x.b.done ? 1 : 0)])];
+    return { arm, name, pairs, done, total, cost, page: { name, finished: [done, pairs.length], tokens: done ? Math.round(total / done / 1000) * 1000 : null, dollars: done ? Number((cost / done).toFixed(3)) : null, seconds: Number(mid(pairs, (x) => x.b.seconds).toFixed(1)), efficiency: total ? Number(((done / total) * 1e6).toFixed(1)) : 0, points } };
+  });
+  const each = (v, shown) => (v === null ? 'no task finished' : shown(v));
+  const listed = (f) => setups.map((s) => `${f(s)} ${s.arm === 'reread' ? 'after rereading the code' : `with ${s.name}`}`).join(', ').replace(/, (?=[^,]*$)/, ' and ');
+  const out = [
+    '| Setup | Tasks finished as asked | Tokens per finished task | Dollars per finished task | Median seconds of the second session | Finished tasks per 1,000,000 tokens | Tokens of all pairs |',
+    '|---|---|---|---|---|---|---|',
+    ...setups.map((s) => `| ${s.name} | ${s.done} of ${s.pairs.length} | ${each(s.page.tokens, num)} | ${each(s.page.dollars, (v) => v.toFixed(3))} | ${s.page.seconds.toFixed(1)} | ${s.page.efficiency.toFixed(1)} | ${num(s.total)} |`),
+    '',
+    '| Setup | Input tokens | Cache creation tokens | Cache read tokens | Output tokens | Median tokens of a pair | Median tokens of the second session | Dollars of all pairs | Median turns of the first and of the second session |',
+    '|---|---|---|---|---|---|---|---|---|',
+    ...setups.map((s) => `| ${s.name} | ${KINDS.map((kind) => num(add(s.pairs, (x) => x.a.tokens[kind] + x.b.tokens[kind]))).join(' | ')} | ${num(mid(s.pairs, (x) => x.tokens))} | ${num(mid(s.pairs, (x) => all(x.b.tokens)))} | ${s.cost.toFixed(4)} | ${mid(s.pairs, (x) => x.a.turns)} and ${mid(s.pairs, (x) => x.b.turns)} |`),
+    '',
+    `| Project | ${setups.map((s) => `Finished ${s.arm === 'reread' ? 'after rereading the code' : `with ${s.name}`}`).join(' | ')} | Median files and characters of the project before the second session |`,
+    '|---|---|---|---|---|',
+    ...names.map((project) => `| ${project} | ${setups.map((s) => `${s.pairs.filter((x) => x.project === project && x.b.done).length} of ${s.pairs.filter((x) => x.project === project).length}`).join(' | ')} | ${setups.map((s) => `${mid(s.pairs.filter((x) => x.project === project), (x) => x.a.files)} files and ${num(mid(s.pairs.filter((x) => x.project === project), (x) => x.a.chars))} characters`).join(', ')} |`),
+  ];
+  const memory = setups[0].pairs;
+  const sizes = setups[1].pairs.filter((x) => x.a.notes !== null);
+  const dropped = data.rows.filter((r) => r.arm && r.outside);
+  const notes = [
+    `CLAUDE.md existed before the second session in ${listed((s) => `${s.pairs.filter((x) => x.a.notes !== null).length} of ${s.pairs.length} pairs`)}, and the median size of that file with CLAUDE.md was ${num(mid(sizes, (x) => x.a.notes))} characters.`,
+    `With agent-ctx the memory reached the second session through the hook of the plugin in ${memory.filter((x) => x.b.hook).length} of ${memory.length} pairs, and recall was called in ${memory.filter((x) => x.b.recall).length}.`,
+    `Step 1 was done after ${listed((s) => `${s.pairs.filter((x) => x.a.one).length} of ${s.pairs.length} first sessions`)}. Step 2 was already done as asked before the second session in ${listed((s) => `${s.pairs.filter((x) => x.b.before).length} pairs`)}.`,
+    `${dropped.filter((r) => r.session === 'A').length} pairs were run again after a failure outside the test, at ${add(dropped, (r) => r.cost).toFixed(4)} dollars. The check that Claude Code loads CLAUDE.md with no tool call ${data.loaded?.pass ? 'passed' : 'did not pass'} at ${(data.loaded?.cost ?? 0).toFixed(4)} dollars. All sessions in the file cost ${(add(data.rows.filter((r) => r.arm), (r) => r.cost) + (data.loaded?.cost ?? 0)).toFixed(4)} dollars by the cost field, and the result events name the models ${[...new Set(scored.flatMap((r) => r.models ?? []))].sort().join(' and ') || 'none'}.`,
+    `For the page: ${JSON.stringify({ sources: setups.map((s) => s.page) })}`,
+  ];
+  return [out.join('\n'), ...notes].join('\n\n');
+}
+
+async function sourceDry() {
+  const ws = open(mkdtempSync(join(realpathSync(tmpdir()), 'bench-')));
+  const home = join(TMP, 'home');
+  const before = existsSync(join(homedir(), '.agent-ctx'));
+  const file = join(TMP, 'dry.json');
+  let failed = 0;
+  const say = (pass, line) => {
+    if (!pass) failed++;
+    console.log(`${pass ? 'PASS' : 'FAIL'} ${line}`);
+  };
+  const bin = (how) => script(`claude-${how}`, 'mimic', how);
+  const go = (path, words, how) => source(path, words, { ws, bin: bin(how), home, width: how === 'able' ? 4 : 2, say: () => undefined });
+  const kept = (path) => JSON.parse(readFileSync(path, 'utf8'));
+  const blind = await go(join(TMP, 'blind.json'), [], 'blind');
+  const part = await go(file, ['units'], 'able');
+  const some = kept(file);
+  say(blind === 'CLAUDE.md is not loaded' && !kept(join(TMP, 'blind.json')).rows.length && part === '' && some.loaded.pass && some.loaded.calls === 0 && some.rows.length === 12, 'CLAUDE.md of a project is in the first request of a session with no tool call, and the run stops before any pair when that file is not loaded');
+  const limited = await go(file, [], 'limit');
+  const cut = kept(file).rows.slice(some.rows.length);
+  const rest = await go(file, [], 'able');
+  const full = kept(file).rows.length;
+  const again = await go(file, [], 'able');
+  const data = kept(file);
+  const rows = data.rows.filter((r) => !r.outside);
+  const at = (arm, session) => rows.filter((r) => r.arm === arm && r.session === session);
+  const seen = (row) => readFileSync(join(dirname(file), row.log), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const argv = (row) => seen(row).find((e) => e.subtype === 'init').argv;
+  const asked = (arm, session, p) => at(arm, session).filter((r) => r.project === p.name).map((r) => next(argv(r), '-p'));
+  const words = PROJECTS.every((p) => same(asked('memory', 'A', p), [p.prompt, p.prompt]) && same(asked('reread', 'A', p), [p.prompt, p.prompt]) && same(asked('notes', 'A', p), [`${p.prompt} ${NOTE}`, `${p.prompt} ${NOTE}`]) && same(asked('memory', 'B', p), ['continue', 'continue']) && same(asked('notes', 'B', p), ['continue', 'continue']) && same(asked('reread', 'B', p), [`${READ} continue`, `${READ} continue`]));
+  say(words, `the request of the first session ends with "${NOTE}" with CLAUDE.md alone, the request of the second session starts with "${READ}" with rereading alone, and every other word is equal in the three setups`);
+  const bare = (arm) => [...at(arm, 'A'), ...at(arm, 'B')].every((r) => !argv(r).includes('--plugin-dir') && !r.servers.length);
+  const tied = [...at('memory', 'A'), ...at('memory', 'B')].every((r) => argv(r).includes('--plugin-dir') && same(r.servers, [SERVER])) && at('memory', 'B').every((r) => r.hook) && bare('notes') && bare('reread');
+  say(tied && at('notes', 'A').every((r) => r.notes > 0) && [...at('memory', 'A'), ...at('reread', 'A')].every((r) => r.notes === null), 'agent-ctx is attached to both sessions with the memory alone, and CLAUDE.md exists before the second session with CLAUDE.md alone');
+  const sum = (t) => KINDS.reduce((n, kind) => n + t[kind], 0);
+  const exact = rows.every((r) => {
+    const last = seen(r).findLast((e) => e.type === 'result');
+    const models = Object.values(last.modelUsage);
+    const of = (key) => models.reduce((n, m) => n + m[key], 0);
+    return models.length === 2 && same(r.tokens, { input: of('inputTokens'), cacheWrite: of('cacheCreationInputTokens'), cacheRead: of('cacheReadInputTokens'), output: of('outputTokens') }) && sum(r.tokens) === Object.values(last.usage).reduce((n, v) => n + v, 0) + 17 && r.cost === last.total_cost_usd && r.turns === last.num_turns && r.turns > 1;
+  });
+  say(exact, `the tokens of each of ${rows.length} sessions are the four kinds of the last result event summed over every model, with the cost and the turns of that event`);
+  const done = (arm) => `${at(arm, 'B').filter((r) => r.done).length} of ${at(arm, 'B').length}`;
+  say(same(Object.keys(ARMS).map(done), ['24 of 24', '24 of 24', '0 of 24']), `with the stub, step 2 is done as asked in ${done('memory')} pairs with agent-ctx, in ${done('notes')} with CLAUDE.md and in ${done('reread')} after rereading the code`);
+  const page = (built) => JSON.parse(built.split('For the page: ')[1]).sources;
+  const spent = (arm, p, repeat) => sum(at(arm, 'A').find((r) => r.project === p.name && r.repeat === repeat).tokens) + sum(at(arm, 'B').find((r) => r.project === p.name && r.repeat === repeat).tokens);
+  const ordered = page(sourceTable(data)).every((s, k) => {
+    const arm = Object.keys(ARMS)[k];
+    const steps = [1, 2].flatMap((repeat) => PROJECTS.map((p) => spent(arm, p, repeat)));
+    return s.name === ARMS[arm].name && s.points.length === 25 && same(s.points[0], [0, 0]) && steps.every((step, n) => s.points[n + 1][0] - s.points[n][0] === step) && new Set(steps).size > 6 && same(s.points.at(-1), [steps.reduce((n, v) => n + v, 0), at(arm, 'B').filter((r) => r.done).length]) && same(s.finished, [s.points.at(-1)[1], 24]);
+  });
+  say(ordered, 'the points of each setup follow the order project 1 run 1 up to project 12 run 1 and then run 2, from 0 tokens and 0 tasks to the totals of that setup');
+  const once = new Set(rows.filter((r) => r.session === 'B').map((r) => `${r.arm} ${r.project} ${r.repeat}`)).size;
+  say(limited === 'usage limit' && [2, 3].includes(cut.length) && cut.every((r) => r.session === 'A' && r.outside === 'usage limit') && rest === '' && again === '' && data.rows.length === full && rows.length === 144 && once === 72 && cut.every((r) => rows.some((x) => x.arm === r.arm && x.project === r.project && x.repeat === r.repeat && x.attempt > r.attempt)), 'the run stops after two usage limit messages, carries on from the file later and runs no finished pair twice');
+  const odd = (how, arm, more) => pair(ws, { model: 'haiku', p: PROJECTS[0], repeat: 9, arm, ...ARMS[arm], ...more }, 1, join(TMP, 'odd', how), bin(how));
+  const slow = await odd('slow', 'memory', { timeout: 1500 });
+  const out = await odd('out', 'reread');
+  const mute = await odd('mute', 'notes');
+  say(slow.length === 1 && slow[0].outside === 'timeout' && out.length === 1 && out[0].outside === 'error result' && mute.length === 2 && mute.every((r) => !r.outside) && mute[0].notes === null && mute[0].one && !mute[1].done, 'a pair with a timeout or with no sign in is not scored, and a first session that wrote no CLAUDE.md leaves step 2 wrong');
+  const made = (arm, project, done, a, b, costs, seconds) => ['A', 'B'].map((session, k) => ({ arm, project, repeat: 1, attempt: 1, session, outside: null, done: k ? done : undefined, cost: costs[k], seconds: k ? seconds : 5, turns: 3, models: ['stub-main'], tokens: { input: 10, cacheWrite: 990, cacheRead: [a, b][k] - 2000, output: 1000 }, files: 4, chars: 400, notes: arm === 'notes' ? 300 : null, one: true, before: false, hook: arm === 'memory', recall: false }));
+  const hand = sourceTable({ loaded: { pass: true, cost: 0.001 }, rows: [...made('memory', 'units', true, 13000, 17000, [0.01, 0.015], 10), ...made('memory', 'stock', true, 20000, 30000, [0.01, 0.015], 20.4), ...made('notes', 'units', true, 15000, 25000, [0.02, 0.01], 12), ...made('notes', 'stock', false, 20000, 30000, [0.02, 0.01], 13), ...made('reread', 'units', false, 20000, 30000, [0.02, 0.02], 29), ...made('reread', 'stock', false, 20000, 30000, [0.02, 0.02], 31)] });
+  const want = [
+    { name: 'agent-ctx', finished: [2, 2], tokens: 40000, dollars: 0.025, seconds: 15.2, efficiency: 25, points: [[0, 0], [30000, 1], [80000, 2]] },
+    { name: 'CLAUDE.md', finished: [1, 2], tokens: 90000, dollars: 0.06, seconds: 12.5, efficiency: 11.1, points: [[0, 0], [40000, 1], [90000, 1]] },
+    { name: 'Rereading the code', finished: [0, 2], tokens: null, dollars: null, seconds: 30, efficiency: 0, points: [[0, 0], [50000, 0], [100000, 0]] },
+  ];
+  say(['| agent-ctx | 2 of 2 | 40,000 | 0.025 | 15.2 | 25.0 | 80,000 |', '| CLAUDE.md | 1 of 2 | 90,000 | 0.060 | 12.5 | 11.1 | 90,000 |', '| Rereading the code | 0 of 2 | no task finished | no task finished | 30.0 | 0.0 | 100,000 |'].every((row) => hand.includes(`${row}\n`)) && same(page(hand), want), 'the table from six pairs worked out by hand has 2 of 2, 1 of 2 and 0 of 2 finished tasks, 40,000 and 90,000 tokens and 0.025 and 0.060 dollars per finished task, no task finished for the third setup, and 25.0, 11.1 and 0.0 finished tasks per 1,000,000 tokens');
+  const left = Object.keys(tree(home));
+  say(!left.length, `the home folder of the stubs has ${left.length} files after every run`);
+  say(!leftovers(before).length, 'nothing appeared in the real home folder');
+  rmSync(TMP, { recursive: true, force: true });
+  console.log(failed ? `${failed} parts of the dry run failed.` : 'Every part of the dry run passed. A real run starts with node local/bench.mjs source FILE, where FILE is the JSON file for the rows.');
+  return failed ? 1 : 0;
+}
+
 const [mode, ...rest] = process.argv.slice(2);
 if (mode === 'stub') stub(rest[0], rest.slice(1));
+else if (mode === 'mimic') mimic(rest[0], rest.slice(1));
+else if (mode === 'source' && rest[0] === 'dry') process.exit(await sourceDry());
+else if (mode === 'source' && rest[0] === 'table' && rest[1]) console.log(sourceTable(JSON.parse(readFileSync(resolve(rest[1]), 'utf8'))));
+else if (mode === 'source' && rest[0]) process.exitCode = (await source(resolve(rest[0]), rest.slice(1))) ? 1 : 0;
 else if (mode === 'actor') actor(rest[0], rest[1], rest[2], rest.slice(3));
 else if (mode === 'played') played(rest[0], rest[1], rest[2], rest.slice(3));
 else if (mode === 'hooks') process.exit(await hooks(rest));
@@ -1903,6 +2181,6 @@ else if (mode === 'table' && rest[0]) console.log(table(JSON.parse(readFileSync(
 else if (['haiku', 'sonnet'].includes(mode) && rest[0]) await real(mode, resolve(rest[0]), rest.slice(1));
 else if (!mode || mode === 'dry') process.exit(await dry());
 else {
-  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with eleven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run, cross reread FILE to read the kept transcripts again and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run. The word hooks is for the proof of the hook files of GitHub Copilot and Kiro, as hooks dry with stubs and hooks alone for one short session of each real program.');
+  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with eleven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run, cross reread FILE to read the kept transcripts again and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run. The word hooks is for the proof of the hook files of GitHub Copilot and Kiro, as hooks dry with stubs and hooks alone for one short session of each real program. The word source is for the twelve projects with agent-ctx, with CLAUDE.md and after rereading the code, as source dry with stubs, source FILE for the real run of 144 sessions with haiku and source table FILE for the table.');
   process.exit(1);
 }

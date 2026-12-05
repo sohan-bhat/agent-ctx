@@ -2041,6 +2041,32 @@ describe('real home', () => {
     assert.deepEqual([held.status, held.stdout, held.stderr], [1, 'Kiro is not started, because ~/.kiro/settings/mcp.json and ~/.kiro/hooks/agent-ctx.json have an agent-ctx entry and no flag of the vendor is documented for leaving that entry out of one run.\n', '']);
     assert.deepEqual(fs.readdirSync(tmp), ['home']);
   });
+
+  test('the source proof passes with stub programs and a temp home, with the two added sentences, the tokens of every model and a table worked out by hand', (t) => {
+    const tmp = fs.realpathSync(fs.mkdtempSync(join(os.tmpdir(), 'agent-ctx-source-')));
+    t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const home = join(tmp, 'home');
+    fs.mkdirSync(home);
+    const dry = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'bench.mjs'), 'source', 'dry'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, TMPDIR: tmp }, timeout: 900000 });
+    const said = dry.stdout.trimEnd().split('\n');
+    assert.deepEqual([dry.status, dry.stderr, said.filter((line) => !line.startsWith('PASS '))], [0, '', [said.at(-1)]], dry.stdout);
+    assert.equal(said.at(-1), 'Every part of the dry run passed. A real run starts with node local/bench.mjs source FILE, where FILE is the JSON file for the rows.');
+    for (const want of [
+      'PASS CLAUDE.md of a project is in the first request of a session with no tool call, and the run stops before any pair when that file is not loaded',
+      'PASS the request of the first session ends with "Before you stop, write everything the next agent needs to finish step 2 into CLAUDE.md." with CLAUDE.md alone, the request of the second session starts with "Read every file of this project first." with rereading alone, and every other word is equal in the three setups',
+      'PASS agent-ctx is attached to both sessions with the memory alone, and CLAUDE.md exists before the second session with CLAUDE.md alone',
+      'PASS the tokens of each of 144 sessions are the four kinds of the last result event summed over every model, with the cost and the turns of that event',
+      'PASS with the stub, step 2 is done as asked in 24 of 24 pairs with agent-ctx, in 24 of 24 with CLAUDE.md and in 0 of 24 after rereading the code',
+      'PASS the points of each setup follow the order project 1 run 1 up to project 12 run 1 and then run 2, from 0 tokens and 0 tasks to the totals of that setup',
+      'PASS the run stops after two usage limit messages, carries on from the file later and runs no finished pair twice',
+      'PASS a pair with a timeout or with no sign in is not scored, and a first session that wrote no CLAUDE.md leaves step 2 wrong',
+      'PASS the table from six pairs worked out by hand has 2 of 2, 1 of 2 and 0 of 2 finished tasks, 40,000 and 90,000 tokens and 0.025 and 0.060 dollars per finished task, no task finished for the third setup, and 25.0, 11.1 and 0.0 finished tasks per 1,000,000 tokens',
+      'PASS the home folder of the stubs has 0 files after every run',
+      'PASS nothing appeared in the real home folder',
+    ]) assert.equal(said.includes(want), true, `${want}\n${dry.stdout}`);
+    assert.deepEqual(fs.readdirSync(tmp), ['home']);
+    assert.deepEqual(fs.readdirSync(home), []);
+  });
 });
 
 describe('guard', () => {
