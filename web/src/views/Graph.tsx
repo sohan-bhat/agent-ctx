@@ -1,0 +1,390 @@
+import {
+  createContext,
+  type KeyboardEvent,
+  type PointerEvent,
+  type RefObject,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  CartesianGrid,
+  DefaultZIndexes,
+  Dot,
+  Label,
+  Line,
+  LineChart,
+  usePlotArea,
+  useXAxisScale,
+  useYAxisScale,
+  XAxis,
+  YAxis,
+  ZIndexLayer,
+} from "recharts";
+import { ChartContainer } from "@/components/ui/chart";
+
+export type Source = {
+  name: string;
+  finished: number[];
+  tokens: number | null;
+  efficiency: number;
+  points: number[][];
+};
+type Spot = { line: number; at: number };
+type Place = { x: number; y: number };
+type Seat = {
+  left: number;
+  top: number;
+  wide: number;
+  tall: number;
+  rows: string[];
+  end: boolean;
+};
+
+const LOOKS = [
+  { color: "var(--agent-1)", ink: "var(--foreground)", width: 2.25 },
+  { color: "var(--muted-foreground)", ink: "var(--muted-foreground)", width: 1.5 },
+  {
+    color: "var(--muted-foreground)",
+    ink: "var(--muted-foreground)",
+    width: 1.5,
+    dash: "2 4",
+  },
+];
+const CONFIG = Object.fromEntries(
+  LOOKS.map((look, line) => [`line-${line}`, { color: look.color }]),
+);
+const MARGIN = { top: 10, right: 14, bottom: 0, left: 0 };
+const GLYPH = 7.2;
+const TALL = 14;
+const COMPACT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumSignificantDigits: 3,
+});
+const compact = (n: number) => COMPACT.format(n);
+const Picked = createContext<Spot | null>(null);
+
+function rungs(most: number, parts: number) {
+  const unit = 10 ** Math.floor(Math.log10(most / parts));
+  const step =
+    [1, 2, 2.5, 5, 10].map((m) => m * unit).find((s) => most / s <= parts) ??
+    most;
+  return Array.from({ length: Math.floor(most / step) + 1 }, (_, i) => i * step);
+}
+
+function seat(
+  sources: Source[],
+  places: Place[][],
+  plot: { x: number; y: number; width: number; height: number },
+) {
+  const marks = places.flatMap((line, of) =>
+    line.flatMap((p, k) =>
+      k
+        ? [
+            { ...p, of },
+            { x: (p.x + line[k - 1].x) / 2, y: (p.y + line[k - 1].y) / 2, of },
+          ]
+        : [{ ...p, of }],
+    ),
+  );
+  const within = (box: Seat, by: number, line: number) =>
+    marks.filter(
+      (p) =>
+        p.of !== line &&
+        p.x > box.left - by &&
+        p.x < box.left + box.wide + by &&
+        p.y > box.top - by &&
+        p.y < box.top + box.tall + by,
+    ).length;
+  const tries = sources.map((source, line) => {
+    const end = places[line][places[line].length - 1];
+    const words = source.name.split(" ");
+    const halves = words
+      .slice(1)
+      .map((_, i) => [words.slice(0, i + 1).join(" "), words.slice(i + 1).join(" ")])
+      .sort(
+        (a, z) =>
+          Math.max(a[0].length, a[1].length) - Math.max(z[0].length, z[1].length),
+      );
+    return [[source.name], ...halves.slice(0, 1)]
+      .flatMap((rows) => {
+        const wide = Math.max(...rows.map((row) => row.length)) * GLYPH;
+        const tall = rows.length * TALL;
+        return [
+          { left: end.x + 9, top: end.y - tall / 2, end: false },
+          { left: end.x - wide, top: end.y - 9 - tall, end: true },
+          { left: end.x + 9, top: end.y - tall - 1, end: false },
+          { left: end.x - wide, top: end.y - 20 - tall, end: true },
+          { left: end.x - wide / 2, top: end.y - 9 - tall, end: true },
+          { left: end.x + 9, top: end.y + 1, end: false },
+          { left: end.x - wide, top: end.y + 9, end: true },
+          { left: end.x - wide, top: end.y + 20, end: true },
+        ].map((at) => ({ ...at, wide, tall, rows }));
+      })
+      .map((box, order) => ({
+        box,
+        cost:
+          order / 20 +
+          (box.left < plot.x + 2 ||
+          box.left + box.wide > plot.x + plot.width + MARGIN.right ||
+          box.top < plot.y - MARGIN.top ||
+          box.top + box.tall > plot.y + plot.height - 2
+            ? 1000
+            : 0) +
+          within(box, 5, -1) +
+          within(box, 14, line) / 8,
+      }));
+  });
+  const clash = (a: Seat, z: Seat) =>
+    a.left < z.left + z.wide + 4 &&
+    z.left < a.left + a.wide + 4 &&
+    a.top < z.top + z.tall + 2 &&
+    z.top < a.top + a.tall + 2;
+  let best: { seats: Seat[]; cost: number } = { seats: [], cost: Infinity };
+  const walk = (seats: Seat[], cost: number) => {
+    if (cost >= best.cost) return;
+    if (seats.length === tries.length) {
+      best = { seats, cost };
+      return;
+    }
+    for (const next of tries[seats.length])
+      walk(
+        [...seats, next.box],
+        cost + next.cost + seats.filter((s) => clash(s, next.box)).length * 1000,
+      );
+  };
+  walk([], 0);
+  return best.seats;
+}
+
+function Active({ places }: { places: Place[][] }) {
+  const spot = useContext(Picked);
+  const at = spot && places[spot.line]?.[spot.at];
+  if (!spot || !at) return null;
+  return (
+    <Dot
+      data-site="spot"
+      cx={at.x}
+      cy={at.y}
+      r={5}
+      fill={LOOKS[spot.line].color}
+      stroke="var(--background)"
+      strokeWidth={2}
+    />
+  );
+}
+
+function Marks({
+  sources,
+  share,
+}: {
+  sources: Source[];
+  share: RefObject<Place[][]>;
+}) {
+  const plot = usePlotArea();
+  const x = useXAxisScale();
+  const y = useYAxisScale();
+  const places = useMemo(
+    () =>
+      plot && x && y
+        ? sources.map((s) =>
+            s.points.map(([tokens, done]) => ({
+              x: x(tokens) ?? 0,
+              y: y(done) ?? 0,
+            })),
+          )
+        : [],
+    [plot, x, y, sources],
+  );
+  useLayoutEffect(() => {
+    share.current = places;
+  }, [share, places]);
+  if (!plot || !places.length) return null;
+  return (
+    <>
+      <ZIndexLayer zIndex={DefaultZIndexes.label}>
+        {seat(sources, places, plot).map((box, line) => (
+          <text
+            key={sources[line].name}
+            data-site="name"
+            data-line={line}
+            textAnchor={box.end ? "end" : "start"}
+            style={{ fill: LOOKS[line].ink }}
+          >
+            {box.rows.map((row, i) => (
+              <tspan
+                key={`${i} ${row}`}
+                x={box.end ? box.left + box.wide : box.left}
+                y={box.top + TALL * (i + 1) - 3.5}
+              >
+                {row}
+              </tspan>
+            ))}
+          </text>
+        ))}
+      </ZIndexLayer>
+      <ZIndexLayer zIndex={DefaultZIndexes.activeDot}>
+        <Active places={places} />
+      </ZIndexLayer>
+    </>
+  );
+}
+
+function Chart({
+  sources,
+  share,
+}: {
+  sources: Source[];
+  share: RefObject<Place[][]>;
+}) {
+  const most = Math.max(...sources.map((s) => s.points[s.points.length - 1][0]));
+  const total = Math.max(...sources.map((s) => s.finished[1]));
+  return (
+    <ChartContainer config={CONFIG} className="site-chart num" aria-hidden>
+      <LineChart margin={MARGIN} accessibilityLayer={false}>
+        <CartesianGrid vertical={false} stroke="var(--border)" />
+        <XAxis
+          type="number"
+          dataKey="tokens"
+          domain={[0, most]}
+          ticks={rungs(most, 6)}
+          tickFormatter={compact}
+          interval={0}
+          tickLine={false}
+          tickMargin={6}
+          axisLine={{ stroke: "var(--input)" }}
+          height={46}
+        >
+          <Label value="tokens used" position="insideBottomRight" offset={6} />
+        </XAxis>
+        <YAxis
+          type="number"
+          dataKey="done"
+          domain={[0, total]}
+          ticks={total % 4 ? rungs(total, 6) : [0, 1, 2, 3, 4].map((i) => (total * i) / 4)}
+          interval={0}
+          tickLine={false}
+          tickSize={0}
+          tickMargin={8}
+          axisLine={false}
+          width={24}
+        />
+        {sources.map((source, line) => (
+          <Line
+            key={source.name}
+            data={source.points.map(([tokens, done]) => ({ tokens, done }))}
+            dataKey="done"
+            name={source.name}
+            type="monotone"
+            data-site="curve"
+            data-line={line}
+            stroke={`var(--color-line-${line})`}
+            strokeWidth={LOOKS[line].width}
+            strokeDasharray={LOOKS[line].dash}
+            strokeLinecap="round"
+            isAnimationActive={false}
+            activeDot={false}
+            dot={({ cx, cy, index }) => (
+              <Dot
+                key={index}
+                data-site="point"
+                data-line={line}
+                data-at={index}
+                cx={cx}
+                cy={cy}
+                r={2.25}
+                fill={`var(--color-line-${line})`}
+              />
+            )}
+          />
+        ))}
+        <Marks sources={sources} share={share} />
+      </LineChart>
+    </ChartContainer>
+  );
+}
+
+export default function Graph({ sources }: { sources: Source[] }) {
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const places = useRef<Place[][]>([]);
+  const chart = useMemo(
+    () => <Chart sources={sources} share={places} />,
+    [sources],
+  );
+  const pick = (next: Spot | null) =>
+    setSpot((was) =>
+      was?.line === next?.line && was?.at === next?.at ? was : next,
+    );
+  const near = (e: PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.querySelector("svg")?.getBoundingClientRect();
+    if (!box) return;
+    let best: Spot | null = null;
+    let least = Infinity;
+    places.current.forEach((line, i) =>
+      line.forEach((p, k) => {
+        const far = Math.hypot(p.x - e.clientX + box.left, p.y - e.clientY + box.top);
+        if (far >= least) return;
+        least = far;
+        best = { line: i, at: k };
+      }),
+    );
+    pick(best);
+  };
+  const last = sources[0].points.length - 1;
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const from = spot ?? { line: 0, at: last };
+    const steps: Record<string, Spot> = {
+      ArrowLeft: { line: from.line, at: from.at - 1 },
+      ArrowRight: { line: from.line, at: from.at + 1 },
+      ArrowUp: { line: from.line - 1, at: from.at },
+      ArrowDown: { line: from.line + 1, at: from.at },
+      Home: { line: from.line, at: 0 },
+      End: { line: from.line, at: last },
+    };
+    const to = steps[e.key];
+    if (!to || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const line = Math.min(sources.length - 1, Math.max(0, to.line));
+    pick({
+      line,
+      at: Math.min(sources[line].points.length - 1, Math.max(0, to.at)),
+    });
+  };
+  const point = spot && sources[spot.line].points[spot.at];
+  return (
+    <div
+      className="site-plot"
+      data-site="plot"
+      data-line={spot?.line}
+      data-at={spot?.at}
+      role="application"
+      aria-label="Graph of tasks finished per token"
+      tabIndex={0}
+      onPointerDown={near}
+      onPointerMove={near}
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse" && document.activeElement !== e.currentTarget)
+          pick(null);
+      }}
+      onFocus={() => setSpot((was) => was ?? { line: 0, at: last })}
+      onBlur={() => pick(null)}
+      onKeyDown={move}
+    >
+      <div className="site-plot-top num">
+        <span aria-hidden>tasks finished</span>
+        <output data-site="readout">
+          {spot && point ? (
+            <>
+              <span>{sources[spot.line].name}</span>{" "}
+              <span>{`${point[1]} ${point[1] === 1 ? "task" : "tasks"}`}</span>{" "}
+              <span>{`${compact(point[0])} tokens`}</span>
+            </>
+          ) : null}
+        </output>
+      </div>
+      <Picked.Provider value={spot}>{chart}</Picked.Provider>
+    </div>
+  );
+}
