@@ -1,6 +1,6 @@
 # agent-ctx
 
-One memory on your computer for all your coding agents so the next agent carries on where the last agent stopped
+One memory on your computer for all your coding agents
 
 <img src="docs/status.png" alt="Claude Code with the status of agent-ctx and 13 connected agents">
 
