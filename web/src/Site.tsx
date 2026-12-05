@@ -1,7 +1,9 @@
 import {
   type CSSProperties,
   Fragment,
+  lazy,
   StrictMode,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -33,6 +35,7 @@ import {
   type Moment,
 } from "@/story";
 import { useReduced } from "@/lib/utils";
+import type { Source } from "@/views/Graph";
 import { Space } from "@/views/Space";
 import azeret from "./faces/azeret-mono.woff2";
 import castoro from "./faces/castoro.woff2";
@@ -1040,7 +1043,9 @@ const TESTED = MEASURED as {
     tokens: number[];
     guess?: boolean;
   }[];
+  sources: Source[];
 };
+const Plot = lazy(() => import("@/views/Graph"));
 
 function Jobs({
   counts,
@@ -1137,6 +1142,64 @@ function Tested() {
   );
 }
 
+function Graph() {
+  const part = useRef<HTMLElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = part.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setNear(true);
+        io.disconnect();
+      },
+      { rootMargin: "50% 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const rest = <div className="site-plot" data-site="plot" />;
+  return (
+    <section ref={part} className="site-column site-graph" data-site="graph">
+      <h2>Tasks finished per token</h2>
+      {near ? (
+        <Suspense fallback={rest}>
+          <Plot sources={TESTED.sources} />
+        </Suspense>
+      ) : (
+        rest
+      )}
+      <div className="sr-only">
+        <table className="w-px table-fixed">
+          <thead>
+            <tr>
+              <th scope="col">Setup</th>
+              <th scope="col">Tasks finished</th>
+              <th scope="col">Tokens per finished task</th>
+              <th scope="col">Efficiency</th>
+            </tr>
+          </thead>
+          <tbody>
+            {TESTED.sources.map((source) => (
+              <tr key={source.name}>
+                <th scope="row">{source.name}</th>
+                <td>{`${source.finished[0]} of ${source.finished[1]} tasks`}</td>
+                <td>
+                  {source.tokens === null
+                    ? "none"
+                    : `${source.tokens.toLocaleString("en-US")} tokens`}
+                </td>
+                <td>{`${source.efficiency.toLocaleString("en-US")} tasks per million tokens`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function Site() {
   useLayoutEffect(() => {
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -1162,6 +1225,7 @@ function Site() {
         </div>
         <Demo />
         <Tested />
+        <Graph />
         <section className="site-column site-faq" data-site="faq">
           <h2 id="faq">FAQ</h2>
           {FAQ.map(([question, answer]) => (

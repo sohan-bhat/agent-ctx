@@ -552,6 +552,83 @@
   }
 }
 
+.site-graph {
+  container: graph / inline-size;
+  padding-top: clamp(3.5rem, 9svh, 6rem);
+}
+
+.site-plot {
+  --top: 2.25rem;
+  min-height: calc(var(--top) + clamp(18rem, 92cqi, 22rem));
+  margin-top: 1.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.site-plot:focus-visible {
+  outline-offset: 6px;
+}
+
+.site-plot-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  column-gap: 1rem;
+  min-height: var(--top);
+}
+
+.site-plot-top > span {
+  flex: none;
+}
+
+.site-plot output {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 2ch;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+.site-plot output > :first-child {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.site-chart {
+  width: 100%;
+  height: clamp(18rem, 92cqi, 22rem);
+  aspect-ratio: auto;
+}
+
+.site-chart :focus {
+  outline: none;
+}
+
+.site-chart text {
+  fill: var(--muted-foreground);
+}
+
+@container graph (min-width: 30rem) {
+  .site-plot {
+    --top: 1.125rem;
+  }
+
+  .site-plot output > :first-child {
+    flex-basis: auto;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-plot[role] {
+    animation: site-moment 0.3s ease-out backwards;
+  }
+}
+
 .site-foot {
   display: flex;
   flex-wrap: wrap;
