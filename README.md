@@ -21,7 +21,7 @@ Every agent found on the computer is connected, and each change is printed in on
 Each command is a slash command that you type inside an agent, with the same seven words in every agent.
 
     status       the version, the memory file with the size, the counts and the connected agents
-    memory       the memory page in your browser, with the rules, the map and the automatic mode
+    memory       the memory page in your browser, with the rules and the automatic mode
     rules        the active and the pending rules, and the memory page when a rule is pending
     continue     pick up the work where another agent stopped
     save         save a checkpoint and a handoff for the next agent now
