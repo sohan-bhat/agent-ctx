@@ -14,7 +14,7 @@ export interface Plan {
 
 export const GONE = 'This page is no longer connected. Type the slash command memory in your agent to open the memory page again.';
 
-export const LABELS: Record<string, string> = { 'claude-code': 'Claude Code', cursor: 'Grok Build desktop', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build terminal', muse: 'Muse Code', 'claude-desktop': 'Claude Desktop' };
+export const LABELS: Record<string, string> = { 'claude-code': 'Claude Code', cursor: 'Grok Build desktop', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build terminal', muse: 'Muse Code', copilot: 'GitHub Copilot', devin: 'Devin', kiro: 'Kiro', junie: 'Junie', opencode: 'OpenCode', zed: 'Zed', cline: 'Cline', warp: 'Warp', goose: 'goose', amp: 'Amp', droid: 'Droid', vibe: 'Mistral Vibe', 'claude-desktop': 'Claude Desktop' };
 
 export const labelOf = (name: string): string => (Object.hasOwn(LABELS, name) ? LABELS[name] : name);
 

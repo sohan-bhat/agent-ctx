@@ -554,3 +554,11 @@ test('the server ends by itself 30 seconds after the last call', async () => {
   assert.ok(waited > 27000 && waited < 40000, `${waited} ms`);
   assert.equal(await reach('127.0.0.1', p.port), false);
 });
+
+plainTest('the memory page has a product name for every agent of the install', () => {
+  const ids = [...(/const IDS = \[([^\]]+)\]/.exec(readFileSync(join(ROOT, 'local', 'src', 'install.ts'), 'utf8'))?.[1] ?? '').matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
+  const labels = /export const LABELS[^{]*\{([^}]+)\}/.exec(readFileSync(join(ROOT, 'web', 'src', 'lib', 'local.ts'), 'utf8'))?.[1] ?? '';
+  const named = new Set([...labels.matchAll(/'?([\w-]+)'?: '/g)].map((m) => m[1]));
+  assert.equal(ids.length, 20);
+  assert.deepEqual(ids.filter((id) => !named.has(id)), []);
+});
