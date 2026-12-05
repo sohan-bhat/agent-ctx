@@ -159,6 +159,13 @@ const CAPTION = `Memory in context was ${TABLE[0]?.tokens?.[0]?.toLocaleString('
 const share = ([right, all]) => `${Math.round((right / all) * 100)}%`;
 const tok = (n) => `${n.toLocaleString('en-US')} tokens`;
 const parts = (r, k) => [`${r.guess ? '~' : ''}${share(k ? r.without : r.with)}`, `${r.guess && r.tokens[k] ? '~' : ''}${tok(r.tokens[k])}`];
+const SOURCES = MEASURED.sources ?? [];
+const GRAPHED = [[1440, 900], [390, 664], [320, 640]];
+const GRAPH = 'Tasks finished per token';
+const AXES = ['tasks finished', 'tokens used'];
+const HEARD = ['Setup', 'Tasks finished', 'Tokens per finished task', 'Efficiency'];
+const compact = (n) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const tasked = (n) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
 const ASKED = 'Which agents work with agent-ctx?';
 const ROOM_ASKED = 'Does the memory fill the context window of an agent?';
 const ROOM_ANSWER = 'No, a new session gets at most 3,000 characters, about 750 tokens, and each later lookup adds at most 2,400 characters, about 600 tokens.';
@@ -457,7 +464,7 @@ const shape = (page) =>
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
-      if (!el || el.closest('[data-site=faq], [data-site=demo], [data-site=tested], .sr-only, script, style') || !el.checkVisibility({ visibilityProperty: true })) continue;
+      if (!el || el.closest('[data-site=faq], [data-site=demo], [data-site=tested], [data-site=graph], .sr-only, script, style') || !el.checkVisibility({ visibilityProperty: true })) continue;
       words += count(node.textContent);
     }
     const deco = (a) => {
@@ -1071,7 +1078,7 @@ async function walk(b, site, w, h, scheme) {
     check(`${tag} nothing is wider than the screen`, o.ok, o.text);
 
     const s = await shape(page);
-    check(`${tag} the page has exactly one h1 and two h2, the heading of the table and then FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.join(' | ') === `${HEADING} | FAQ`, `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
+    check(`${tag} the page has exactly one h1 and three h2, the heading of the table, the heading of the graph and then FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.join(' | ') === `${HEADING} | ${GRAPH} | FAQ`, `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
     const sentences = (a) => (a.match(/[.!?](?=\s|$)/g) ?? []).length;
     const weak = s.items.filter((i) => !i.q.endsWith('?') || i.a.length < 20 || sentences(i.a) !== 1);
     check(`${tag} ten questions exist and each has an answer of one sentence`, s.items.length === 10 && !weak.length, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
@@ -1091,7 +1098,7 @@ async function walk(b, site, w, h, scheme) {
     else check(`${tag} the stacked question is a little heavier than the answer at the same size and colour`, rowed && s.rows.every((r) => r.same && r.weight[0] > r.weight[1] && r.weight[0] <= 500), `weights ${s.rows[0]?.weight.join(' and ')}`);
     check(`${tag} the name agent-ctx is never broken across two lines in the FAQ`, s.named === 10 && !s.split.length, `${s.named} times${s.split.length ? `, broken in ${s.split.join(' | ')}` : ''}`);
     check(`${tag} no small label sits above a heading or beside the demo`, !s.marks.length, s.marks.join(' | '));
-    check(`${tag} fewer than 60 words stand outside the FAQ, the table and the demo frame`, s.words > 20 && s.words < 60, `${s.words} words`);
+    check(`${tag} fewer than 60 words stand outside the FAQ, the table, the graph and the demo frame`, s.words > 20 && s.words < 60, `${s.words} words`);
     check(`${tag} the top bar holds the GitHub link and the theme switch and nothing else`, !!s.nav && s.nav.parts === 3 && s.nav.toggles === 1 && s.nav.links.length === 1 && s.nav.links[0] === HOME && s.nav.text.join(' ') === 'GitHub Dark', s.nav ? s.nav.text.join(' ') : 'missing');
     check(
       `${tag} the main pill goes to GitHub, the plain pill to the FAQ, and the testing line shows`,
@@ -2971,7 +2978,7 @@ function counted() {
   const pair = (v) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n)) && v[0] >= 0 && v[1] >= 1 && v[0] <= v[1];
   const spent = (r) => Array.isArray(r.tokens) && r.tokens.length === 2 && Number.isInteger(r.tokens[0]) && r.tokens[0] > 0 && r.tokens[0] < 1000 * MEASURED.jobs && r.tokens[1] === 0;
   const guessed = TABLE.filter((r) => r.guess);
-  check('web/src/tested.json has the count of jobs, the tokens of the first sessions and one row per agent with a typed name once, each row with two counts of details out of six per job and the tokens handed over with agent-ctx and none without, and the estimated rows last', Object.keys(MEASURED).sort().join() === 'jobs,rows,tokens' && Number.isInteger(MEASURED.jobs) && MEASURED.jobs > 0 && Number.isInteger(MEASURED.tokens) && TABLE.every((r) => r.tokens?.[0] < MEASURED.tokens) && TABLE.length > guessed.length && names.every((n) => NAMES.includes(n)) && new Set(names).size === names.length && TABLE.every((r, i) => spent(r) && Object.keys(r).filter((k) => k !== 'guess').sort().join() === 'name,tokens,with,without' && pair(r.with) && pair(r.without) && r.with[1] === 6 * MEASURED.jobs && r.without[1] === 6 * MEASURED.jobs && (r.guess ? r.guess === true && i >= TABLE.length - guessed.length : !('guess' in r))), `${TABLE.length} rows${names.length ? `, ${TABLE.map((r) => `${r.name}${r.guess ? ' estimated' : ''} with ${r.tokens?.join(' and ')} tokens`).join(', ')}` : ''}`);
+  check('web/src/tested.json has the count of jobs, the tokens of the first sessions and one row per agent with a typed name once, each row with two counts of details out of six per job and the tokens handed over with agent-ctx and none without, and the estimated rows last', Object.keys(MEASURED).sort().join() === 'jobs,rows,sources,tokens' && Number.isInteger(MEASURED.jobs) && MEASURED.jobs > 0 && Number.isInteger(MEASURED.tokens) && TABLE.every((r) => r.tokens?.[0] < MEASURED.tokens) && TABLE.length > guessed.length && names.every((n) => NAMES.includes(n)) && new Set(names).size === names.length && TABLE.every((r, i) => spent(r) && Object.keys(r).filter((k) => k !== 'guess').sort().join() === 'name,tokens,with,without' && pair(r.with) && pair(r.without) && r.with[1] === 6 * MEASURED.jobs && r.without[1] === 6 * MEASURED.jobs && (r.guess ? r.guess === true && i >= TABLE.length - guessed.length : !('guess' in r))), `${TABLE.length} rows${names.length ? `, ${TABLE.map((r) => `${r.name}${r.guess ? ' estimated' : ''} with ${r.tokens?.join(' and ')} tokens`).join(', ')}` : ''}`);
 }
 
 async function tabled(b, site, w, h, scheme) {
@@ -3139,7 +3146,7 @@ async function tabled(b, site, w, h, scheme) {
     const want = TABLE.map((r) => [r.name, parts(r, 0).join(''), parts(r, 1).join('')]);
     say(
       'the section of the table stands after the demo and before the FAQ, in the column of the FAQ with the same width and the same air above',
-      () => t.order.join() === 'column,demo,tested,faq' && t.part.top >= t.demo.bottom - 0.5 && t.faq.top >= t.part.bottom - 0.5 && even(t.part.left, t.faq.left) && even(t.part.width, t.faq.width) && t.air[0] === t.air[1] && t.level && t.heading === HEADING && even(t.gap[0], t.gap[1]),
+      () => t.order.join() === 'column,demo,tested,graph,faq' && t.part.top >= t.demo.bottom - 0.5 && t.faq.top >= t.part.bottom - 0.5 && even(t.part.left, t.faq.left) && even(t.part.width, t.faq.width) && t.air[0] === t.air[1] && t.level && t.heading === HEADING && even(t.gap[0], t.gap[1]),
       () => `parts ${t.order.join(' ')}, the section from ${px(t.part.top - t.demo.bottom)} px under the demo to ${px(t.faq.top - t.part.bottom)} px over the FAQ, ${px(t.part.width)} px wide for ${px(t.faq.width)} px, ${t.air.join(' and ')} of air above, ${t.gap.map(px).join(' and ')} px under the two headings`,
     );
     say(
@@ -3246,6 +3253,363 @@ async function tabled(b, site, w, h, scheme) {
   }
 }
 
+function sourced() {
+  const whole = (n) => Number.isInteger(n) && n >= 0;
+  const names = SOURCES.map((s) => s.name);
+  const sound = (s) =>
+    typeof s.name === 'string' && s.name.length > 0 && Array.isArray(s.finished) && s.finished.length === 2 && s.finished.every(whole) && s.finished[0] <= s.finished[1] && Array.isArray(s.points) && s.points.length === 25 && s.points.length === s.finished[1] + 1 && s.points[0].join() === '0,0' && s.points.every((p, k) => p.length === 2 && whole(p[0]) && whole(p[1]) && (!k || (p[0] > s.points[k - 1][0] && [0, 1].includes(p[1] - s.points[k - 1][1])))) && s.points.at(-1)[1] === s.finished[0] && (s.tokens === null ? s.finished[0] === 0 && s.efficiency === 0 : whole(s.tokens) && s.tokens > 0 && s.finished[0] > 0 && Math.abs(s.efficiency - 1e6 / s.tokens) <= 0.06);
+  check('web/src/tested.json has three sources with agent-ctx first, each with a name once, 25 points from 0 tokens and 0 tasks with rising tokens and a count that rises by one task at most and ends at the finished count, and an efficiency that equals the finished tasks per million tokens', SOURCES.length === 3 && names[0] === 'agent-ctx' && new Set(names).size === 3 && SOURCES.every(sound), SOURCES.map((s) => `${s.name} with ${s.points?.length} points and ${s.finished?.join(' of ')} tasks`).join(', ') || 'no source');
+}
+
+const plotted = (page) =>
+  page.evaluate(() => {
+    const part = document.querySelector('[data-site=graph]');
+    const plot = part?.querySelector('[data-site=plot]');
+    const faq = document.querySelector('[data-site=faq]');
+    const table = document.querySelector('[data-site=tested]');
+    const h2 = part?.querySelector(':scope > h2');
+    if (!part || !plot || !faq || !table || !h2) return null;
+    const at = (e) => {
+      const r = e.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    };
+    const tone = (value) => {
+      const probe = document.createElement('span');
+      probe.style.color = value;
+      document.body.append(probe);
+      const out = getComputedStyle(probe).color;
+      probe.remove();
+      return out;
+    };
+    const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+    const CLEAR = 'rgba(0, 0, 0, 0)';
+    const tokens = Object.fromEntries(['foreground', 'muted-foreground', 'border', 'background', 'input', 'agent-1', 'rule', 'save', 'live', 'muted', 'secondary', 'accent', 'ring', 'destructive'].map((name) => [name, tone(`var(--${name})`)]));
+    const shown = (e) => !e.closest('.sr-only') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    const texts = [];
+    const loose = [];
+    const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const el = node.parentElement;
+      const said = node.textContent.trim();
+      if (!said || el.closest('style') || !shown(el)) continue;
+      if (!el.closest('[data-site=plot]')) {
+        loose.push(`${el.closest('h2') ? 'H2' : el.tagName} ${said}`);
+        continue;
+      }
+      const drawn = el instanceof SVGElement;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const r = drawn ? el.getBoundingClientRect() : range.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      texts.push({ said, ink: drawn ? cs.fill : cs.color, family: cs.fontFamily, figures: cs.fontVariantNumeric, size: parseFloat(cs.fontSize), left: r.left, right: r.right, top: r.top, bottom: r.bottom, name: el.closest('[data-site=name]')?.getAttribute('data-line') ?? null, readout: !!el.closest('[data-site=readout]') });
+    }
+    const ids = [...new Set([...plot.querySelectorAll('[data-site=point]')].map((e) => e.dataset.line))].sort();
+    const lines = ids.map((line) => {
+      const marks = [...plot.querySelectorAll(`[data-site=point][data-line="${line}"]`)]
+        .sort((a, z) => a.dataset.at - z.dataset.at)
+        .map((e) => {
+          const r = e.getBoundingClientRect();
+          return { at: Number(e.dataset.at), x: r.left + r.width / 2, y: r.top + r.height / 2, r: e.r.baseVal.value, fill: getComputedStyle(e).fill };
+        });
+      const path = plot.querySelector(`[data-site=curve][data-line="${line}"]`);
+      const cs = path ? getComputedStyle(path) : null;
+      const curve = [];
+      if (path) {
+        const m = path.getScreenCTM();
+        const n = path.getTotalLength();
+        for (let i = 0; i <= 900; i++) {
+          const p = path.getPointAtLength((n * i) / 900);
+          curve.push([m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f]);
+        }
+      }
+      return { marks, curve, stroke: cs?.stroke ?? '', weight: parseFloat(cs?.strokeWidth ?? '0'), dash: cs?.strokeDasharray ?? '', fill: cs?.fill ?? '' };
+    });
+    const used = new Set();
+    for (const e of plot.querySelectorAll('*')) {
+      if (e.closest('defs, style, .sr-only') || !e.checkVisibility()) continue;
+      const cs = getComputedStyle(e);
+      if (e instanceof SVGGeometryElement || e instanceof SVGTextContentElement) {
+        if (cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0 && !(e instanceof SVGTextContentElement)) used.add(cs.stroke);
+        if (cs.fill !== 'none' && cs.fill !== CLEAR && (e instanceof SVGTextContentElement ? e.textContent.trim() : !e.matches('path, line'))) used.add(cs.fill);
+      } else if (!(e instanceof SVGElement)) {
+        if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) used.add(cs.color);
+        if (cs.backgroundColor !== CLEAR) used.add(cs.backgroundColor);
+      }
+    }
+    const frames = [part, plot, ...plot.querySelectorAll('div, span, output, svg')];
+    const boxed = frames.filter((e) => {
+      const cs = getComputedStyle(e);
+      return SIDES.some((s) => parseFloat(cs[`border${s}Width`]) > 0) || cs.backgroundColor !== CLEAR || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none' || cs.filter !== 'none';
+    }).length;
+    const quiet = part.querySelector('table');
+    const all = [part, ...part.querySelectorAll('*')];
+    return {
+      order: [...document.querySelector('main').children].map((e) => e.dataset.site ?? e.tagName),
+      part: at(part),
+      plot: at(plot),
+      faq: at(faq),
+      table: at(table),
+      air: [getComputedStyle(part).paddingTop, getComputedStyle(faq).paddingTop],
+      heading: h2.textContent.trim(),
+      heads: part.querySelectorAll('h1, h2, h3, h4, h5, h6').length,
+      first: part.firstElementChild === h2,
+      loose,
+      stray: [...part.querySelectorAll('p, small, caption, figcaption, legend, [data-slot=chart-legend], .recharts-legend-wrapper, .recharts-tooltip-wrapper')].filter(shown).length,
+      texts,
+      lines,
+      used: [...used],
+      tokens,
+      ground: getComputedStyle(document.body).backgroundColor,
+      boxed,
+      painted: plot.querySelectorAll('linearGradient, radialGradient, filter, pattern, image').length,
+      role: plot.getAttribute('role'),
+      label: plot.getAttribute('aria-label') ?? '',
+      stop: plot.tabIndex,
+      touch: getComputedStyle(plot).touchAction,
+      running: part.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
+      endless: all.filter((e) => getComputedStyle(e).animationIterationCount.includes('infinite')).length,
+      spoken: quiet ? { hidden: !!quiet.closest('.sr-only') && at(quiet).width <= 2, heads: [...quiet.querySelectorAll('thead th')].map((th) => `${th.textContent.trim()} ${th.getAttribute('scope')}`), rows: [...quiet.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent.trim())), led: [...quiet.querySelectorAll('tbody tr')].every((tr) => tr.firstElementChild?.tagName === 'TH' && tr.firstElementChild.getAttribute('scope') === 'row') } : null,
+    };
+  });
+
+const picked = (page) =>
+  page.evaluate(() => {
+    const plot = document.querySelector('[data-site=plot]');
+    const spot = plot?.querySelector('[data-site=spot]');
+    const r = spot?.getBoundingClientRect();
+    const cs = plot ? getComputedStyle(plot) : null;
+    return { line: plot?.dataset.line ?? '', at: plot?.dataset.at ?? '', text: (plot?.querySelector('[data-site=readout]')?.textContent ?? '').replace(/\s+/g, ' ').trim(), spot: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, r: spot.r.baseVal.value } : null, x: Math.round(scrollX), y: Math.round(scrollY), ring: !!plot && plot.matches(':focus-visible') && parseFloat(cs.outlineWidth) >= 2 && cs.outlineStyle !== 'none', here: document.activeElement === plot };
+  });
+
+async function graphed(b, site, w, h, scheme) {
+  const tag = `${scheme} ${w}x${h} graph`;
+  const { ctx, page, touch } = await context(b, { w, h, scheme });
+  const cdp = touch && engine === 'chromium' ? await ctx.newCDPSession(page) : null;
+  try {
+    await page.goto(site.url);
+    await ready(page);
+    const centred = async () => {
+      await page.evaluate(() => document.fonts.ready.then(() => document.querySelector('[data-site=plot]')?.scrollIntoView({ block: 'center' })));
+      await settle(page);
+    };
+    await centred();
+    await waitFor(() => page.evaluate(() => document.querySelectorAll('[data-site=graph] [data-site=point]').length > 0), 8000);
+    await centred();
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(700);
+    const g = await plotted(page);
+    const say = (name, ok, detail) => check(`${tag} ${name}`, !!g && ok(), g ? detail() : 'no section with a plot');
+    const even = (a, z) => Math.abs(a - z) <= 0.5;
+    const px = (v) => `${Math.round(v * 10) / 10}`;
+    const lum = (text) => {
+      const [r, gr, bl] = text.match(/[\d.]+/g).slice(0, 3).map((v) => Number(v) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * gr + 0.0722 * bl;
+    };
+    const ratio = (a, z) => (Math.max(lum(a), lum(z)) + 0.05) / (Math.min(lum(a), lum(z)) + 0.05);
+    const named = (c) => Object.keys(g.tokens).find((k) => g.tokens[k] === c);
+    say(
+      'the section of the graph stands after the table and before the FAQ, in the column of the FAQ with the same width and the same air above',
+      () => g.order.join() === 'column,demo,tested,graph,faq' && g.part.top >= g.table.bottom - 0.5 && g.faq.top >= g.part.bottom - 0.5 && even(g.part.left, g.faq.left) && even(g.part.width, g.faq.width) && g.air[0] === g.air[1],
+      () => `parts ${g.order.join(' ')}, the section from ${px(g.part.top - g.table.bottom)} px under the table to ${px(g.faq.top - g.part.bottom)} px over the FAQ, ${px(g.part.width)} px wide for ${px(g.faq.width)} px, ${g.air.join(' and ')} of air above`,
+    );
+    say(
+      'the section has one heading and no other visible text outside the plot, with no paragraph, no caption, no small print and no legend',
+      () => g.first && g.heads === 1 && g.heading === GRAPH && g.loose.join('|') === `H2 ${GRAPH}` && g.stray === 0,
+      () => `${g.heads} headings, visible outside the plot ${g.loose.join(' | ') || 'nothing'}, ${g.stray} paragraphs, captions or legends`,
+    );
+    const flat = SOURCES.flatMap((s, i) => s.points.map((p, k) => ({ i, k, tokens: p[0], done: p[1], ...(g?.lines[i]?.marks[k] ?? { x: NaN, y: NaN }) })));
+    const far = flat.reduce((a, v) => (v.tokens > a.tokens ? v : a), flat[0] ?? { tokens: 0 });
+    const high = flat.reduce((a, v) => (v.done > a.done ? v : a), flat[0] ?? { done: 0 });
+    const zero = flat[0] ?? { x: 0, y: 0 };
+    const step = [(far.x - zero.x) / far.tokens, (zero.y - high.y) / high.done];
+    const off = flat.map((v) => Math.max(Math.abs(v.x - (zero.x + step[0] * v.tokens)), Math.abs(v.y - (zero.y - step[1] * v.done))));
+    say(
+      'three lines are drawn with 25 marks each, and every mark stands at the tokens and the finished tasks of that point in web/src/tested.json on one scale for all lines',
+      () => SOURCES.length === 3 && g.lines.length === 3 && g.lines.every((l, i) => l.marks.length === 25 && l.marks.every((m, k) => m.at === k) && l.curve.length > 0 && SOURCES[i].points.length === 25) && step[0] > 0 && step[1] > 0 && off.every((v) => v <= 0.75),
+      () => `${g.lines.map((l) => l.marks.length).join(', ')} marks, ${px(step[0] * 1e6)} px per million tokens and ${px(step[1])} px per task, at most ${px(Math.max(...off))} px off`,
+    );
+    const bends = (g?.lines ?? []).map((l) => {
+      let back = 0;
+      let down = 0;
+      for (let i = 1; i < l.curve.length; i++) {
+        back = Math.max(back, l.curve[i - 1][0] - l.curve[i][0]);
+        down = Math.max(down, l.curve[i][1] - l.curve[i - 1][1]);
+      }
+      const miss = Math.max(...l.marks.map((m) => Math.min(...l.curve.map((c) => Math.hypot(c[0] - m.x, c[1] - m.y)))));
+      return { back, down, miss };
+    });
+    say(
+      'each curve passes through every mark of that line and never falls or turns back',
+      () => bends.length === 3 && bends.every((v) => v.back <= 0.05 && v.down <= 0.05 && v.miss <= 1.2),
+      () => bends.map((v) => `${px(v.miss)} px from a mark at most, ${px(v.down)} px down and ${px(v.back)} px back`).join(', '),
+    );
+    const rest = Math.max(0, ...(g?.lines ?? []).flatMap((l) => l.marks.map((m) => m.r)));
+    const tags = (g?.texts ?? []).filter((t) => t.name !== null);
+    const reach = (t, m) => Math.hypot(Math.max(t.left - m.x, 0, m.x - t.right), Math.max(t.top - m.y, 0, m.y - t.bottom));
+    const ends = SOURCES.map((s, i) => ({ name: s.name, tag: tags.filter((t) => t.name === String(i)), end: g?.lines[i]?.marks.at(-1) })).map((v) => ({ ...v, gap: v.tag.length === 1 && v.end ? reach(v.tag[0], v.end) : Infinity }));
+    say(
+      'the name of each setup stands once at the end of that line as a direct label',
+      () => tags.length === 3 && ends.every((v) => v.tag.length === 1 && v.tag[0].said === v.name && v.gap >= 2 && v.gap <= 24),
+      () => ends.map((v) => `${v.name} ${v.tag.length} times ${px(v.gap)} px from the last mark`).join(', '),
+    );
+    const due = [...AXES, ...SOURCES.map((s) => s.name)];
+    const words = (g?.texts ?? []).map((t) => t.said);
+    const ticks = words.filter((v) => !due.includes(v));
+    say(
+      'the visible words of the plot at rest are the two axis titles, the three names and the numbers of the ticks, and nothing else',
+      () => due.every((v) => words.filter((u) => u === v).length === 1) && ticks.length >= 6 && ticks.every((v) => /^\d+(?:\.\d)?[KM]?$/.test(v)) && ticks.includes(String(SOURCES[0].finished[1])),
+      () => words.join(' | '),
+    );
+    const crossed = (list) => list.flatMap((a, i) => list.slice(i + 1).filter((z) => a.left < z.right - 0.5 && z.left < a.right - 0.5 && a.top < z.bottom - 0.5 && z.top < a.bottom - 0.5).map((z) => `${a.said} over ${z.said}`));
+    const kept = (list) => list.filter((t) => t.left < g.part.left - 0.5 || t.right > g.part.right + 0.5 || t.top < g.plot.top - 0.5 || t.bottom > g.plot.bottom + 0.5).map((t) => t.said);
+    const o = await across(page, w);
+    const tight = g ? [...crossed(g.texts), ...kept(g.texts).map((v) => `${v} outside`)] : [];
+    say(
+      'the plot is as wide as the column, no text of the plot lies over another text or outside the plot and the page has no side scroll',
+      () => o.ok && even(g.plot.left, g.part.left) && even(g.plot.width, g.part.width) && g.texts.length > 0 && !tight.length,
+      () => `plot ${px(g.plot.width)} px in ${px(g.part.width)} px, ${tight.slice(0, 4).join(', ') || 'no text over another'}, ${o.text}`,
+    );
+    const inks = (g?.texts ?? []).map((t) => ratio(t.ink, g.ground));
+    const strokes = (g?.lines ?? []).map((l) => ratio(l.stroke, g.ground));
+    say(
+      'the line of agent-ctx has the accent colour and the two other lines share one quiet colour and differ by weight or by dashes, each text has a contrast of at least 4.5 to 1 and each line of at least 3 to 1, no line is red and every colour of the plot is a token of the page',
+      () => g.lines.length === 3 && named(g.lines[0].stroke) === 'agent-1' && named(g.lines[1].stroke) === 'muted-foreground' && g.lines[2].stroke === g.lines[1].stroke && (g.lines[1].dash !== g.lines[2].dash || g.lines[1].weight !== g.lines[2].weight) && g.lines[0].weight > g.lines[1].weight && g.lines.every((l) => l.marks.every((m) => m.fill === l.stroke || named(m.fill) === 'background')) && inks.length > 0 && Math.min(...inks) >= 4.5 && Math.min(...strokes) >= 3 && g.used.length > 1 && g.used.every(named) && !g.used.includes(g.tokens.destructive),
+      () => `lines ${g.lines.map((l) => `${named(l.stroke) ?? l.stroke} ${l.weight} px ${l.dash}`).join(', ')}, texts from ${Math.min(...inks).toFixed(1)} to 1, lines from ${Math.min(...strokes).toFixed(1)} to 1, colours ${g.used.map((c) => named(c) ?? c).join(', ')}`,
+    );
+    say(
+      'every text of the plot is in the mono face with tabular figures at 11 px or more',
+      () => g.texts.length > 0 && g.texts.every((t) => /mono/i.test(t.family) && /tabular-nums/.test(t.figures) && t.size >= 11),
+      () => [...new Set(g.texts.map((t) => `${t.family.split(',')[0]} ${t.figures} at ${px(t.size)} px`))].join(' | '),
+    );
+    say(
+      'the graph has no box, no fill, no shadow, no gradient and no picture, and nothing moves at rest',
+      () => g.boxed === 0 && g.painted === 0 && g.running === 0 && g.endless === 0,
+      () => `${g.boxed} parts with a border, a fill or a shadow, ${g.painted} gradients, filters or pictures, ${g.running} running animations, ${g.endless} endless animations`,
+    );
+    const heard = SOURCES.map((s) => [s.name, `${s.finished[0]} of ${s.finished[1]} tasks`, s.tokens === null ? 'none' : `${s.tokens.toLocaleString('en-US')} tokens`, `${s.efficiency.toLocaleString('en-US')} tasks per million tokens`]);
+    say(
+      'screen readers get one hidden table with the finished tasks, the tokens per finished task and the efficiency of each setup with units, and no visible text holds those totals',
+      () => !!g.spoken && g.spoken.hidden && g.spoken.led && g.spoken.heads.join('|') === HEARD.map((v) => `${v} col`).join('|') && heard.length === 3 && g.spoken.rows.map((r) => r.join('|')).join('\n') === heard.map((r) => r.join('|')).join('\n') && !g.texts.some((t) => /million| of /.test(t.said)),
+      () => (g.spoken ? `${g.spoken.hidden ? 'hidden' : 'visible'} table, heads ${g.spoken.heads.join(', ')}, rows ${g.spoken.rows.map((r) => r.join(' ')).join(', ')}` : 'no table'),
+    );
+    const want = (i, k) => `${SOURCES[i].name} ${tasked(SOURCES[i].points[k][1])} ${compact(SOURCES[i].points[k][0])} tokens`;
+    const nearest = (x, y) => flat.reduce((a, v) => (Math.hypot(v.x - x, v.y - y) < Math.hypot(a.x - x, a.y - y) ? v : a), flat[0]);
+    const clear = (x, y) => {
+      const d = flat.map((v) => Math.hypot(v.x - x, v.y - y)).sort((a, z) => a - z);
+      return d[1] - d[0] >= 2;
+    };
+    const right = (p, v) => !!v && p.line === String(v.i) && p.at === String(v.k) && p.text === want(v.i, v.k) && !!p.spot && Math.hypot(p.spot.x - v.x, p.spot.y - v.y) <= 1 && p.spot.r >= 4 && p.spot.r > rest && rest > 0 && rest <= 3;
+    const told = (p, v) => `${p.text || 'no readout'}${v ? ` for ${want(v.i, v.k)}` : ''}, active mark ${p.spot ? `${p.spot.r} px` : 'missing'} for ${rest} px at rest`;
+    const none = (p) => !p.line && !p.at && !p.text && !p.spot;
+    const spread = g ? [0.12, 0.3, 0.5, 0.7, 0.9].flatMap((fx) => [0.25, 0.5, 0.8].map((fy) => [g.plot.left + g.plot.width * fx, g.plot.top + g.plot.height * fy])).filter(([x, y]) => clear(x, y)) : [];
+    if (!touch) {
+      const still = await picked(page);
+      const seen = [];
+      for (const [x, y] of spread) {
+        await page.mouse.move(x, y, { steps: 3 });
+        await page.waitForTimeout(40);
+        seen.push([nearest(x, y), await picked(page)]);
+      }
+      const lined = new Set(seen.map(([v]) => v.i)).size;
+      const last = seen.at(-1);
+      await page.mouse.move(2, 2, { steps: 3 });
+      await page.waitForTimeout(80);
+      const left = await picked(page);
+      say(
+        'no point is active at rest, a pointer over the plot picks the nearest point of the nearest line, shows the name, the finished tasks and the tokens of that point alone and draws that mark larger, and a pointer that leaves ends the readout',
+        () => none(still) && seen.length >= 8 && lined === 3 && seen.every(([v, p]) => right(p, v)) && none(left),
+        () => `${seen.filter(([v, p]) => right(p, v)).length} of ${seen.length} places on ${lined} lines, ${last ? told(last[1], last[0]) : 'no place'}, after the pointer left ${left.text || 'no readout'}`,
+      );
+      await page.locator('[data-site=watch]').focus();
+      let tabs = 0;
+      for (; tabs < 30 && !(await picked(page)).here; tabs++) await page.keyboard.press('Tab');
+      const moves = [['', 0, 24], ['ArrowLeft', 0, 23], ['ArrowLeft', 0, 22], ['ArrowDown', 1, 22], ['ArrowDown', 2, 22], ['ArrowDown', 2, 22], ['ArrowRight', 2, 23], ['ArrowUp', 1, 23], ['Home', 1, 0], ['ArrowLeft', 1, 0], ['End', 1, 24], ['ArrowRight', 1, 24], ['ArrowUp', 0, 24], ['ArrowUp', 0, 24]];
+      const walked = [];
+      const from = await picked(page);
+      for (const [key, i, k] of moves) {
+        if (key) await page.keyboard.press(key);
+        await page.waitForTimeout(40);
+        walked.push([key || 'focus', flat.find((v) => v.i === i && v.k === k), await picked(page)]);
+      }
+      const axe = await new AxeBuilder({ page }).analyze();
+      const hits = axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`));
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(80);
+      const gone = await picked(page);
+      const wrong = walked.filter(([, v, p]) => !right(p, v) || !p.ring || p.y !== from.y || p.x !== 0);
+      say(
+        'the plot is one tab stop with a name and a visible focus ring, focus starts at the last point of agent-ctx, the left and right arrows and Home and End move along a line, the up and down arrows change the line at the same run, no key scrolls the page and the readout ends when focus leaves',
+        () => g.role === 'application' && g.stop === 0 && g.label.length > 8 && from.here && walked.length === moves.length && !wrong.length && !gone.here && none(gone),
+        () => `role ${g.role}, named ${g.label || 'nothing'}, reached after ${tabs} tabs, ${walked.length - wrong.length} of ${walked.length} steps right${wrong.length ? `, after ${wrong[0][0]} ${told(wrong[0][2], wrong[0][1])}${wrong[0][2].ring ? '' : ' with no ring'} at ${wrong[0][2].y} px for ${from.y} px` : ''}, after focus left ${gone.text || 'no readout'}`,
+      );
+      say('the page with the focused graph has no accessibility violation', () => g.lines.length === 3 && !hits.length, () => hits.slice(0, 4).join(' | '));
+    } else {
+      const still = await picked(page);
+      const [tx, ty] = spread[Math.floor(spread.length / 2)] ?? [0, 0];
+      await page.touchscreen.tap(tx, ty);
+      await page.waitForTimeout(120);
+      const tapped = [nearest(tx, ty), await picked(page)];
+      const row = g ? g.plot.top + g.plot.height * 0.55 : 0;
+      const [x0, x1] = g ? [g.plot.left + g.plot.width * 0.25, g.plot.left + g.plot.width * 0.8] : [0, 0];
+      let slid = [null, await picked(page)];
+      if (cdp && g) {
+        await touchDrag(page, cdp, x0, row, x1, row, 14);
+        await page.waitForTimeout(120);
+        slid = [nearest(x1, row), await picked(page)];
+      }
+      const axe = await new AxeBuilder({ page }).analyze();
+      const hits = axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`));
+      const crowd = await plotted(page);
+      const packed = crowd ? [...crossed(crowd.texts), ...kept(crowd.texts).map((v) => `${v} outside`)] : ['no plot'];
+      let swept = slid[1];
+      if (cdp && g) {
+        await touchDrag(page, cdp, tx, row, tx, row - 170, 14);
+        await settle(page);
+        swept = await picked(page);
+      }
+      say(
+        'a finger on the plot picks the nearest point and shows the readout of that point, a finger that slides sideways moves the readout along and never moves the page sideways, and the readout lies over no other text',
+        () => none(still) && right(tapped[1], tapped[0]) && (!cdp || (right(slid[1], slid[0]) && (slid[0].i !== tapped[0].i || slid[0].k !== tapped[0].k))) && slid[1].x === 0 && slid[1].y === still.y && !packed.length,
+        () => `tap ${told(tapped[1], tapped[0])}, slide ${slid[0] ? told(slid[1], slid[0]) : 'left out without the touch pipe of Chrome'}, page at ${slid[1].x} and ${slid[1].y} px for 0 and ${still.y} px, ${packed.slice(0, 3).join(', ') || 'no text over another'}`,
+      );
+      if (cdp) say('a finger that slides up over the plot scrolls the page as on any other part', () => g.touch === 'pan-y' && swept.y - still.y >= 100 && swept.x === 0, () => `touch action ${g.touch}, page moved ${swept.y - still.y} px down and ${swept.x} px sideways`);
+      say('the page with the touched graph has no accessibility violation', () => g.lines.length === 3 && !hits.length, () => hits.slice(0, 4).join(' | '));
+    }
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function calmed(b, site) {
+  for (const reduced of [false, true]) {
+    const { ctx, page } = await context(b, { w: 390, h: 664, scheme: 'dark', reduced });
+    try {
+      await ctx.addInitScript(() => {
+        const seen = (window.__graph = { names: [], tall: [] });
+        document.addEventListener('animationstart', (e) => e.target.closest?.('[data-site=graph]') && seen.names.push(`${e.animationName} ${getComputedStyle(e.target).animationDuration} ${getComputedStyle(e.target).animationIterationCount}`), true);
+        new MutationObserver(() => {
+          const part = document.querySelector('[data-site=graph]');
+          if (!part) return;
+          const tall = Math.round(part.getBoundingClientRect().height * 100) / 100;
+          if (!seen.tall.includes(tall)) seen.tall.push(tall);
+        }).observe(document, { subtree: true, childList: true });
+      });
+      await page.goto(site.url);
+      await ready(page);
+      const early = await page.evaluate(() => [document.querySelectorAll('[data-site=graph] [data-site=point]').length, performance.getEntriesByType('resource').filter((r) => /\/Graph-[\w-]+\.js$/.test(r.name)).length]);
+      await page.evaluate(() => document.querySelector('[data-site=plot]')?.scrollIntoView({ block: 'center' }));
+      const there = await waitFor(() => page.evaluate(() => document.querySelectorAll('[data-site=graph] [data-site=point]').length > 0), 8000);
+      await page.waitForTimeout(900);
+      const seen = await page.evaluate(() => ({ ...(window.__graph ?? { names: [], tall: [] }), running: document.querySelector('[data-site=graph]')?.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length ?? -1, file: performance.getEntriesByType('resource').filter((r) => /\/Graph-[\w-]+\.js$/.test(r.name)).length }));
+      const short = seen.names.every((v) => parseFloat(v.split(' ')[1]) <= 0.4 && v.split(' ')[2] === '1');
+      if (reduced) check('with reduced motion the graph arrives with no animation', !!there && seen.names.every((v) => parseFloat(v.split(' ')[1]) <= 0.001) && seen.running === 0, `animations ${seen.names.join(', ') || 'none'}`);
+      else check('the code of the graph is asked for only when the section comes near, the section keeps one height when the graph arrives, and the graph arrives with one short fade at most and then rests', early.join() === '0,0' && !!there && seen.file === 1 && seen.tall.length === 1 && seen.names.length <= 1 && short && seen.running === 0, `${early[0]} marks and ${early[1]} requests before the scroll, ${seen.file} requests after, heights of ${seen.tall.join(' and ')} px, animations ${seen.names.join(', ') || 'none'}, ${seen.running} still running`);
+    } finally {
+      await ctx.close();
+    }
+  }
+}
+
 async function shoot(b, site, w, h, scheme, name = '') {
   const { ctx, page, touch } = await context(b, { w, h, scheme, dpr: 2, reduced: true });
   try {
@@ -3317,6 +3681,10 @@ function built(dir) {
   const held = [...waits].filter(([, code]) => MOTION.test(code)).map(([file]) => path.basename(file));
   const apart = all.filter((f) => f.endsWith('.js') && !waits.has(f) && MOTION.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f));
   check('the scripts that the first paint waits for hold no code of the library motion, which stands in a chunk of its own', waits.size > 0 && !held.length && apart.length === 1, `motion in ${[...held, ...apart].join(' and ') || 'no file'}`);
+  const CHART = /recharts-wrapper/;
+  const eager = [...waits].filter(([, code]) => CHART.test(code)).map(([file]) => path.basename(file));
+  const lazy = all.filter((f) => f.endsWith('.js') && !waits.has(f) && CHART.test(fs.readFileSync(f, 'utf8'))).map((f) => path.basename(f));
+  check('the scripts that the first paint waits for hold no code of the chart library, which stands in a chunk of its own', waits.size > 0 && !eager.length && lazy.length === 1, `chart library in ${[...eager, ...lazy].join(' and ') || 'no file'}`);
   const bytes = all.reduce((a, f) => a + fs.statSync(f).size, 0);
   console.log(`NOTE the built page is ${(bytes / 1024).toFixed(0)} kB in ${all.length} files`);
 }
@@ -3376,6 +3744,12 @@ try {
   await run('table walk', async () => {
     counted();
     for (const scheme of schemes) for (const [w, h] of TABLED) await tabled(b, plain, w, h, scheme);
+  });
+
+  await run('graph walk', async () => {
+    sourced();
+    for (const scheme of schemes) for (const [w, h] of GRAPHED) await graphed(b, plain, w, h, scheme);
+    await calmed(b, plain);
   });
 
   if (engine === 'chromium') await run('slowed walk', () => slowed(b, plain));
