@@ -234,6 +234,13 @@ test('the entry file of an unpacked bundle answers initialize over stdio', SLOW,
   assert.equal(existsSync(REAL), REAL_BEFORE, 'the real memory folder was touched');
 });
 
+test('the README of the repository names the MCP server and every tool of the server', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  for (const part of ['## MCP server', 'Model Context Protocol', 'stdio', 'io.github.sohan-bhat/agent-ctx']) assert.equal(readme.includes(part), true, part);
+  const named = [...readme.slice(readme.indexOf('## MCP server')).matchAll(/^ {4}(\w+) {2,}\S/gm)].map((m) => m[1]);
+  assert.deepEqual(named, toolList().map((tool) => tool.name));
+});
+
 test('the README and every description in the manifest pass the wording rules', () => {
   const readme = FILES.get('README.md')?.data.toString('utf8') ?? '';
   assert.match(readme, /stored/);
