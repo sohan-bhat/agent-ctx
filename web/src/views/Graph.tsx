@@ -381,10 +381,7 @@ export default function Graph({ sources }: { sources: Source[] }) {
         if (e.pointerType === "mouse" && document.activeElement !== e.currentTarget)
           pick(null);
       }}
-      onFocus={(e) => {
-        if (e.target === e.currentTarget)
-          setSpot((was) => was ?? { line: 0, at: last });
-      }}
+      onFocus={() => setSpot((was) => was ?? { line: 0, at: last })}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) pick(null);
       }}
