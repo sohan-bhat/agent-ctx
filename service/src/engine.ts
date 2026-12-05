@@ -67,8 +67,6 @@ export type Part = 'store' | 'recall';
 export type ItemView = Item & { line?: string };
 export interface Space { projects: { key: string; name: string; items: number }[]; agents: AgentRow[]; items: ItemView[]; queue: string[]; reads: ReadRow[]; now: number }
 export interface Me { bytes: number; max: number; callsToday: number; storedToday: number }
-export interface Weighed { key: string; name: string; items: number; chars: number; start: number; own: number; newest: number }
-export interface Weights { projects: Weighed[]; rules: { items: number; chars: number }; now: number }
 export interface Exported { items: Item[]; projects: { key: string; name: string }[]; agents: AgentRow[] }
 export interface Page { send(text: string): void; close(): void; address(): string | null }
 export interface Changes { items: Timed[]; hidden: Gone[]; removed: Gone[] }
@@ -112,8 +110,6 @@ const NOTE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/;
 const NOTE_PROJECT = 'inbox';
 export const AUTO_RULES = 'auto-rules';
 const TYPED_WINDOW = 30 * MINUTE;
-const NEWCOMER = '\u0000';
-const WEIGHED = "SELECT i.project AS project, COUNT(DISTINCT i.id) AS items, MAX(i.created) AS newest, SUM(LENGTH(t.atom)) AS chars FROM items i, json_tree(i.body) t WHERE i.kind != 'rule' AND t.type = 'text' GROUP BY i.project";
 const NEGATION = new Set(['not', 'never', 'no', 'don', 'dont', 'doesn', 'didn', 'won', 'shouldn', 'stop', 'avoid', 'without']);
 
 function plainRun(prompt: string, words: string): boolean {
@@ -194,7 +190,6 @@ function keep<K, V>(m: Map<K, V>, k: K, v: V, cap: number): V {
 }
 
 interface Live extends SessionRow { written: number; auto: Record<string, string | null> }
-interface Ask { project: string; reader: string; grant: string; agent: string; query?: string; first: boolean; once: boolean; putBack: Item[]; rulesOnly?: boolean; shared?: boolean; ids?: string[]; tool?: boolean; now: number }
 
 export class Engine {
   store: Store;
@@ -634,17 +629,18 @@ export class Engine {
     return out;
   }
 
-  private read(o: Ask, seen: Set<string>): { res: { text: string; delivered: string[] }; byId: Map<string, Item> } {
+  private memory(o: { project: string; reader: string; grant: string; agent: string; query?: string; first: boolean; once: boolean; putBack: Item[]; rulesOnly?: boolean; ids?: string[]; tool?: boolean; now: number }): { text: string; delivered: string[] } {
     const query = (o.query ?? '').trim();
-    const rules = o.shared ? this.rulesList().filter((r) => (r.body as RuleBody).scope === 'all') : this.rulesList();
+    const rules = this.rulesList();
     const live = this.limits.live(o.now);
     const liveOfGrant = new Set(live.filter((s) => s.grant === o.grant).map((s) => `s-${s.sid}`));
+    const seen = this.deliveredFor(o.reader);
     let items: Item[] = [];
     let others: Item[] = [];
     let index: Item[] = [];
     let projects: { key: string; names: string[] }[] = [];
     const ids = o.ids?.length ? o.ids : undefined;
-    if (!o.rulesOnly && !o.shared) {
+    if (!o.rulesOnly) {
       if (query || ids) {
         items = this.pool(o.project);
         projects = this.names();
@@ -674,13 +670,7 @@ export class Engine {
       ids,
       tool: o.tool === true,
     });
-    return { res, byId };
-  }
-
-  private memory(o: Ask): { text: string; delivered: string[] } {
-    const seen = this.deliveredFor(o.reader);
-    const { res, byId } = this.read(o, seen);
-    const record = (o.once || o.ids?.length ? res.delivered : res.delivered.filter((id) => byId.get(id)?.kind === 'handoff')).filter((id) => !seen.has(id));
+    const record = (o.once || ids ? res.delivered : res.delivered.filter((id) => byId.get(id)?.kind === 'handoff')).filter((id) => !seen.has(id));
     if (record.length) {
       for (const id of record) seen.add(id);
       this.store.setDelivered(o.reader, [...seen]);
@@ -1174,28 +1164,6 @@ export class Engine {
       reads: this.readsList().slice(0, READS_KEPT),
       now: this.now(),
     };
-  }
-
-  private handed(project: string, now: number): { start: number; own: number } {
-    const ask: Ask = { project, reader: `s-${NEWCOMER}`, grant: NEWCOMER, agent: NEWCOMER, first: true, once: true, putBack: this.queued(project), now };
-    const start = this.read(ask, new Set()).res.text.length;
-    const apart = this.read({ ...ask, putBack: [], shared: true }, new Set()).res.text.length;
-    return { start, own: Math.max(0, start - apart) };
-  }
-
-  async weights(): Promise<Weights> {
-    const now = this.now();
-    const rules = this.rulesList();
-    const lines = (list: Item[]) => list.reduce((n, r) => n + ruleLine(r.body as RuleBody).length, 0);
-    const shared = rules.filter((r) => !r.held && (r.body as RuleBody).scope === 'all' && (r.body as RuleBody).status === 'active');
-    const sums = new Map(this.store.q<{ project: string; items: number; newest: number; chars: number }>(WEIGHED).map((r) => [r.project, r]));
-    const projects = this.store.q<{ key: string; name: string }>('SELECT key, name FROM projects ORDER BY created').map((p) => {
-      const mine = rules.filter((r) => r.project === p.key);
-      const sum = sums.get(p.key);
-      const chars = (sum?.chars ?? 0) + lines(mine);
-      return { key: p.key, name: p.name, items: (sum?.items ?? 0) + mine.length, chars, ...(chars ? this.handed(p.key, now) : { start: 0, own: 0 }), newest: sum?.newest ?? 0 };
-    });
-    return { projects, rules: { items: shared.length, chars: lines(shared) }, now };
   }
 
   private change(id: string, fn: (i: Item) => Item | null): ItemView | null {

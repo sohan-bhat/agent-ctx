@@ -268,8 +268,6 @@ export async function page(kit: Kit): Promise<number> {
     return c.json({ on: await call(async (e) => e.setRulesAuto(on)) });
   });
 
-  api.get('/map', async (c) => c.json(await call((e) => e.weights())));
-
   api.get('/agents', (c) => c.json({ agents: detect(p).map((agent) => ({ id: agent, connected: !plan(agent, p).length })) }));
 
   api.get('/agents/:id/plan', (c) => {
