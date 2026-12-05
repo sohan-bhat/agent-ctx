@@ -152,6 +152,19 @@ test('the release workflow builds four programs on native runners with one pinne
   for (const line of said) assert.equal(BANNED.exec(line.replace(/' \+ [\w.]+ \+ '/g, 'N')), null, line);
 });
 
+test('the registry workflow publishes the bundle of a release under the GitHub name', () => {
+  const registry = readFileSync(join(ROOT, '.github', 'workflows', 'registry.yml'), 'utf8');
+  const release = readFileSync(join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
+  assert.match(release, /registry:\n\s+needs: release\n\s+if: github\.ref_type == 'tag'\n\s+permissions:\n\s+id-token: write\n\s+uses: \.\/\.github\/workflows\/registry\.yml\n\s+with:\n\s+tag: \$\{\{ github\.ref_name \}\}/);
+  for (const part of ['name: "io.github.sohan-bhat/agent-ctx"', 'releases/download/$TAG/agent-ctx.mcpb', 'fileSha256: $sha', 'cosign verify-blob', './mcp-publisher login github-oidc', './mcp-publisher publish']) {
+    assert.equal(registry.includes(part), true, part);
+  }
+  assert.deepEqual(registry.match(/MCP_PUBLISHER_VERSION: .*/g), ['MCP_PUBLISHER_VERSION: v1.8.21']);
+  assert.equal(registry.match(/^permissions:\n(?:  .*\n)+/m)?.[0], 'permissions:\n  id-token: write\n');
+  const description = /description: "([^"]+)",\n\s+version/.exec(registry)?.[1] ?? '';
+  assert.equal(description.length > 0 && description.length <= 100, true, description);
+});
+
 test('the pages workflow publishes the install script and the README names the curl line before the npx line', () => {
   const pages = readFileSync(join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8');
   assert.match(pages, /paths:\n(\s+- \S+\n)*\s+- local\/install\.sh\n/);
