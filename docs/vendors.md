@@ -516,3 +516,7 @@ In proofs 2, 3 and 4 of local/e2e.mjs and in the real runs of local/bench.mjs, a
 | Amp | https://ampcode.com/docs/markdown/tools | Amp | 2026-12-02 |
 | Amp | https://ampcode.com/docs/markdown/customize/mcp | Amp | 2026-12-02 |
 | Gemini CLI | https://geminicli.com/docs/tools/shell.md | Google | 2026-12-02 |
+
+## Fonts and marks
+
+The public page is set in Atkinson Hyperlegible Next and JetBrains Mono. Each agent name in the first sentence of the public page is set in a small subset of an open face, Castoro for Claude Code and Claude desktop, Figtree for Codex, Google Sans Flex for Antigravity, Muse Code and Devin, TikTok Sans for Grok Build, Amp and Mistral Vibe, Mona Sans for GitHub Copilot and goose, Nunito Sans for Kiro, JetBrains Mono for Junie, Roboto Mono for OpenCode, IBM Plex Serif for Zed, Stack Sans Headline for Cline, Azeret Mono for Warp and Geist for Droid. All thirteen families are under the SIL Open Font License 1.1, and the copyright line and the licence line of each family remain inside every file in web/src/faces. A Reserved Font Name is declared for Mona Sans and for IBM Plex Serif, so the subsets of those two families are named Typed Sans and Typed Serif. The marks of the companies beside the agent names belong to their owners and are not covered by the licence of this repository. Junie and the Junie logo belong to JetBrains at https://www.jetbrains.com.

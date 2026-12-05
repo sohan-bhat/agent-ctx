@@ -148,4 +148,4 @@ With `uninstall`, run with the flag `--yes`, every entry of the install, each sl
 
 ## Limits
 
-The setup by an agent that follows this page is tested with the real program for Claude Code alone. The first paragraph of the README names the agents that were tested with the real programs, and the support for every other agent in the table is built from the documents of each vendor. The compiled program exists for macOS and Linux on x64 and arm64 processors alone, so Windows and musl systems such as Alpine depend on Node.
+The setup by an agent that follows this page is tested with the real program for Claude Code alone. The first paragraph of docs/measured.md names the agents that were tested with the real programs, and the support for every other agent in the table is built from the documents of each vendor. The compiled program exists for macOS and Linux on x64 and arm64 processors alone, so Windows and musl systems such as Alpine depend on Node.

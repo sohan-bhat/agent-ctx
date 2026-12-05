@@ -414,6 +414,7 @@ const COPY = [
   'docs/format.md',
   'docs/cost.md',
   'docs/vendors.md',
+  'docs/measured.md',
   'plugins/claude-code/README.md',
   'service/plugins/codex/README.md',
 ];
@@ -426,7 +427,7 @@ function proseLines(text: string): string[] {
     .map((l) => l.replace(/`[^`\n]*`/g, ''));
 }
 
-test('the seven documents have no neuter pronoun, dashes, semicolons or parentheses in prose', () => {
+test('the eight documents have no neuter pronoun, dashes, semicolons or parentheses in prose', () => {
   for (const file of COPY) {
     for (const line of proseLines(readFileSync(join(ROOT, file), 'utf8'))) {
       assert.doesNotMatch(line, /\bit(?:s|self|'s)?\b|[–—;()]/i, `${file} ${line}`);
