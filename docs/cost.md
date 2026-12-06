@@ -26,8 +26,9 @@ In the day test, one base person makes the 100 calls of the load mix. The store 
 | security round, call counters written before the work of a call and every stored byte counted | 4,535 | 225 |
 | repeated cards merged on write | 4,503 | 225 |
 | notes of other projects loaded for a recall with a query | 4,789 | 227 |
+| a session with no stop event handed on at the next read | 5,247 | 294 |
 
-Now a call has 47.89 row reads and 2.27 row writes on average. The call counters are stored before the work of a call, with a reserve of 5 calls, so no count is lost in a crash. Most reads are the one load of a 400 item recall pool at the start of a sitting.
+Now a call has 52.47 row reads and 2.94 row writes on average. Since the last row a read writes the card and the handoff of every session of the project that has new work and no stop event. The call counters are stored before the work of a call, with a reserve of 5 calls, so no count is lost in a crash. Most reads are the one load of a 400 item recall pool at the start of a sitting.
 
 Measurements in the load test of 200 people and 20,000 calls with young stores were 3.7 rows read and 1.3 written per read call, and 3.4 read and 3.1 written per write call. Each call has 1 KV read and no KV write, and a token refresh has 2 KV reads and 2 KV writes.
 
@@ -37,15 +38,15 @@ A base person has the following.
 
 - Workers requests 106 = 100 calls + 3 refreshes + 3 page requests
 - Durable Object requests 103.2 = 100 + 3 + 4 socket messages ÷ 20
-- rows read 4,789 = 100 × 47.89
-- rows written 227 = 100 × 2.27
+- rows read 5,247 = 100 × 52.47
+- rows written 294 = 100 × 2.94
 - KV reads 106 = 100 + 3 × 2
 - KV writes 6 = 3 × 2
 - duration 0.645 GB-s = 103.2 × 0.05 s × 0.125 GB, an estimate that was not measured
 
-A light person has Workers requests 34, Durable Object requests 33.2, rows read 1,436.7 = 30 × 47.89, rows written 68.1 = 30 × 2.27, KV reads 32, KV writes 2.
+A light person has Workers requests 34, Durable Object requests 33.2, rows read 1,574.1 = 30 × 52.47, rows written 88.2 = 30 × 2.94, KV reads 32, KV writes 2.
 
-A heavy person has Workers requests 408, Durable Object requests 403.2, rows read 19,156 = 400 × 47.89, rows written 908 = 400 × 2.27, KV reads 410, KV writes 10. A heavy person works in longer sittings, so these reads are overstated.
+A heavy person has Workers requests 408, Durable Object requests 403.2, rows read 20,988 = 400 × 52.47, rows written 1,176 = 400 × 2.94, KV reads 410, KV writes 10. A heavy person works in longer sittings, so these reads are overstated.
 
 ## Free plan capacity
 
@@ -54,19 +55,19 @@ Each cell is the daily free cap divided by one person's daily use.
 | Free cap a day | light | base | heavy |
 |---|---|---|---|
 | KV writes 1,000 | 500 | 166 | 100 |
-| rows written 100,000 | 1,468 | 440 | 110 |
-| rows read 5,000,000 | 3,480 | 1,044 | 261 |
+| rows written 100,000 | 1,133 | 340 | 85 |
+| rows read 5,000,000 | 3,176 | 952 | 238 |
 | KV reads 100,000 | 3,125 | 943 | 243 |
 | Workers requests 100,000 | 2,941 | 943 | 245 |
 | Durable Object requests 100,000 | 3,012 | 968 | 248 |
 | storage 5 GB, after a year | 3,333 | 1,000 | 500 |
 | duration 13,000 GB-s | 62,650 | 20,155 | 5,158 |
 
-The free plan has room for 500 light people, 166 base people or 100 heavy people. In all three cases the cap on KV writes from token refreshes is hit first.
+The free plan has room for 500 light people, 166 base people or 85 heavy people. For light and base people the cap on KV writes from token refreshes is hit first and for heavy people the cap on rows written is hit first.
 
 ## Paid cost a month
 
-In a month a base person has Workers requests 3,180 = 106 × 30, CPU 15,900 ms = 3,180 × 5 ms, Durable Object requests 3,096, duration 19.35 GB-s, rows read 143,670, rows written 6,810, storage 0.005 GB, KV reads 3,180, KV writes 180.
+In a month a base person has Workers requests 3,180 = 106 × 30, CPU 15,900 ms = 3,180 × 5 ms, Durable Object requests 3,096, duration 19.35 GB-s, rows read 157,410, rows written 8,820, storage 0.005 GB, KV reads 3,180, KV writes 180.
 
 | Line and rule | 1,000 people | 10,000 people | 100,000 people |
 |---|---|---|---|
@@ -76,14 +77,14 @@ In a month a base person has Workers requests 3,180 = 106 × 30, CPU 15,900 ms =
 | Durable Object requests over 1M at $0.15 a million | 2.096M × 0.15 = $0.31 | 29.96M × 0.15 = $4.49 | 308.6M × 0.15 = $46.29 |
 | duration over 400,000 GB-s at $12.50 a million | $0 | $0 | 1.535M × 12.50 = $19.19 |
 | rows read over 25B at $0.001 a million | $0 | $0 | $0 |
-| rows written over 50M at $1.00 a million | $0 | 18.1M × 1.00 = $18.10 | 631M × 1.00 = $631.00 |
+| rows written over 50M at $1.00 a million | $0 | 38.2M × 1.00 = $38.20 | 832M × 1.00 = $832.00 |
 | storage over 5 GB at $0.20 a GB | $0 | 45 × 0.20 = $9.00 | 495 × 0.20 = $99.00 |
 | KV reads over 10M at $0.50 a million | $0 | 21.8M × 0.50 = $10.90 | 308M × 0.50 = $154.00 |
 | KV writes over 1M at $5.00 a million | $0 | 0.8M × 5 = $4.00 | 17M × 5 = $85.00 |
-| total a month | $5.31 | $60.61 | $1,163.08 |
-| per 1,000 people | $5.31 | $6.06 | $11.63 |
+| total a month | $5.31 | $80.71 | $1,364.08 |
+| per 1,000 people | $5.31 | $8.07 | $13.64 |
 
-Before the change the same table had $175.51 at 10,000 people and $2,366.16 at 100,000. Rows written are now 54 percent of the bill at 100,000 people, and rows read fit inside the included 25 billion.
+Before the change the same table had $175.51 at 10,000 people and $2,366.16 at 100,000. Rows written are now 61 percent of the bill at 100,000 people, and rows read fit inside the included 25 billion.
 
 ## Limits per account
 
