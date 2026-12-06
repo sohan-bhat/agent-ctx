@@ -9,6 +9,7 @@ const BUILD_WORDS = /\b(?:test|tests|build|lint|deploy|migrate|install)\b/i;
 const FAILED = ' exit failed';
 export const REQUEST_CHARS = 1200;
 export const NO_NEXT = 'No next step was saved. Compare the request and the reply above with the current files to find what is left of the job.';
+export const NO_REPLY = 'That session has stored no closing reply so far, so the work may have ended part way.';
 
 function fnv(s: string, seed: number): string {
   let h = seed >>> 0;

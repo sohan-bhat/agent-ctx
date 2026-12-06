@@ -8,6 +8,7 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS items_rules ON items(kind) WHERE kind = 'rule'",
   `CREATE INDEX IF NOT EXISTS items_notes ON items(project, created) WHERE ${NOTE}`,
   'CREATE TABLE IF NOT EXISTS events(session TEXT, key TEXT, t TEXT, at INTEGER, text TEXT, path TEXT, ok INTEGER, flags TEXT, PRIMARY KEY(session, key)) WITHOUT ROWID',
+  'CREATE INDEX IF NOT EXISTS events_kind ON events(session, t, at)',
   'CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, agent TEXT, model TEXT, project TEXT, start INTEGER, last INTEGER, primed INTEGER, grant_id TEXT, n INTEGER) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS projects(key TEXT PRIMARY KEY, name TEXT, created INTEGER) WITHOUT ROWID',
   'CREATE INDEX IF NOT EXISTS projects_name ON projects(name)',
