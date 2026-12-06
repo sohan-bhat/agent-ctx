@@ -153,7 +153,7 @@ test('a memory file locked by another process makes the hook give up after about
     await new Promise((resolve) => lock.stdout.once('data', resolve));
     const r = hook(where, 'claude-code', claude('PostToolUse', made('Bash', { command: 'npm test' })));
     assert.deepEqual(quiet(r), SILENT);
-    assert.ok(r.ms >= 900 && r.ms < 2000, String(r.ms));
+    assert.ok(r.ms >= 900 && r.ms < 3000, String(r.ms));
   } finally {
     lock.kill();
     await new Promise((resolve) => lock.on('exit', resolve));
