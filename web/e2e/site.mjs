@@ -162,6 +162,7 @@ const parts = (r, k) => [`${r.guess ? '~' : ''}${share(k ? r.without : r.with)}`
 const SOURCES = MEASURED.sources ?? [];
 const GRAPHED = [[1440, 900], [390, 664], [320, 640]];
 const WIDTHS = [320, 344, 360, 375, 393, 412, 430, 480, 540, 600, 660, 720, 1024, 1920];
+const TWINS = [[1000, 0.8], [1030, 0.8], [900, 0.3]].map(([step, share]) => (SOURCES[0]?.points ?? []).map((_, k, all) => [k * step, Math.round((k * share * SOURCES[0].finished[1]) / (all.length - 1))]));
 const GRAPH = 'Tasks finished per token';
 const AXES = ['tasks finished', 'tokens used'];
 const HEARD = ['Setup', 'Tasks finished', 'Tokens per finished task', 'Efficiency'];
@@ -3599,9 +3600,22 @@ async function graphed(b, site, w, h, scheme) {
   }
 }
 
-async function seated(b, site) {
+async function seated(b, site, twins) {
   const { ctx, page } = await context(b, { w: 320, h: 900, scheme: 'dark' });
   try {
+    let swapped = 0;
+    if (twins)
+      await page.route(/\/assets\/site-[\w-]+\.js$/, async (route) => {
+        const response = await route.fetch();
+        let body = await response.text();
+        SOURCES.forEach((s, i) => {
+          const was = JSON.stringify(s.points);
+          if (!body.includes(was)) return;
+          swapped++;
+          body = body.replace(was, JSON.stringify(twins[i]));
+        });
+        await route.fulfill({ response, body });
+      });
     await page.goto(site.url);
     await ready(page);
     const bad = [];
@@ -3629,9 +3643,12 @@ async function seated(b, site) {
         const other = (g?.texts ?? []).filter((z) => z !== t && !z.readout && t.left < z.right - 0.5 && z.left < t.right - 0.5 && t.top < z.bottom - 0.5 && z.top < t.bottom - 0.5).map((z) => z.said);
         if (other.length) faults.push(`${s.name} over ${other.join(' and ')}`);
       });
+      const ends = (g?.lines ?? []).map((l) => l.marks.at(-1));
+      if (twins && !(ends.length === 3 && Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y) <= 24)) faults.push('the first two lines do not end close together');
       if (!g || faults.length) bad.push(`${w} px ${g ? faults.join(', ') : 'no plot'}`);
     }
-    check(`at ${WIDTHS.length} widths from ${WIDTHS[0]} to ${WIDTHS.at(-1)} px each name stands once next to the end of that line, inside the plot, over no mark, no curve and no other text`, !bad.length, bad.join(' | ') || `${WIDTHS.join(', ')} px`);
+    if (twins) check(`with two lines that end close together, at ${WIDTHS.length} widths from ${WIDTHS[0]} to ${WIDTHS.at(-1)} px each name stands once next to the end of that line, inside the plot, over no mark, no curve and no other text`, swapped === 3 && !bad.length, `${swapped} of 3 point lists swapped in the built script${bad.length ? `, ${bad.join(' | ')}` : ''}`);
+    else check(`at ${WIDTHS.length} widths from ${WIDTHS[0]} to ${WIDTHS.at(-1)} px each name stands once next to the end of that line, inside the plot, over no mark, no curve and no other text`, !bad.length, bad.join(' | ') || `${WIDTHS.join(', ')} px`);
   } finally {
     await ctx.close();
   }
@@ -3807,6 +3824,7 @@ try {
     sourced();
     for (const scheme of schemes) for (const [w, h] of GRAPHED) await graphed(b, plain, w, h, scheme);
     await seated(b, plain);
+    await seated(b, plain, TWINS);
     await calmed(b, plain);
   });
 
