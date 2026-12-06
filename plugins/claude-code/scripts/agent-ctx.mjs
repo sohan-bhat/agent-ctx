@@ -2013,7 +2013,7 @@ function droppedAt(events, compactAt) {
   }
   return out;
 }
-var WINDOW, COMMAND_PROMPT, BUILD_WORDS, FAILED, REQUEST_CHARS, NO_NEXT;
+var WINDOW, COMMAND_PROMPT, BUILD_WORDS, FAILED, REQUEST_CHARS, NO_NEXT, NO_REPLY;
 var init_events = __esm({
   "core/src/events.ts"() {
     "use strict";
@@ -2024,6 +2024,7 @@ var init_events = __esm({
     FAILED = " exit failed";
     REQUEST_CHARS = 1200;
     NO_NEXT = "No next step was saved. Compare the request and the reply above with the current files to find what is left of the job.";
+    NO_REPLY = "That session has stored no closing reply so far, so the work may have ended part way.";
   }
 });
 
@@ -2285,6 +2286,7 @@ __export(src_exports, {
   MIN_MATCH: () => MIN_MATCH,
   NO_MATCH: () => NO_MATCH,
   NO_NEXT: () => NO_NEXT,
+  NO_REPLY: () => NO_REPLY,
   OTHERS_CHARS: () => OTHERS_CHARS,
   OTHER_IDS: () => OTHER_IDS,
   PENDING: () => PENDING,
@@ -2671,6 +2673,7 @@ var init_store = __esm({
       "CREATE INDEX IF NOT EXISTS items_rules ON items(kind) WHERE kind = 'rule'",
       `CREATE INDEX IF NOT EXISTS items_notes ON items(project, created) WHERE ${NOTE}`,
       "CREATE TABLE IF NOT EXISTS events(session TEXT, key TEXT, t TEXT, at INTEGER, text TEXT, path TEXT, ok INTEGER, flags TEXT, PRIMARY KEY(session, key)) WITHOUT ROWID",
+      "CREATE INDEX IF NOT EXISTS events_kind ON events(session, t, at)",
       "CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, agent TEXT, model TEXT, project TEXT, start INTEGER, last INTEGER, primed INTEGER, grant_id TEXT, n INTEGER) WITHOUT ROWID",
       "CREATE TABLE IF NOT EXISTS projects(key TEXT PRIMARY KEY, name TEXT, created INTEGER) WITHOUT ROWID",
       "CREATE INDEX IF NOT EXISTS projects_name ON projects(name)",
@@ -3358,6 +3361,7 @@ var init_engine = __esm({
         const rules2 = this.rulesList();
         const live = this.limits.live(o.now);
         const liveOfGrant = new Set(live.filter((s) => s.grant === o.grant).map((s) => `s-${s.sid}`));
+        if (!o.rulesOnly) this.unstopped(o.project, o.reader.replace(/^s-/, ""), o.now);
         const seen = this.deliveredFor(o.reader);
         let items = [];
         let others = [];
@@ -3807,7 +3811,14 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         });
         if (!old && r.merged === "same" && r.item) remember2(r.item.id, true);
       }
-      rebuild(s, now, handoff2) {
+      unstopped(project, reader, now) {
+        const rows = this.store.q(
+          `SELECT s.* FROM sessions s LEFT JOIN meta m ON m.k = 'auto-handoff:' || s.id LEFT JOIN items i ON i.id = json_extract(m.v, '$') WHERE s.id != ?${project === null ? "" : " AND s.project = ?"} AND (m.k IS NULL OR i.id IS NOT NULL) AND EXISTS (SELECT 1 FROM events e WHERE e.session = s.id AND e.t = 'prompt') AND EXISTS (SELECT 1 FROM events e WHERE e.session = s.id AND e.t IN ('prompt', 'edit', 'command') AND e.at > IFNULL(i.created, -1))`,
+          ...project === null ? [reader] : [reader, project]
+        );
+        for (const row of rows) this.rebuild(this.sessionCache.get(row.id) ?? { ...row, n: row.n ?? 0, written: row.last, auto: {} }, now, true, true);
+      }
+      rebuild(s, now, handoff2, open3 = false) {
         const { evs, flags } = this.events(s, now);
         const card = autoCard(evs);
         if (card) this.auto(s, "card", card, flags, now);
@@ -3817,6 +3828,7 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         const h = autoHandoff(evs.filter((e) => !(e.t === "stop" && e.ok === false)));
         if (!h) return;
         if (failed) h.next = `Stopped by an error. ${h.next.replace(/^Unfinished request\. /, "")}`;
+        else if (open3) h.next = `${NO_REPLY} ${h.next}`;
         this.auto(s, "handoff", h, flags, now);
       }
       dropped(s, now) {
@@ -3852,6 +3864,7 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         return { bytes: this.limits.bytes() + this.limits.extra(), max: this.limits.max.storeBytes, callsToday: t.calls, storedToday: t.stored };
       }
       async space() {
+        this.unstopped(null, "", this.now());
         const counts = new Map(this.store.q("SELECT project, COUNT(*) AS n FROM items GROUP BY project").map((r) => [r.project, r.n]));
         const projects = this.store.q("SELECT key, name FROM projects ORDER BY created").map((p) => ({ key: p.key, name: p.name, items: counts.get(p.key) ?? 0 }));
         return {
