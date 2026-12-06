@@ -113,15 +113,21 @@ function seat(
         (a, z) =>
           Math.max(a[0].length, a[1].length) - Math.max(z[0].length, z[1].length),
       );
-    return [[source.name], ...halves.slice(0, 1)]
-      .flatMap((rows) => {
-        const wide = Math.max(...rows.map((text) => text.length)) * size * 0.6;
-        const tall = rows.length * row;
-        const right = end.x + NEAR;
-        const left = end.x - NEAR - wide;
-        const above = end.y - LIFT - tall;
-        const below = end.y + LIFT;
-        return [
+    const forms = [[source.name], ...halves.slice(0, 1)].map((rows) => {
+      const wide = Math.max(...rows.map((text) => text.length)) * size * 0.6;
+      const tall = rows.length * row;
+      const right = end.x + NEAR;
+      const left = end.x - NEAR - wide;
+      const above = end.y - LIFT - tall;
+      const below = end.y + LIFT;
+      const fit = (at: { left: number; top: number; end: boolean }) => ({
+        ...at,
+        wide,
+        tall,
+        rows,
+      });
+      return {
+        near: [
           { left: right, top: end.y - tall / 2, end: false },
           { left: end.x - wide, top: above, end: true },
           { left: right, top: end.y - tall - 1, end: false },
@@ -138,8 +144,19 @@ function seat(
           { left: end.x - wide, top: below + row + 1, end: true },
           { left: end.x, top: above, end: false },
           { left: end.x, top: below, end: false },
-        ].map((at) => ({ ...at, wide, tall, rows }));
-      })
+        ].map(fit),
+        far: [
+          { left: end.x - wide / 4, top: below + row + 1, end: false },
+          { left: end.x - (wide * 3) / 4, top: below + row + 1, end: false },
+          { left: end.x - wide / 4, top: above - row - 1, end: false },
+          { left: end.x - (wide * 3) / 4, top: above - row - 1, end: false },
+        ].map(fit),
+      };
+    });
+    return [
+      ...forms.flatMap((form) => form.near),
+      ...forms.flatMap((form) => form.far),
+    ]
       .map((box, order) => ({
         box,
         cost:
