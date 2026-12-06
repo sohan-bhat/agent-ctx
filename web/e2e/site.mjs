@@ -3463,7 +3463,7 @@ async function graphed(b, site, w, h, scheme) {
     const struck = (g?.lines ?? []).flatMap((l) => l.curve).filter(([x, y]) => tags.some((t) => x > t.left && x < t.right && y > t.top && y < t.bottom));
     say(
       'the name of each setup stands once at the end of that line as a direct label and lies over no mark and no curve of any line',
-      () => tags.length === 3 && ends.every((v) => v.tag.length === 1 && v.tag[0].said === v.name && v.gap >= 2 && v.gap <= 24) && !covered.length && !struck.length,
+      () => tags.length === 3 && ends.every((v) => v.tag.length === 1 && v.tag[0].said === v.name && v.gap >= 2 && v.gap <= 2 * v.tag[0].size) && !covered.length && !struck.length,
       () => `${ends.map((v) => `${v.name} ${v.tag.length} times ${px(v.gap)} px from the last mark`).join(', ')}, ${covered.length} marks and ${struck.length} curve points under a name`,
     );
     const due = [...AXES, ...SOURCES.map((s) => s.name)];
@@ -3491,9 +3491,15 @@ async function graphed(b, site, w, h, scheme) {
       () => `lines ${g.lines.map((l) => `${named(l.stroke) ?? l.stroke} ${l.weight} px ${l.dash}`).join(', ')}, texts from ${Math.min(...inks).toFixed(1)} to 1, lines from ${Math.min(...strokes).toFixed(1)} to 1, colours ${g.used.map((c) => named(c) ?? c).join(', ')}`,
     );
     say(
-      'every text of the plot is in the mono face with tabular figures at 11 px or more',
-      () => g.texts.length > 0 && g.texts.every((t) => /mono/i.test(t.family) && /tabular-nums/.test(t.figures) && t.size >= 11),
+      'every text of the plot is in the mono face with tabular figures',
+      () => g.texts.length > 0 && g.texts.every((t) => /mono/i.test(t.family) && /tabular-nums/.test(t.figures)),
       () => [...new Set(g.texts.map((t) => `${t.family.split(',')[0]} ${t.figures} at ${px(t.size)} px`))].join(' | '),
+    );
+    const floor = w >= 1440 ? 15 : w >= 390 ? 14 : 12;
+    say(
+      `every text of the plot is set at ${floor} px or more, which is 14 px at 390 px wide and 15 px at 1440 px wide`,
+      () => g.texts.length >= 9 && g.texts.every((t) => t.size >= floor),
+      () => `${g.texts.length} texts from ${px(Math.min(...g.texts.map((t) => t.size)))} to ${px(Math.max(...g.texts.map((t) => t.size)))} px`,
     );
     say(
       'the graph has no box, no fill, no shadow, no gradient and no picture, and nothing moves at rest',
@@ -3636,7 +3642,7 @@ async function seated(b, site, twins) {
         if (tag.length !== 1 || tag[0].said !== s.name || !end) return faults.push(`${s.name} ${tag.length} times`);
         const t = tag[0];
         const gap = Math.hypot(Math.max(t.left - end.x, 0, end.x - t.right), Math.max(t.top - end.y, 0, end.y - t.bottom));
-        if (gap < 2 || gap > 24) faults.push(`${s.name} ${Math.round(gap)} px from the last mark`);
+        if (gap < 2 || gap > 2 * t.size) faults.push(`${s.name} ${Math.round(gap)} px from the last mark`);
         const hit = spots.filter(([x, y]) => x > t.left && x < t.right && y > t.top && y < t.bottom).length;
         if (hit) faults.push(`${s.name} over ${hit} points of a line`);
         if (t.left < g.part.left - 0.5 || t.right > g.part.right + 0.5 || t.top < g.plot.top - 0.5 || t.bottom > g.plot.bottom + 0.5) faults.push(`${s.name} outside the plot`);
