@@ -3,7 +3,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AGENTS, HOOK, MAIN, NODE_DIR, OWN, alive, changed, facts, median, scrub, shut, sqlite, tree, verdict, wire, workspace, zero } from './harness.mjs';
+import { AGENTS, HOOK, MAIN, NODE_DIR, OWN, alive, answered, facts, median, scrub, shut, sqlite, tree, verdict, wire, workspace, zero } from './harness.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86400000;
@@ -708,7 +708,7 @@ async function pair(ws, job, attempt, logs, bin) {
     if (away) rmSync(file, { force: true });
     return away ?? (run.left ? 'a process was left' : run.cut ? null : outside(run)) ?? (run.timedOut ? 'timeout' : null);
   };
-  const a = await ws.claude(`${name}-a`, { ...common, plugin: plugins[0], prompt: [job.cut ? p.prompt.replace(ASK, WHOLE) : p.prompt, job.tail].filter(Boolean).join(' '), log: log('a'), cut: job.cut && EDITS });
+  const a = await ws.claude(`${name}-a`, { ...common, plugin: plugins[0], prompt: [job.cut ? p.prompt.replace(ASK, WHOLE) : p.prompt, job.tail].filter(Boolean).join(' '), log: log('a'), cut: job.cut });
   const filesA = snapshot(cwd);
   const oneA = !!p.one(cwd);
   const twoA = !!p.two(cwd);
@@ -2090,7 +2090,7 @@ function sourceTable(data, cut) {
     `CLAUDE.md existed before the second session in ${listed((s) => `${s.pairs.filter((x) => x.a.notes !== null).length} of ${s.pairs.length} pairs`)}, and the median size of that file with CLAUDE.md was ${num(mid(sizes, (x) => x.a.notes))} characters.`,
     `With agent-ctx the memory reached the second session through the hook of the plugin in ${memory.filter((x) => x.b.hook).length} of ${memory.length} pairs, and recall was called in ${memory.filter((x) => x.b.recall).length}.`,
     `Step 1 was done after ${listed((s) => `${s.pairs.filter((x) => x.a.one).length} of ${s.pairs.length} first sessions`)}. Step 2 was already done as asked before the second session in ${listed((s) => `${s.pairs.filter((x) => x.b.before).length} pairs`)}.`,
-    cut ? `The first session was killed right after the first file change in ${listed((s) => `${s.pairs.filter((x) => x.a.cut).length} of ${s.pairs.length} pairs`)}. ${dropped.filter((r) => r.session === 'A').length} pairs were run again after a failure outside the test, and the result events name the models ${[...new Set(scored.flatMap((r) => r.models ?? []))].sort().join(' and ') || 'none'}.` : `${dropped.filter((r) => r.session === 'A').length} pairs were run again after a failure outside the test, at ${add(dropped, (r) => r.cost).toFixed(4)} dollars. The check that Claude Code loads CLAUDE.md with no tool call ${data.loaded?.pass ? 'passed' : 'did not pass'} at ${(data.loaded?.cost ?? 0).toFixed(4)} dollars. All sessions in the file cost ${(add(data.rows.filter((r) => r.arm), (r) => r.cost) + (data.loaded?.cost ?? 0)).toFixed(4)} dollars by the cost field, and the result events name the models ${[...new Set(scored.flatMap((r) => r.models ?? []))].sort().join(' and ') || 'none'}.`,
+    cut ? `The first session was killed right after the first tool result in ${listed((s) => `${s.pairs.filter((x) => x.a.cut).length} of ${s.pairs.length} pairs`)}. ${dropped.filter((r) => r.session === 'A').length} pairs were run again after a failure outside the test, and the result events name the models ${[...new Set(scored.flatMap((r) => r.models ?? []))].sort().join(' and ') || 'none'}.` : `${dropped.filter((r) => r.session === 'A').length} pairs were run again after a failure outside the test, at ${add(dropped, (r) => r.cost).toFixed(4)} dollars. The check that Claude Code loads CLAUDE.md with no tool call ${data.loaded?.pass ? 'passed' : 'did not pass'} at ${(data.loaded?.cost ?? 0).toFixed(4)} dollars. All sessions in the file cost ${(add(data.rows.filter((r) => r.arm), (r) => r.cost) + (data.loaded?.cost ?? 0)).toFixed(4)} dollars by the cost field, and the result events name the models ${[...new Set(scored.flatMap((r) => r.models ?? []))].sort().join(' and ') || 'none'}.`,
     `For the page: ${JSON.stringify({ sources: setups.map((s) => s.page) })}`,
   ];
   return [out.join('\n'), ...notes].join('\n\n');
@@ -2202,7 +2202,7 @@ async function cutDry() {
   const idle = await pair(ws, { model: 'haiku', p: PROJECTS[0], repeat: 9, arm: 'notes', cut: true, ...ARMS.notes }, 1, join(TMP, 'odd'), bin('idle'));
   const last = readFileSync(join(TMP, 'odd', 'haiku', 'units-notes-9-t1-a.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)).at(-1);
   const call = (name, more) => `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: name, name }] } })}\n${JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: name, ...more }] } })}\n`;
-  const marks = [...EDITS].every((name) => changed(call(name), EDITS) && !changed(call(name, { is_error: true }), EDITS) && !changed(call(name).split('\n')[0], EDITS)) && !changed(call('Read') + call('Bash'), EDITS) && changed(call('Edit', { is_error: true }) + call('Write'), EDITS);
+  const marks = ['Read', 'Bash', 'Write'].every((name) => answered(call(name)) && !answered(call(name, { is_error: true })) && !answered(call(name).split('\n')[0])) && answered(call('Read', { is_error: true }) + call('Bash'));
   say(idle.length === 2 && idle[0].cut === false && !idle[0].outside && idle[0].turns === last.num_turns && sum(idle[0].tokens) === Object.values(last.usage).reduce((n, v) => n + v, 0) + 17 && marks, 'a first session that ends with no tool call is kept with cut false and the tokens of the result event, and a failed result or a call with no result starts no kill');
   const table = sourceTable(data, true);
   say(!/dollars/i.test(table) && table.includes('The first session was killed right after the first tool result in 2 of 2 pairs with agent-ctx, 2 of 2 pairs with CLAUDE.md and 2 of 2 pairs after rereading the code.') && !/dollars/i.test(sourceTable({ rows: [], loaded: null }, true)) && /Dollars/.test(sourceTable(data)), 'the table of the cut test has no dollars and counts 2 of 2 cut first sessions in each setup');

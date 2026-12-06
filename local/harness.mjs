@@ -349,9 +349,9 @@ const parsed = (out) =>
     }
   });
 
-export function changed(out, tools) {
+export function answered(out) {
   const events = parsed(out);
-  const ids = new Set(events.flatMap((e) => (e.type === 'assistant' ? (e.message?.content ?? []).filter((c) => c.type === 'tool_use' && tools.has(c.name)).map((c) => c.id) : [])));
+  const ids = new Set(events.flatMap((e) => (e.type === 'assistant' ? (e.message?.content ?? []).filter((c) => c.type === 'tool_use').map((c) => c.id) : [])));
   return events.some((e) => e.type === 'user' && (e.message?.content ?? []).some?.((c) => c.type === 'tool_result' && !c.is_error && ids.has(c.tool_use_id)));
 }
 
@@ -436,7 +436,7 @@ export function workspace(TMP) {
     let killed = null;
     child.stdout.on('data', (d) => {
       out += d;
-      if (!o.cut || killed || !changed(out, o.cut)) return;
+      if (!o.cut || killed || !answered(out)) return;
       killed = family(child.pid);
       for (const pid of killed) end(pid);
     });
