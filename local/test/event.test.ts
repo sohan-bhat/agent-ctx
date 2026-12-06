@@ -150,6 +150,30 @@ test('a later prompt of the same session writes no handoff of that session', () 
   assert.ok(fresh(where, 's-2').out.includes(`> still open: ${OPEN} Unfinished request. ${FIRE}`));
 });
 
+test('the recall tool of the agent of a session with no stop writes no handoff of that session inside the live window', async () => {
+  const where = place(TMP);
+  unstopped(where);
+  const [text] = await server(where, 'claude-code', [['recall', { folder: KILN }]]);
+  assert.ok(!text.includes('HANDOFF'), text);
+  assert.deepEqual(kept(where), []);
+});
+
+test('a later prompt of a session that was open before hands on a session with no stop', () => {
+  const where = place(TMP);
+  assert.deepEqual(fresh(where, 's-2'), SILENT);
+  unstopped(where);
+  const later = quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'Carry on with the glaze of the kiln shelf' }, 's-2')));
+  assert.ok(later.out.includes(`handoff. The person wrote to that session "${ASK}". Still open ${OPEN} Unfinished request. ${ASK}`), later.out);
+  assert.deepEqual(handoffs(where).map((h) => h.session), ['s-s-1']);
+});
+
+test('a first prompt in another project writes no handoff of a session with no stop', () => {
+  const where = place(TMP);
+  unstopped(where);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue', cwd: '/work/loom' }, 's-2'))).code, 0);
+  assert.deepEqual(kept(where), []);
+});
+
 test('a compacted session with a stop keeps the handoff of the stop, and a compacted session with no stop is handed on with the line of no closing reply', () => {
   const where = place(TMP);
   session(where);
@@ -412,7 +436,7 @@ test('an Antigravity prompt is stored once however many model calls follow, and 
   assert.equal(prompts(), 3);
   assert.ok(steps(step(where, 'PreInvocation', agy({ invocationNum: 0, initialNumSteps: 1, lastUserInput: prompt }, 'v-6')).out).includes(`> still open: ${OPEN} Unfinished request. ${prompt}`));
   rows(where, 'UPDATE meta SET v = ? WHERE k = ?', JSON.stringify({ at: Date.now() - 8 * 86400000, prompt }), 'said:v-6');
-  assert.deepEqual(quiet(step(where, 'PreInvocation', turn(later, 6))), EMPTY);
+  assert.deepEqual(quiet(step(where, 'PreInvocation', turn('carry on', 6))), EMPTY);
   assert.deepEqual(said(where).map((r) => r.k), ['said:v-5']);
 });
 
