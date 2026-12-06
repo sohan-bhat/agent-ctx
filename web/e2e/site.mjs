@@ -18,7 +18,7 @@ const STORY = 27360;
 const RULED = 23960;
 const MOMENTS = ['save', 'carry on', 'find', 'rule'];
 const NAMES = ['Claude Code', 'Grok Build', 'Codex', 'Antigravity', 'Muse Code', 'GitHub Copilot', 'Devin', 'Kiro', 'Junie', 'OpenCode', 'Zed', 'Cline', 'Warp', 'goose', 'Amp', 'Droid', 'Mistral Vibe', 'Claude desktop'];
-const OPEN = 'Let your context follow you';
+const OPEN = 'Universal memory shared';
 const LEADS = ['from', 'to'];
 const MARKS = {
   'antigravity.svg': 'd775965ea1f8060538c15f758a3e22487317211fcb6051333b5e023f35aa726f',
@@ -135,7 +135,7 @@ const named = (file) => {
 const MARK = 'M0 0L5 0L5 3L3 3L3 13L5 13L5 16L0 16ZM6 6L10 6L10 10L6 10ZM8 0L12.243 0L20.243 8L12.243 16L8 16L16 8Z';
 const LOCKUP = '163099391999c215';
 const TAIL = '.';
-const SPOKEN = 'Let your context follow you from Claude Code to Grok Build.';
+const SPOKEN = 'Universal memory shared from Claude Code to Grok Build.';
 const COLOUR = ['Antigravity', 'Muse Code'];
 const ROOM = path.join(web, 'src', 'room.json');
 const ONE = '[data-site=typed] [data-site=open], [data-site=typed] [data-room] { display: inline !important; white-space: nowrap !important; }';
@@ -174,7 +174,7 @@ const ROOM_ANSWER = 'No, a new session gets at most 3,000 characters, about 750 
 const ANSWER = 'Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe, goose and Grok Build are tested in full with the real programs, Codex, Gemini CLI, Cline and Droid are tested for the connection, and Muse Code, Devin, Junie, Zed, Warp, Amp and the Claude desktop app are built from the documents of each vendor, on macOS and Linux.';
 
 const PROBLEM = 'Every new coding agent starts from zero';
-const WALL = 'One context. All agents';
+const WALL = 'One context. Every agent';
 const WALLED = NAMES.filter((n) => WEARS[n] && n !== 'Claude desktop');
 const WALLS = [[1440, 900], [390, 664], [320, 640]];
 const WIDTHS = [320, 344, 360, 412, 600, 768, 1024, 1280, 1920];
@@ -666,7 +666,7 @@ const watch = (page) =>
         t.said.add(said.textContent.trim());
         t.tall.add(Math.round(at.height));
         t.top.add(p.offsetTop);
-        t.under.add(document.querySelector('[data-site=line]')?.offsetTop);
+        t.under.add(document.querySelector('[data-site=action]')?.offsetTop);
         carets.slice(0, 2).forEach((c, i) => {
           const state = (c.hasAttribute('data-blink') ? 2 : 0) + (c.hasAttribute('data-off') ? 1 : 0);
           if (t.blink[i].at(-1)?.[0] !== state) t.blink[i].push([state, fired.ms, fired.due]);
@@ -898,16 +898,15 @@ async function walk(b, site, w, h, scheme) {
     await ready(page);
     await watch(page);
 
-    const first = [await box(page, '[data-site=logo]'), await box(page, 'h1'), await box(page, '[data-site=typed]'), await box(page, '[data-site=line]'), await box(page, '[data-site=action] a >> nth=0'), await box(page, '[data-site=action] a >> nth=1')];
-    check(`${tag} the logo, the h1, the typed line, the sentence and both pills are inside the first screen`, first.every((r) => inside(r, w, h)), first.map(span).join(', '));
+    const first = [await box(page, '[data-site=logo]'), await box(page, 'h1'), await box(page, '[data-site=typed]'), await box(page, '[data-site=action] a >> nth=0'), await box(page, '[data-site=action] a >> nth=1')];
+    check(`${tag} the logo, the h1, the typed line and both pills are inside the first screen`, first.every((r) => inside(r, w, h)), first.map(span).join(', '));
     const rows = await page.evaluate(() => {
       const range = document.createRange();
-      range.selectNodeContents(document.querySelector('[data-site=line]'));
-      const by = new Map();
-      for (const r of range.getClientRects()) by.set(Math.round(r.top), (by.get(Math.round(r.top)) ?? 0) + r.width);
-      return [...by.values()].map((v) => Math.round(v));
+      range.selectNodeContents(document.querySelector('h1'));
+      const all = [...range.getClientRects()];
+      return { count: new Set(all.map((r) => Math.round(r.top))).size, right: Math.max(...all.map((r) => r.right)), sentence: document.querySelectorAll('[data-site=line]').length };
     });
-    check(`${tag} no row of the sentence under the typed line is shorter than half of the longest row`, rows.length > 0 && Math.min(...rows) >= Math.max(...rows) / 2, `rows of ${rows.join(' and ')} px`);
+    check(`${tag} the h1 ${w >= 1200 ? 'stands on one row' : 'ends inside the screen on one row or more'}, ends inside the screen, and no sentence stands between the typed line and the pills`, (w >= 1200 ? rows.count === 1 : rows.count >= 1) && rows.right <= w && rows.sentence === 0, `${rows.count} rows that end at ${Math.round(rows.right)} px of ${w}, ${rows.sentence} sentences`);
     const frame = await box(page, '[data-site=demo]');
     const column = await box(page, '[data-site=column]');
     const wall = await box(page, '[data-site=wall]');
@@ -3783,7 +3782,7 @@ async function walled(b, site, w, h, scheme) {
         ground: getComputedStyle(document.body).backgroundColor,
       };
     });
-    check(`${tag} the head holds the logo, the h1, the typed sentence, the line, the actions and the testing line in that order from the top`, v.head.map((p) => p[0]).join(' ') === 'logo h1 typed line action status' && v.head.every((p, i) => !i || p[1] > v.head[i - 1][1]), v.head.map((p) => `${p[0]} at ${p[1]}`).join(', '));
+    check(`${tag} the head holds the logo, the h1, the typed sentence, the actions and the testing line in that order from the top`, v.head.map((p) => p[0]).join(' ') === 'logo h1 typed action status' && v.head.every((p, i) => !i || p[1] > v.head[i - 1][1]), v.head.map((p) => `${p[0]} at ${p[1]}`).join(', '));
     check(`${tag} the page has one h1 with the text ${PROBLEM} and no other text of the page is as large`, v.h1.length === 1 && v.h1[0] === PROBLEM && v.big > v.other, `h1 ${v.h1.join(' and ') || 'missing'} at ${v.big} px, the largest other text at ${v.other} px`);
     check(`${tag} the wall stands between the head and the demo with the one heading ${WALL} and no text besides the names`, v.wall && v.before === 'column' && v.after === 'demo' && v.h2.join() === `H2 ${WALL}` && v.words.join('|') === [WALL, ...WALLED].join('|'), `after ${v.before || 'nothing'} and before ${v.after || 'nothing'}, headings ${v.h2.join(' and ') || 'none'}, ${v.words.length} texts`);
     const worn0 = v.items.map((i) => worn(i.src));
