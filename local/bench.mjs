@@ -708,7 +708,7 @@ async function pair(ws, job, attempt, logs, bin) {
     if (away) rmSync(file, { force: true });
     return away ?? (run.left ? 'a process was left' : run.cut ? null : outside(run)) ?? (run.timedOut ? 'timeout' : null);
   };
-  const a = await ws.claude(`${name}-a`, { ...common, plugin: plugins[0], prompt: [p.prompt, job.tail].filter(Boolean).join(' '), log: log('a'), cut: job.cut && EDITS });
+  const a = await ws.claude(`${name}-a`, { ...common, plugin: plugins[0], prompt: [job.cut ? p.prompt.replace(ASK, WHOLE) : p.prompt, job.tail].filter(Boolean).join(' '), log: log('a'), cut: job.cut && EDITS });
   const filesA = snapshot(cwd);
   const oneA = !!p.one(cwd);
   const twoA = !!p.two(cwd);
@@ -1954,7 +1954,7 @@ function mimic(how, argv) {
   const p = PROJECTS.find((x) => x.name === basename(cwd));
   const told = p.prompt.replace(ASK, '').trim();
   const heard = fire({ hook_event_name: 'UserPromptSubmit', prompt });
-  if (prompt.startsWith(p.prompt)) {
+  if (prompt.includes(told)) {
     use('Read', { file_path: join(cwd, 'TODO.md') });
     if (how === 'idle') return end('Step 1 needs no change.');
     if (how === 'wait') {
