@@ -34,6 +34,7 @@ export type Source = {
 };
 type Spot = { line: number; at: number };
 type Place = { x: number; y: number };
+type Room = { top: number; right: number; bottom: number; left: number };
 type Seat = {
   left: number;
   top: number;
@@ -44,22 +45,21 @@ type Seat = {
 };
 
 const LOOKS = [
-  { color: "var(--agent-1)", ink: "var(--foreground)", width: 2.25 },
-  { color: "var(--muted-foreground)", ink: "var(--muted-foreground)", width: 1.5 },
+  { color: "var(--agent-1)", ink: "var(--foreground)", width: 2.8 },
+  { color: "var(--muted-foreground)", ink: "var(--muted-foreground)", width: 1.9 },
   {
     color: "var(--muted-foreground)",
     ink: "var(--muted-foreground)",
-    width: 1.5,
-    dash: "2 4",
+    width: 1.9,
+    dash: "2.5 5",
   },
 ];
 const CONFIG = Object.fromEntries(
   LOOKS.map((look, line) => [`line-${line}`, { color: look.color }]),
 );
-const MARGIN = { top: 30, right: 14, bottom: 0, left: 0 };
 const NEAR = 8;
-const GLYPH = 7.2;
-const TALL = 14;
+const LIFT = 6;
+const ROW = 4 / 3;
 const COMPACT = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumSignificantDigits: 3,
@@ -79,7 +79,10 @@ function seat(
   sources: Source[],
   places: Place[][],
   plot: { x: number; y: number; width: number; height: number },
+  size: number,
+  room: Room,
 ) {
+  const row = size * ROW;
   const drawn = places.flatMap((line, of) =>
     line.flatMap((p, k) => {
       const from = line[k - 1] ?? p;
@@ -112,12 +115,12 @@ function seat(
       );
     return [[source.name], ...halves.slice(0, 1)]
       .flatMap((rows) => {
-        const wide = Math.max(...rows.map((row) => row.length)) * GLYPH;
-        const tall = rows.length * TALL;
+        const wide = Math.max(...rows.map((text) => text.length)) * size * 0.6;
+        const tall = rows.length * row;
         const right = end.x + NEAR;
         const left = end.x - NEAR - wide;
-        const above = end.y - NEAR - tall;
-        const below = end.y + NEAR;
+        const above = end.y - LIFT - tall;
+        const below = end.y + LIFT;
         return [
           { left: right, top: end.y - tall / 2, end: false },
           { left: end.x - wide, top: above, end: true },
@@ -131,8 +134,8 @@ function seat(
           { left, top: end.y + 1, end: true },
           { left: end.x - wide, top: above - 11, end: true },
           { left: end.x - wide, top: below + 11, end: true },
-          { left: end.x - wide, top: above - TALL - 2, end: true },
-          { left: end.x - wide, top: below + TALL + 2, end: true },
+          { left: end.x - wide, top: above - row - 1, end: true },
+          { left: end.x - wide, top: below + row + 1, end: true },
           { left: end.x, top: above, end: false },
           { left: end.x, top: below, end: false },
         ].map((at) => ({ ...at, wide, tall, rows }));
@@ -142,8 +145,8 @@ function seat(
         cost:
           order / 20 +
           (box.left < plot.x + 2 ||
-          box.left + box.wide > plot.x + plot.width + MARGIN.right ||
-          box.top < plot.y - MARGIN.top + 1 ||
+          box.left + box.wide > plot.x + plot.width + room.right ||
+          box.top < plot.y - room.top ||
           box.top + box.tall > plot.y + plot.height - 2
             ? 1000
             : 0) +
@@ -155,8 +158,8 @@ function seat(
   const clash = (a: Seat, z: Seat) =>
     a.left < z.left + z.wide + 4 &&
     z.left < a.left + a.wide + 4 &&
-    a.top < z.top + z.tall + 2 &&
-    z.top < a.top + a.tall + 2;
+    a.top < z.top + z.tall + 1 &&
+    z.top < a.top + a.tall + 1;
   let best: { seats: Seat[]; cost: number } = { seats: [], cost: Infinity };
   const walk = (seats: Seat[], cost: number) => {
     if (cost >= best.cost) return;
@@ -183,7 +186,7 @@ function Active({ places }: { places: Place[][] }) {
       data-site="spot"
       cx={at.x}
       cy={at.y}
-      r={5}
+      r={6}
       fill={LOOKS[spot.line].color}
       stroke="var(--background)"
       strokeWidth={2}
@@ -194,9 +197,13 @@ function Active({ places }: { places: Place[][] }) {
 function Marks({
   sources,
   share,
+  size,
+  room,
 }: {
   sources: Source[];
   share: RefObject<Place[][]>;
+  size: number;
+  room: Room;
 }) {
   const plot = usePlotArea();
   const x = useXAxisScale();
@@ -220,7 +227,7 @@ function Marks({
   return (
     <>
       <ZIndexLayer zIndex={DefaultZIndexes.label}>
-        {seat(sources, places, plot).map((box, line) => (
+        {seat(sources, places, plot, size, room).map((box, line) => (
           <text
             key={sources[line].name}
             data-site="name"
@@ -232,7 +239,7 @@ function Marks({
               <tspan
                 key={`${i} ${row}`}
                 x={box.end ? box.left + box.wide : box.left}
-                y={box.top + TALL * (i + 1) - 3.5}
+                y={box.top + size * ROW * i + size}
               >
                 {row}
               </tspan>
@@ -254,30 +261,53 @@ function Chart({
   sources: Source[];
   share: RefObject<Place[][]>;
 }) {
-  const most = Math.max(...sources.map((s) => s.points[s.points.length - 1][0]));
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(12);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const read = () => setSize(parseFloat(getComputedStyle(el).fontSize) || 12);
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const ends = sources.map((s) => s.points[s.points.length - 1]);
+  const most = Math.max(...ends.map((end) => end[0]));
   const total = Math.max(...sources.map((s) => s.finished[1]));
+  const ticks = rungs(most, 6);
+  const edge = ticks[ticks.length - 1];
+  const room = {
+    top: ends.some((end) => end[1] >= total * 0.9)
+      ? LIFT + size * ROW + 4
+      : Math.ceil((size * ROW) / 2) + 3,
+    right: edge > most * 0.94 ? Math.ceil(compact(edge).length * size * 0.3) : NEAR,
+    bottom: 0,
+    left: 0,
+  };
   return (
-    <ChartContainer config={CONFIG} className="site-chart num" aria-hidden>
-      <LineChart margin={MARGIN} accessibilityLayer={false}>
+    <ChartContainer ref={box} config={CONFIG} className="site-chart num" aria-hidden>
+      <LineChart margin={room} accessibilityLayer={false}>
         <CartesianGrid vertical={false} stroke="var(--border)" />
         <XAxis
           type="number"
           dataKey="tokens"
           domain={[0, most]}
-          ticks={rungs(most, 6)}
+          ticks={ticks}
           tickFormatter={compact}
           interval={0}
           tickLine={false}
-          tickMargin={6}
+          tickSize={0}
+          tickMargin={8}
           axisLine={{ stroke: "var(--input)" }}
-          height={46}
+          height={Math.round(size * 2.4 + 13)}
         >
           <Label
             content={({ viewBox }) =>
               viewBox && "width" in viewBox ? (
                 <text
                   x={viewBox.x + viewBox.width}
-                  y={viewBox.y + viewBox.height - 6}
+                  y={viewBox.y + viewBox.height - size * 0.3 - 3}
                   textAnchor="end"
                 >
                   tokens used
@@ -296,7 +326,7 @@ function Chart({
           tickSize={0}
           tickMargin={8}
           axisLine={false}
-          width={24}
+          width={Math.ceil(String(total).length * size * 0.6) + 8}
         />
         {sources.map((source, line) => (
           <Line
@@ -321,13 +351,13 @@ function Chart({
                 data-at={index}
                 cx={cx}
                 cy={cy}
-                r={2.25}
+                r={2.8}
                 fill={`var(--color-line-${line})`}
               />
             )}
           />
         ))}
-        <Marks sources={sources} share={share} />
+        <Marks sources={sources} share={share} size={size} room={room} />
       </LineChart>
     </ChartContainer>
   );

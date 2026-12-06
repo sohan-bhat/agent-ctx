@@ -560,12 +560,12 @@
 }
 
 .site-plot {
-  --top: 2.25rem;
-  min-height: calc(var(--top) + clamp(18rem, 92cqi, 22rem));
+  --top: 2.5rem;
+  min-height: calc(var(--top) + clamp(21.5rem, 110cqi, 26.5rem));
   margin-top: 1.25rem;
   color: var(--muted-foreground);
-  font-size: 0.75rem;
-  line-height: 1.125rem;
+  font-size: clamp(0.75rem, 3.92cqi, 0.9375rem);
+  line-height: 1.25rem;
   touch-action: pan-y;
   -webkit-user-select: none;
   user-select: none;
@@ -609,8 +609,10 @@
 
 .site-chart {
   width: 100%;
-  height: clamp(18rem, 92cqi, 22rem);
+  height: clamp(21.5rem, 110cqi, 26.5rem);
   aspect-ratio: auto;
+  font-size: inherit;
+  line-height: inherit;
 }
 
 .site-chart :focus {
@@ -621,13 +623,9 @@
   fill: var(--muted-foreground);
 }
 
-@container graph (min-width: 30rem) {
+@container graph (min-width: 35rem) {
   .site-plot {
-    --top: 1.125rem;
-  }
-
-  .site-plot-top {
-    padding-right: 14px;
+    --top: 1.25rem;
   }
 
   .site-plot output > :first-child {
