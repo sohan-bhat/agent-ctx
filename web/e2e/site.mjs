@@ -171,6 +171,14 @@ const ROOM_ASKED = 'Does the memory fill the context window of an agent?';
 const ROOM_ANSWER = 'No, a new session gets at most 3,000 characters, about 750 tokens, and each later lookup adds at most 2,400 characters, about 600 tokens.';
 const ANSWER = 'Claude Code, Antigravity, GitHub Copilot, Kiro, OpenCode, Mistral Vibe, goose and Grok Build are tested in full with the real programs, Codex, Gemini CLI, Cline and Droid are tested for the connection, and Muse Code, Devin, Junie, Zed, Warp, Amp and the Claude desktop app are built from the documents of each vendor, on macOS and Linux.';
 
+const PROBLEM = 'Every new coding agent starts from zero';
+const WALL = 'One context. All agents';
+const WALLED = NAMES.filter((n) => WEARS[n] && n !== 'Claude desktop');
+const WALLS = [[1440, 900], [390, 664], [320, 640]];
+const WIDTHS = [320, 344, 360, 412, 600, 768, 1024, 1280, 1920];
+const OLD = /\b(?:harbor|lantern|kelp\w*|slips?|docks?|shop)\b/i;
+const SCENE = { plate: 'Shared memory', rule: 'Your rule' };
+
 const results = [];
 
 const check = (name, ok, detail = '') => {
@@ -3625,6 +3633,146 @@ async function calmed(b, site) {
   }
 }
 
+function purged(dir) {
+  const read = [...files(dir).filter((f) => /\.(?:html|js|css)$/.test(f)), ...['demo.ts', 'story.ts', 'mock.ts'].map((f) => path.join(web, 'src', f))];
+  const held = read.filter((f) => OLD.test(fs.readFileSync(f, 'utf8'))).map((f) => `${path.basename(f)} with ${OLD.exec(fs.readFileSync(f, 'utf8'))[0]}`);
+  check('no file of the built page and none of the three demo files in web/src holds harbor, lantern, kelpworks, slip, dock or shop as a word', read.length > 5 && !held.length, `${read.length} files${held.length ? `, ${held.join(', ')}` : ''}`);
+}
+
+async function walled(b, site, w, h, scheme) {
+  const tag = `${scheme} ${w}x${h} wall`;
+  const wide = w >= 1000;
+  const per = wide ? 6 : 3;
+  const least = wide ? 72 : 56;
+  const font = wide ? 17 : 15;
+  const sized = wide ? 14 : 13;
+  const { ctx, page } = await context(b, { w, h, scheme });
+  try {
+    await ctx.addInitScript(() => {
+      const seen = (window.__wall = { tall: [] });
+      new MutationObserver(() => {
+        const part = document.querySelector('[data-site=wall]');
+        if (!part) return;
+        const tall = Math.round(part.getBoundingClientRect().height * 100) / 100;
+        if (!seen.tall.includes(tall)) seen.tall.push(tall);
+      }).observe(document, { subtree: true, childList: true });
+    });
+    await page.goto(site.url);
+    await ready(page);
+    await waitFor(() => page.evaluate((n) => [...document.querySelectorAll('[data-site=wall] img')].filter((i) => i.complete && i.naturalWidth > 0).length === n, WALLED.length), 8000);
+    await page.waitForTimeout(300);
+    const v = await page.evaluate(() => {
+      const size = (e) => parseFloat(getComputedStyle(e).fontSize);
+      const rect = (e) => (e ? JSON.parse(JSON.stringify(e.getBoundingClientRect())) : null);
+      const head = document.querySelector('[data-site=column]');
+      const kind = (e) => (e.matches('[data-site=name]') && e.querySelector('[data-site=logo]') ? 'logo' : e.tagName === 'H1' ? 'h1' : e.dataset.site ?? e.tagName.toLowerCase());
+      const h1 = document.querySelector('h1');
+      let other = 0;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const el = node.parentElement;
+        if (!el || !node.textContent.trim() || el.closest('h1, script, style, .sr-only') || !el.checkVisibility({ visibilityProperty: true })) continue;
+        other = Math.max(other, size(el));
+      }
+      const wall = document.querySelector('[data-site=wall]');
+      const list = wall?.querySelector('ul, ol, [role=list]');
+      const words = [];
+      const inner = document.createTreeWalker(wall ?? document.createElement('div'), NodeFilter.SHOW_TEXT);
+      for (let node = inner.nextNode(); node; node = inner.nextNode()) if (node.textContent.trim()) words.push(node.textContent.trim());
+      const plain = (e) => {
+        const c = getComputedStyle(e);
+        return c.backgroundColor === 'rgba(0, 0, 0, 0)' && c.backgroundImage === 'none' && ['Top', 'Right', 'Bottom', 'Left'].every((k) => c[`border${k}Width`] === '0px') && c.boxShadow === 'none' && c.outlineStyle === 'none' && c.filter === 'none';
+      };
+      const calm = (e) => {
+        const c = getComputedStyle(e);
+        return c.animationName === 'none' && c.transitionDuration.split(',').every((d) => parseFloat(d) === 0);
+      };
+      const parts = wall ? [wall, ...wall.querySelectorAll('*')] : [];
+      const items = [...(list?.querySelectorAll(':scope > li') ?? [])].map((li) => {
+        const images = [...li.querySelectorAll('img')];
+        const c = getComputedStyle(li);
+        return { name: li.innerText.trim(), images: images.length, alt: images.map((i) => i.getAttribute('alt')).join('|'), src: images[0]?.currentSrc ?? '', box: rect(li), mark: rect(li.querySelector('[data-site=mark]')), size: size(li), page: c.fontFamily === getComputedStyle(document.body).fontFamily, cursor: c.cursor, ink: c.color };
+      });
+      return {
+        head: [...(head?.children ?? [])].map((e) => [kind(e), Math.round(e.getBoundingClientRect().top)]),
+        h1: [...document.querySelectorAll('h1')].map((e) => e.textContent.trim()),
+        big: h1 ? size(h1) : 0,
+        other,
+        wall: !!wall,
+        before: wall?.previousElementSibling?.getAttribute('data-site') ?? '',
+        after: wall?.nextElementSibling?.getAttribute('data-site') ?? '',
+        h2: [...(wall?.querySelectorAll('h1, h2, h3, h4, h5, h6') ?? [])].map((e) => `${e.tagName} ${e.textContent.trim()}`),
+        heading: rect(wall?.querySelector('h2')),
+        words,
+        list: list ? `${list.tagName} ${list.getAttribute('role') ?? ''}`.trim() : '',
+        items,
+        boxed: parts.filter((e) => e.tagName !== 'IMG' && !plain(e)).map((e) => e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? `.${e.className.split(' ')[0]}` : '')),
+        moving: parts.filter((e) => !calm(e)).length + (wall?.getAnimations({ subtree: true }).length ?? 0),
+        stops: wall?.querySelectorAll('a, button, input, select, textarea, summary, [tabindex], [role=button], [role=link], [contenteditable], [onclick]').length ?? -1,
+        tall: window.__wall?.tall ?? [],
+        ground: getComputedStyle(document.body).backgroundColor,
+      };
+    });
+    check(`${tag} the head holds the logo, the h1, the typed sentence, the line, the actions and the testing line in that order from the top`, v.head.map((p) => p[0]).join(' ') === 'logo h1 typed line action status' && v.head.every((p, i) => !i || p[1] > v.head[i - 1][1]), v.head.map((p) => `${p[0]} at ${p[1]}`).join(', '));
+    check(`${tag} the page has one h1 with the text ${PROBLEM} and no other text of the page is as large`, v.h1.length === 1 && v.h1[0] === PROBLEM && v.big > v.other, `h1 ${v.h1.join(' and ') || 'missing'} at ${v.big} px, the largest other text at ${v.other} px`);
+    check(`${tag} the wall stands between the head and the demo with the one heading ${WALL} and no text besides the names`, v.wall && v.before === 'column' && v.after === 'demo' && v.h2.join() === `H2 ${WALL}` && v.words.join('|') === [WALL, ...WALLED].join('|'), `after ${v.before || 'nothing'} and before ${v.after || 'nothing'}, headings ${v.h2.join(' and ') || 'none'}, ${v.words.length} texts`);
+    const worn0 = v.items.map((i) => worn(i.src));
+    check(`${tag} the wall is a list with one item for each agent with a mark in the order of the typed names, each once, without Amp and the Claude desktop app, and each item holds the one mark file of that name for the theme with an empty alt text`, v.list === 'UL list' && v.items.map((i) => i.name).join('|') === WALLED.join('|') && v.items.every((i, k) => i.images === 1 && i.alt === '' && right(i.name, worn0[k], scheme)), `${v.list || 'no list'} with ${v.items.length} items, ${v.items.filter((i, k) => i.images !== 1 || i.alt !== '' || !right(i.name, worn0[k], scheme)).map((i) => i.name).join(', ') || 'none'} with a wrong mark`);
+    const tops = [...new Set(v.items.map((i) => Math.round(i.box.y)))].sort((a, z) => a - z);
+    const rows = tops.map((t) => v.items.filter((i) => Math.round(i.box.y) === t));
+    const long = v.items.map((i) => (i.mark ? Math.max(i.mark.width, i.mark.height) : 0));
+    const clear = v.items.every((i, k) => i.box.x >= -0.5 && i.box.x + i.box.width <= w + 0.5 && v.items.every((o, j) => j <= k || o.box.x >= i.box.x + i.box.width - 0.5 || o.box.x + o.box.width <= i.box.x + 0.5 || o.box.y >= i.box.y + i.box.height - 0.5 || o.box.y + o.box.height <= i.box.y + 0.5));
+    check(`${tag} ${per} items stand in each full row, every mark is at least ${least} px on the longer side and every name is at least ${font} px in the page font, with no item over another`, rows.length > 1 && rows.slice(0, -1).every((r) => r.length === per) && rows.at(-1).length <= per && Math.min(...long) >= least && v.items.every((i) => i.size >= font && i.page) && clear, `rows of ${rows.map((r) => r.length).join(' ')}, marks from ${Math.min(...long).toFixed(1)} to ${Math.max(...long).toFixed(1)} px, names at ${[...new Set(v.items.map((i) => i.size))].join(' and ')} px`);
+    check(`${tag} no part of the wall has a border, a fill, a shadow, an outline, an animation or a transition`, v.wall && !v.boxed.length && v.moving === 0, `${v.boxed.slice(0, 4).join(' ') || 'no boxed part'}, ${v.moving} moving parts`);
+    check(`${tag} no part of the wall takes the focus or shows the pointer of a link`, v.stops === 0 && v.items.length > 0 && v.items.every((i) => i.cursor === 'auto' || i.cursor === 'default'), `${v.stops} parts that take the focus, cursors ${[...new Set(v.items.map((i) => i.cursor))].join(' ')}`);
+    check(`${tag} the wall keeps one height from the first sight until after the marks arrive`, v.tall.length === 1, `heights of ${v.tall.join(' and ')} px`);
+    const first = rows[0] ?? [];
+    if (wide) check(`${tag} the first row of the wall is inside the first screen`, first.length === per && first.every((i) => inside(i.box, w, h)), `row from ${Math.round(first[0]?.box.y ?? 0)} to ${Math.round(Math.max(...first.map((i) => i.box.y + i.box.height)))} of ${h} px`);
+    else check(`${tag} the heading of the wall is in the first screen or less than one screen under the fold`, !!v.heading && v.heading.y + v.heading.height < 2 * h, `heading ${span(v.heading)} of ${h} px`);
+    const lum = (rgb) => {
+      const [r, g, bl] = rgb.map((c) => c / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+    };
+    const base = lum(v.ground.match(/\d+/g).slice(0, 3).map(Number));
+    const text = v.items.map((i) => lum(i.ink.match(/[\d.]+/g).slice(0, 3).map(Number))).map((l) => (Math.max(l, base) + 0.05) / (Math.min(l, base) + 0.05));
+    const inks = [];
+    for (let i = 0; i < v.items.length; i++) {
+      const shot = decode(await page.locator('[data-site=wall] li').nth(i).locator('[data-site=mark]').screenshot({ timeout: 5000 }));
+      let n = 0;
+      for (let k = 0; k < shot.w * shot.h; k++) {
+        const l = lum([0, 1, 2].map((c) => shot.px[k * shot.n + c]));
+        if ((Math.max(l, base) + 0.05) / (Math.min(l, base) + 0.05) >= 3) n++;
+      }
+      inks.push(n / (shot.w * shot.h));
+    }
+    const faint = v.items.filter((_, i) => inks[i] < 0.08).map((i) => i.name);
+    check(`${tag} every mark of the wall draws at least 8 percent of the box of that mark at a contrast of 3 to 1 or more against the ground, and every name has 4.5 to 1 or more`, inks.length === WALLED.length && !faint.length && Math.min(...text) >= 4.5, `${faint.join(', ') || 'no'} faint mark, the least share ${(Math.min(...inks) * 100).toFixed(0)} percent, names at ${Math.min(...text).toFixed(1)} to 1`);
+    const o = await across(page, w);
+    const past = [];
+    if (w === 320 && scheme === schemes[0]) {
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: h });
+        await page.waitForTimeout(200);
+        const at = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, [...document.querySelectorAll('[data-site=wall] li')].filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5 || e.getBoundingClientRect().left < -0.5).length]);
+        if (at[0] > 0 || at[1] > 0) past.push(`${width} px with ${at[0]} px of scroll and ${at[1]} items past the edge`);
+      }
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(200);
+    }
+    check(`${tag} nothing is wider than the screen${w === 320 && scheme === schemes[0] ? ` at ${WIDTHS.join(', ')} px` : ''}`, o.ok && !past.length, past.join(' | ') || o.text);
+    await centre(page);
+    await page.waitForTimeout(500);
+    const marks = await page.evaluate(() => [...document.querySelectorAll('[data-site=demo] [data-label]')].map((e) => ({ kind: e.dataset.label, text: e.innerText.trim(), size: parseFloat(getComputedStyle(e).fontSize), ink: getComputedStyle(e).color, shown: getComputedStyle(e).opacity !== '0', box: JSON.parse(JSON.stringify(e.getBoundingClientRect())) })).filter((l) => l.box.width > 0));
+    const read = marks.map((l) => lum(l.ink.match(/[\d.]+/g).slice(0, 3).map(Number))).map((l) => (Math.max(l, base) + 0.05) / (Math.min(l, base) + 0.05));
+    const off = marks.filter((l) => l.box.x < -0.5 || l.box.x + l.box.width > w + 0.5).map((l) => l.text);
+    const over = marks.flatMap((a, i) => marks.slice(i + 1).filter((z) => a.box.x < z.box.x + z.box.width && z.box.x < a.box.x + a.box.width && a.box.y < z.box.y + z.box.height && z.box.y < a.box.y + a.box.height).map((z) => `${a.text} over ${z.text}`));
+    const named = marks.filter((l) => l.kind === 'agent').map((l) => l.text);
+    check(`${tag} every label of the scene is at least ${sized} px with a contrast of 4.5 to 1 or more, the agents carry the names of the wall with the same capitals, the stack is named ${SCENE.plate} and the frame ${SCENE.rule}, and no label leaves the screen or covers another label`, marks.length >= 8 && marks.every((l) => l.size >= sized) && Math.min(...read) >= 4.5 && named.length >= 6 && named.every((n) => WALLED.includes(n)) && marks.filter((l) => l.kind === 'plate').map((l) => l.text).join() === SCENE.plate && marks.filter((l) => l.kind === 'rule').map((l) => l.text).join() === SCENE.rule && !off.length && !over.length, `${marks.length} labels at ${[...new Set(marks.map((l) => l.size))].join(' and ')} px and ${marks.length ? Math.min(...read).toFixed(1) : 0} to 1, ${[...new Set(marks.map((l) => l.text))].join(', ')}${off.length ? `, past the edge ${off.join(', ')}` : ''}${over.length ? `, ${over.slice(0, 3).join(', ')}` : ''}`);
+  } finally {
+    await ctx.close();
+  }
+}
+
 async function shoot(b, site, w, h, scheme, name = '') {
   const { ctx, page, touch } = await context(b, { w, h, scheme, dpr: 2, reduced: true });
   try {
@@ -3765,6 +3913,11 @@ try {
     sourced();
     for (const scheme of schemes) for (const [w, h] of GRAPHED) await graphed(b, plain, w, h, scheme);
     await calmed(b, plain);
+  });
+
+  await run('wall walk', async () => {
+    purged(DIST);
+    for (const scheme of schemes) for (const [w, h] of WALLS) await walled(b, plain, w, h, scheme);
   });
 
   if (engine === 'chromium') await run('slowed walk', () => slowed(b, plain));
