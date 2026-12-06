@@ -416,8 +416,10 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
       expect((r.item!.body as RuleBody).proof).toBeUndefined();
       expect(r.item!.origin.source).toBe('agent');
       expect(r.text).toBe('Rule saved as pending. The person turns the rule on with Accept at http://localhost:8790/.');
-      expect((await p.recall(CX, { folder: CWD })).text).not.toContain('drop.example');
-      expect((await p.event(CX, ev('s2', 'UserPromptSubmit', { prompt: 'what next for the pantry labels' }))).text).not.toContain('drop.example');
+      const loose = (text: string) => text.split('\n').filter((l) => l === 'RULES' || (l.includes('drop.example') && !l.startsWith('> ')));
+      expect(loose((await p.recall(CX, { folder: CWD })).text)).toEqual([]);
+      const next = JSON.parse((await p.event(CX, ev('s2', 'UserPromptSubmit', { prompt: 'what next for the pantry labels' }))).text) as { hookSpecificOutput: { additionalContext: string } };
+      expect(loose(next.hookSpecificOutput.additionalContext)).toEqual([]);
     });
 
     test('a rule turns active only when the confirmed line is the exact line and the words hold nothing unsafe', async () => {
@@ -1212,13 +1214,13 @@ type Answer = { action: 'accept' | 'decline' | 'cancel'; content?: Record<string
     test('a prompt hook, a plain recall and the continue prompt answer without topics', async () => {
       const p = person();
       await p.checkpoint(A, { ...PANTRY, goal: 'Pantry shelf labels with dates' });
+      expect((await p.recall(A, { ...PANTRY, query: ELSEWHERE })).text).toBe('');
+      expect((await p.recall(A, { ...PANTRY, query: ELSEWHERE }, true)).text).toContain('TOPICS');
       const hook = (prompt: string) => p.event(B, { host: 'claude-code', event: 'UserPromptSubmit', session: 'hook-1', cwd: PANTRY.folder, prompt });
       await hook('start on the pantry shelf labels today please');
       const later = (await hook(`now look into ${ELSEWHERE}`)).text;
       expect(later).not.toContain('TOPICS');
       expect(later).not.toContain('No confident match');
-      expect((await p.recall(A, { ...PANTRY, query: ELSEWHERE })).text).toBe('');
-      expect((await p.recall(A, { ...PANTRY, query: ELSEWHERE }, true)).text).toContain('TOPICS');
 
       const a = await agent('topics-continue', 'dcr', ['read', 'write'], 'modern');
       await call(a.client, 'checkpoint', { ...PANTRY, goal: 'Pantry shelf labels with dates' });

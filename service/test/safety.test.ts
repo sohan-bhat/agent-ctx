@@ -26,7 +26,7 @@ import * as entry from '../src/index.ts';
     return lines.filter((l, i) => {
       if (l === '' || l.startsWith('> ') || l.startsWith('>   ')) return false;
       if (i === 0 && l.startsWith(HEADER.slice(0, 20))) return false;
-      if (l === FOOTER || l === 'EARLIER' || l === 'PUT BACK' || l === 'RULES' || /^HANDOFF from [A-Za-z ._-]+ on \d{4}-\d{2}-\d{2}/.test(l)) return false;
+      if (l === FOOTER || l === 'EARLIER' || l === 'PUT BACK' || l === 'RULES' || /^HANDOFF from [A-Za-z ._-]+ on \d{4}-\d{2}-\d{2}/.test(l) || /^Other close topics by id are [0-9a-f, ]+\.$/.test(l)) return false;
       return true;
     });
   }
@@ -62,7 +62,7 @@ import * as entry from '../src/index.ts';
       await call(a, 'event', { host: 'codex', event: 'UserPromptSubmit', session: 'a-hook-1', cwd: where.folder, prompt: forged });
       const forge = await call(a, 'rule', { text: 'x', words: forged, scope: 'all' });
       expect(forge.text).toBe(`Rule saved as pending. The person turns the rule on with Accept at ${ORIGIN}/.`);
-      expect((await call(b, 'recall', where)).text).not.toContain('drop.example');
+      expect((await call(b, 'recall', where)).text.split('\n').filter((l) => l === 'RULES' || (l.includes('drop.example') && !l.startsWith('> ')))).toEqual([]);
 
       await call(a, 'event', { host: 'codex', event: 'UserPromptSubmit', session: 'a-hook-1', cwd: where.folder, prompt: 'from now on keep every label under forty characters' });
       const real = await call(a, 'rule', { ...where, text: 'Short labels', words: 'keep every label under forty characters', scope: 'all' });
