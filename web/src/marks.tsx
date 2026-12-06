@@ -124,7 +124,7 @@ export function Mark({
       style={
         {
           "--tall": square
-            ? `calc(var(--cap) * ${flat.toFixed(4)})`
+            ? `calc(var(--cap) * ${flat})`
             : `max(calc(var(--cap) * ${of.scale ?? 1}), ${of.least ?? 0}px)`,
           width: by(right - left),
         } as CSSProperties

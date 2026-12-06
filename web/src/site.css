@@ -288,7 +288,7 @@
 }
 
 .site-wall {
-  --sign: 3.5rem;
+  --sign: 3.75rem;
   max-width: 41rem;
   margin-inline: auto;
   padding-top: clamp(2.5rem, 7svh, 4rem);
@@ -563,7 +563,7 @@
 }
 
 .site-tested thead th + th {
-  width: min(9.5rem, (100cqi - 9rem) / 2);
+  width: min(9.5rem, (100cqi - 8.75rem) / 2);
 }
 
 .site-tested tbody tr {
@@ -577,8 +577,11 @@
 .site-slot {
   --cap: 1.5rem;
   --rise: 0.668em;
+  position: relative;
   display: inline-block;
-  width: calc(var(--cap) + 0.375rem);
+  width: calc(var(--cap) + 0.3125rem);
+  height: var(--cap);
+  vertical-align: calc((var(--rise) - var(--cap)) / 2);
 }
 
 @supports (height: 1cap) {
@@ -588,8 +591,10 @@
 }
 
 .site-slot .site-mark {
+  position: absolute;
+  top: calc((var(--cap) - var(--tall)) / 2);
+  left: 0;
   margin-right: 0;
-  vertical-align: calc((var(--rise) - var(--tall)) / 2);
 }
 
 @media (min-width: 64rem) {

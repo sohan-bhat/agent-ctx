@@ -737,7 +737,7 @@ export function homePad(width: number, room = 0, text = 0, rows = 0): Pad {
   return narrow ? { left: Math.max(42, side), right: Math.max(38, side), top: 46 + lift, bottom: 44 + room + lift } : { left: Math.max(96, side), right: Math.max(92, side), top: 14, bottom: 18 + room };
 }
 
-export const STEP = 13;
+export const STEP = 18;
 
 export interface Palette {
   dark: boolean;
