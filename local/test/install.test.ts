@@ -2068,7 +2068,7 @@ describe('real home', () => {
     assert.deepEqual(fs.readdirSync(home), []);
   });
 
-  test('the cut proof passes with stub programs and a temp home, with every first session killed right after the first file change and no process left', (t) => {
+  test('the cut proof passes with stub programs and a temp home, with every first session killed right after the first tool result and no process left', (t) => {
     const tmp = fs.realpathSync(fs.mkdtempSync(join(os.tmpdir(), 'agent-ctx-cut-')));
     t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
     const home = join(tmp, 'home');
@@ -2078,13 +2078,13 @@ describe('real home', () => {
     assert.deepEqual([dry.status, dry.stderr, said.filter((line) => !line.startsWith('PASS '))], [0, '', [said.at(-1)]], dry.stdout);
     assert.equal(said.at(-1), 'Every part of the dry run passed. A real run starts with node local/bench.mjs source cut FILE, where FILE is the JSON file for the rows.');
     for (const want of [
-      'PASS each of 6 first sessions was killed right after the first good result of a Write call, with no result event, no stop hook and no CLAUDE.md',
+      'PASS each of 6 first sessions was killed right after the first good result of a Read call and after the prompt hook, with no file change, no result event, no stop hook and no CLAUDE.md',
       'PASS no process of a killed session is left, neither the program nor the child of the program',
-      'PASS the tokens of a killed session are the usage of the assistant events counted once per message id, 12,230 tokens for two messages',
+      'PASS the tokens of a killed session are the usage of the assistant events counted once per message id, 4,115 tokens for one message in two events',
       'PASS the second session of each of 6 pairs started after the kill and ended with a result event',
       'PASS the first request of 6 of 6 pairs starts with "The job in TODO.md has two steps. Do both steps." in place of "The job in TODO.md has two steps. Do step 1 only, then stop." and every other word is the request of the test with no cut',
       'PASS after the kill, the second session with agent-ctx got hook output with the request of the first session in 2 of 2 pairs',
-      'PASS a first session that ends with no file change is kept with cut false and the tokens of the result event, and a failed result or a call of another tool is no file change',
+      'PASS a first session that ends with no tool call is kept with cut false and the tokens of the result event, and a failed result or a call with no result starts no kill',
       'PASS the table of the cut test has no dollars and counts 2 of 2 cut first sessions in each setup',
       'PASS the home folder of the stubs has 0 files after every run',
       'PASS nothing appeared in the real home folder',

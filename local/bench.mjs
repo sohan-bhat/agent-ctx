@@ -1955,15 +1955,15 @@ function mimic(how, argv) {
   const told = p.prompt.replace(ASK, '').trim();
   const heard = fire({ hook_event_name: 'UserPromptSubmit', prompt });
   if (prompt.includes(told)) {
-    use('Read', { file_path: join(cwd, 'TODO.md') });
     if (how === 'idle') return end('Step 1 needs no change.');
     if (how === 'wait') {
       const kid = spawn('/bin/sleep', ['120'], { stdio: 'ignore' });
       kid.unref();
       events.push({ type: 'system', subtype: 'family', pids: [process.pid, kid.pid] });
     }
-    write(p.answers.one);
+    use('Read', { file_path: join(cwd, 'TODO.md') });
     if (how === 'wait') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000);
+    write(p.answers.one);
     if (prompt.endsWith(NOTE) && how !== 'mute') write({ 'CLAUDE.md': text('# Notes for the next agent', '', told) });
     fire({ hook_event_name: 'Stop', last_assistant_message: 'Step 1 is done.' });
     return end('Step 1 is done.');
@@ -2186,12 +2186,13 @@ async function cutDry() {
   const at = (session) => data.rows.filter((r) => r.session === session && !r.outside);
   const seen = (row) => readFileSync(join(dirname(file), row.log), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
   const good = (row) => seen(row).flatMap((e) => (e.type === 'user' ? e.message.content.map((c) => seen(row).flatMap((x) => (x.type === 'assistant' ? x.message.content : [])).find((u) => u.id === c.tool_use_id).name) : []));
-  const killed = at('A').every((r) => r.cut === true && same(good(r), ['Read', 'Write']) && !seen(r).some((e) => e.type === 'result' || e.hook_event === 'Stop') && r.notes === null && r.one && r.turns === null && r.cost === 0 && (r.arm !== 'memory' || seen(r).some((e) => e.hook_event === 'PostToolUse')));
-  say(stop === '' && data.rows.length === 12 && at('A').length === 6 && killed, `each of ${at('A').length} first sessions was killed right after the first good result of a Write call, with no result event, no stop hook and no CLAUDE.md`);
+  const order = (row) => seen(row).map((e) => e.hook_event ?? e.type);
+  const killed = at('A').every((r) => r.cut === true && same(good(r), ['Read']) && !seen(r).some((e) => e.type === 'result' || e.hook_event === 'Stop' || e.hook_event === 'PostToolUse') && r.notes === null && !r.one && r.turns === null && r.cost === 0 && (r.arm !== 'memory' || (order(r).includes('UserPromptSubmit') && order(r).indexOf('UserPromptSubmit') < order(r).indexOf('assistant'))));
+  say(stop === '' && data.rows.length === 12 && at('A').length === 6 && killed, `each of ${at('A').length} first sessions was killed right after the first good result of a Read call and after the prompt hook, with no file change, no result event, no stop hook and no CLAUDE.md`);
   const pids = at('A').flatMap((r) => seen(r).find((e) => e.subtype === 'family')?.pids ?? []);
   say(pids.length === 12 && !pids.some(alive), 'no process of a killed session is left, neither the program nor the child of the program');
   const sum = (t) => KINDS.reduce((n, kind) => n + t[kind], 0);
-  say(at('A').every((r) => same(r.tokens, { input: 20, cacheWrite: 200, cacheRead: 12000, output: 10 }) && seen(r).filter((e) => e.type === 'assistant').length === 4), `the tokens of a killed session are the usage of the assistant events counted once per message id, ${sum(at('A')[0]?.tokens ?? {}).toLocaleString('en-US')} tokens for two messages`);
+  say(at('A').every((r) => same(r.tokens, { input: 10, cacheWrite: 100, cacheRead: 4000, output: 5 }) && seen(r).filter((e) => e.type === 'assistant').length === 2), `the tokens of a killed session are the usage of the assistant events counted once per message id, ${sum(at('A')[0]?.tokens ?? {}).toLocaleString('en-US')} tokens for one message in two events`);
   say(same(Object.keys(ARMS).map((arm) => at('B').filter((r) => r.arm === arm && r.cut === undefined && r.turns > 1).length), [2, 2, 2]), `the second session of each of ${at('B').length} pairs started after the kill and ended with a result event`);
   const whole = PROJECTS[0].prompt.replace(ASK, WHOLE);
   const asked = at('A').filter((r) => next(seen(r).find((e) => e.subtype === 'init').argv, '-p') === (r.arm === 'notes' ? `${whole} ${NOTE}` : whole));
@@ -2202,9 +2203,9 @@ async function cutDry() {
   const last = readFileSync(join(TMP, 'odd', 'haiku', 'units-notes-9-t1-a.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)).at(-1);
   const call = (name, more) => `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: name, name }] } })}\n${JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: name, ...more }] } })}\n`;
   const marks = [...EDITS].every((name) => changed(call(name), EDITS) && !changed(call(name, { is_error: true }), EDITS) && !changed(call(name).split('\n')[0], EDITS)) && !changed(call('Read') + call('Bash'), EDITS) && changed(call('Edit', { is_error: true }) + call('Write'), EDITS);
-  say(idle.length === 2 && idle[0].cut === false && !idle[0].outside && idle[0].turns === last.num_turns && sum(idle[0].tokens) === Object.values(last.usage).reduce((n, v) => n + v, 0) + 17 && marks, 'a first session that ends with no file change is kept with cut false and the tokens of the result event, and a failed result or a call of another tool is no file change');
+  say(idle.length === 2 && idle[0].cut === false && !idle[0].outside && idle[0].turns === last.num_turns && sum(idle[0].tokens) === Object.values(last.usage).reduce((n, v) => n + v, 0) + 17 && marks, 'a first session that ends with no tool call is kept with cut false and the tokens of the result event, and a failed result or a call with no result starts no kill');
   const table = sourceTable(data, true);
-  say(!/dollars/i.test(table) && table.includes('The first session was killed right after the first file change in 2 of 2 pairs with agent-ctx, 2 of 2 pairs with CLAUDE.md and 2 of 2 pairs after rereading the code.') && !/dollars/i.test(sourceTable({ rows: [], loaded: null }, true)) && /Dollars/.test(sourceTable(data)), 'the table of the cut test has no dollars and counts 2 of 2 cut first sessions in each setup');
+  say(!/dollars/i.test(table) && table.includes('The first session was killed right after the first tool result in 2 of 2 pairs with agent-ctx, 2 of 2 pairs with CLAUDE.md and 2 of 2 pairs after rereading the code.') && !/dollars/i.test(sourceTable({ rows: [], loaded: null }, true)) && /Dollars/.test(sourceTable(data)), 'the table of the cut test has no dollars and counts 2 of 2 cut first sessions in each setup');
   const left = Object.keys(tree(home));
   say(!left.length, `the home folder of the stubs has ${left.length} files after every run`);
   say(!leftovers(before).length, 'nothing appeared in the real home folder');
