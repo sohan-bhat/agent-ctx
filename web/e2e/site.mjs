@@ -163,7 +163,7 @@ const SOURCES = MEASURED.sources ?? [];
 const GRAPHED = [[1440, 900], [390, 664], [320, 640]];
 const SPANS = [320, 344, 360, 375, 393, 412, 430, 480, 540, 600, 660, 720, 1024, 1920];
 const TWINS = [[1000, 0.8], [1030, 0.8], [900, 0.3]].map(([step, share]) => (SOURCES[0]?.points ?? []).map((_, k, all) => [k * step, Math.round((k * share * SOURCES[0].finished[1]) / (all.length - 1))]));
-const GRAPH = 'Tasks finished per token';
+const GRAPH = 'Tasks finished after the first agent stops mid task';
 const AXES = ['tasks finished', 'tokens used'];
 const HEARD = ['Setup', 'Tasks finished', 'Tokens per finished task', 'Efficiency'];
 const compact = (n) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 }).format(n);
@@ -2992,7 +2992,7 @@ function counted() {
   const setups = MEASURED.sources ?? [];
   const doc = fs.readFileSync(path.join(web, '..', 'docs', 'measured.md'), 'utf8');
   const said = (v, shown) => (v === null ? 'no task finished' : shown(v));
-  check('web/src/tested.json has the three setups of the source test, each with 25 points from 0 tokens and 0 tasks to the totals in the table row of docs/measured.md', setups.map((s) => s.name).join() === 'agent-ctx,CLAUDE.md,Rereading the code' && setups.every((s) => s.points?.length === 25 && s.points[0].join() === '0,0' && s.points[24][1] === s.finished[0] && doc.includes(`| ${s.name} | ${s.finished.join(' of ')} | ${said(s.tokens, (v) => v.toLocaleString('en-US'))} | ${said(s.dollars, (v) => v.toFixed(3))} | ${s.seconds.toFixed(1)} | ${s.efficiency.toFixed(1)} | ${s.points[24][0].toLocaleString('en-US')} |\n`)), `${setups.length} setups`);
+  check('web/src/tested.json has the three setups of the test with a killed first session, each with no dollars and with 25 points from 0 tokens and 0 tasks to the totals in the table row of docs/measured.md', setups.map((s) => s.name).join() === 'agent-ctx,CLAUDE.md,Rereading the code' && setups.every((s) => !('dollars' in s) && s.points?.length === 25 && s.points[0].join() === '0,0' && s.points[24][1] === s.finished[0] && doc.includes(`| ${s.name} | ${s.finished.join(' of ')} | ${said(s.tokens, (v) => v.toLocaleString('en-US'))} | ${s.seconds.toFixed(1)} | ${s.efficiency.toFixed(1)} | ${s.points[24][0].toLocaleString('en-US')} |\n`)), `${setups.length} setups`);
 }
 
 async function tabled(b, site, w, h, scheme) {
