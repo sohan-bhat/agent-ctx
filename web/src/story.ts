@@ -12,7 +12,7 @@ export const STORY_END = T0 + 4 * MOMENT;
 export const STORY_BACK = ms(2400);
 export const STORY_MOMENT = MOMENT;
 export const STORY_AGENTS = ['Claude Code', 'Codex', 'Grok Build'];
-export const STORY_PROJECTS: Project[] = [{ key: KEY, name: 'memory', items: 0 }];
+export const STORY_PROJECTS: Project[] = [{ key: KEY, name: 'Shared memory', items: 0 }];
 
 export const MOMENTS = ['save', 'carry on', 'find', 'rule'] as const;
 export type Moment = (typeof MOMENTS)[number] | 'back' | 'still';
@@ -45,16 +45,16 @@ const card = (goal: string, paths: string[]): CardBody => ({ goal, changed: path
 const rule: RuleBody = { text: 'Never commit straight to main, open a branch first', words: 'never commit straight to main, open a branch first', scope: 'all', status: 'active', proof: 'elicit' };
 
 const NOTES: [at: number, agent: string, body: CardBody][] = [
-  [-420, 'Claude Code', card('Add slip search by date range', ['src/search/range.ts', 'src/api/slips.ts'])],
-  [-380, 'Codex', card('Page the admin booking list', ['src/admin/Bookings.tsx', 'src/api/admin.ts'])],
-  [-340, 'Claude Code', card('Stop double bookings from two quick taps', ['src/booking/reserve.ts'])],
-  [-300, 'Grok Build', card('Clean up booking form errors', ['src/booking/Form.tsx'])],
-  [-260, 'Codex', card('Add the dock filter to search', ['src/search/range.ts', 'src/search/Form.tsx'])],
-  [-220, 'Claude Code', card('Move the price table into the database', ['db/migrations/0014_prices.sql', 'src/pricing/table.ts'])],
-  [-180, 'Grok Build', card('Speed up the dock map page', ['src/map/DockMap.tsx'])],
-  [-140, 'Codex', card('Send receipts after a booking', ['src/mail/receipt.ts', 'templates/receipt.mjml'])],
-  [-100, 'Claude Code', card('Add a waitlist for full docks', ['src/waitlist/queue.ts', 'src/api/waitlist.ts'])],
-  [7.4 * FAST, 'Claude Code', card('Write the refund flow for cancelled slips', ['src/booking/refund.ts', 'src/api/refunds.ts', 'test/refund.test.ts'])],
+  [-420, 'Claude Code', card('Add search by price range', ['src/search/range.ts', 'src/api/products.ts'])],
+  [-380, 'Codex', card('Page the admin order list', ['src/admin/Orders.tsx', 'src/api/admin.ts'])],
+  [-340, 'Claude Code', card('Stop double orders from two quick clicks', ['src/checkout/order.ts'])],
+  [-300, 'Grok Build', card('Fix the total in the cart', ['src/cart/total.ts'])],
+  [-260, 'Codex', card('Add the size filter to search', ['src/search/range.ts', 'src/search/Form.tsx'])],
+  [-220, 'Claude Code', card('Move the prices into the database', ['db/migrations/0014_prices.sql', 'src/pricing/table.ts'])],
+  [-180, 'Grok Build', card('Speed up the product page', ['src/pages/Product.tsx'])],
+  [-140, 'Codex', card('Send a receipt after each order', ['src/mail/receipt.ts', 'templates/receipt.mjml'])],
+  [-100, 'Claude Code', card('Add a waitlist for sold out products', ['src/waitlist/queue.ts', 'src/api/waitlist.ts'])],
+  [7.4 * FAST, 'Claude Code', card('Add a login page', ['src/pages/Login.tsx', 'src/api/session.ts', 'test/login.test.ts'])],
 ];
 
 const item = (id: string, kind: Item['kind'], body: Item['body'], agent: string, seconds: number, source: Item['origin']['source']): Item => {

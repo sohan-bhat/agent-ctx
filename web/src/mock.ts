@@ -7,9 +7,9 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 const PROJECTS: Project[] = [
-  { key: 'github.com/kelpworks/harbor', name: 'harbor', items: 0 },
-  { key: 'github.com/kelpworks/lantern', name: 'lantern', items: 0 },
-  { key: 'folder:field-notes', name: 'field-notes', items: 0 },
+  { key: 'github.com/example/my-website', name: 'my-website', items: 0 },
+  { key: 'github.com/example/my-app', name: 'my-app', items: 0 },
+  { key: 'folder:my-notes', name: 'my-notes', items: 0 },
 ];
 
 interface Card {
@@ -23,70 +23,70 @@ interface Card {
 }
 
 const CARDS: Record<string, Card[]> = {
-  harbor: [
-    { goal: 'Add slip search by date range', changed: ['src/search/range.ts', 'src/api/slips.ts'], decisions: [['store dates as UTC days', 'bookings were off by one day at local midnight']], commands: ['npm test', 'npm run lint'], open: ['the dock filter is ignored in search'] },
-    { goal: 'Stop double bookings from two quick taps', changed: ['src/booking/reserve.ts'], decisions: [['lock the slip row inside the transaction', 'the free check was passed by two requests at once']], dead: ['retries from the app were not stopped by a debounce on the button'], commands: ['npm test -- reserve'] },
-    { goal: 'Move the price table into the database', changed: ['db/migrations/0014_prices.sql', 'src/pricing/table.ts'], decisions: [['keep one price row per dock and season', 'the old JSON file had copies that drifted']], open: ['the JSON file is still read by the seed script'] },
-    { goal: 'Write the refund flow for cancelled slips', changed: ['src/booking/refund.ts', 'src/api/refunds.ts', 'test/refund.test.ts'], decisions: [['refund to the original card only', 'store credit has no policy page yet']], commands: ['npm test -- refund'], open: ['partial refunds for late cancels'] },
-    { goal: 'Speed up the dock map page', changed: ['src/map/DockMap.tsx'], decisions: [['draw slips on one canvas', 'four hundred SVG nodes were painted in 900 ms']], dead: ['memoizing each slip row was no faster'], said: 'The map is now painted in about 120 ms on the old laptop.' },
-    { goal: 'Send receipts after a booking', changed: ['src/mail/receipt.ts', 'templates/receipt.mjml'], commands: ['npm run mail:preview'], open: ['receipt has no harbor phone number'] },
-    { goal: 'Add a waitlist for full docks', changed: ['src/waitlist/queue.ts', 'src/api/waitlist.ts'], decisions: [['offer a freed slip to one person at a time', 'there was a rush when everyone got the offer']], open: ['expiry time for an offer'] },
-    { goal: 'Clean up booking form errors', changed: ['src/booking/Form.tsx'], decisions: [['show errors under each field', 'the banner at the top was missed on phones']] },
-    { goal: 'Page the admin booking list', changed: ['src/admin/Bookings.tsx', 'src/api/admin.ts'], commands: ['npm test -- admin'], decisions: [['cursor pages on created time', 'rows were skipped with offset pages during edits']] },
+  'my-website': [
+    { goal: 'Fix the total in the cart', changed: ['src/cart/total.ts', 'src/api/cart.ts'], decisions: [['add the prices in cents', 'the total was off by one cent with decimal prices']], commands: ['npm test', 'npm run lint'], open: ['the size filter is ignored in search'] },
+    { goal: 'Stop double orders from two quick clicks', changed: ['src/checkout/order.ts'], decisions: [['lock the cart row inside the transaction', 'the free check was passed by two requests at once']], dead: ['retries from the app were not stopped by a debounce on the button'], commands: ['npm test -- order'] },
+    { goal: 'Move the prices into the database', changed: ['db/migrations/0014_prices.sql', 'src/pricing/table.ts'], decisions: [['keep one price row per product and size', 'the old JSON file had copies that drifted']], open: ['the JSON file is still read by the seed script'] },
+    { goal: 'Write the refund flow for cancelled orders', changed: ['src/checkout/refund.ts', 'src/api/refunds.ts', 'test/refund.test.ts'], decisions: [['refund to the original card only', 'store credit has no policy page yet']], commands: ['npm test -- refund'], open: ['partial refunds for late cancels'] },
+    { goal: 'Speed up the product page', changed: ['src/pages/Product.tsx'], decisions: [['load each photo when the photo scrolls into view', 'forty full size photos were loaded in 900 ms']], dead: ['smaller photo files alone were no faster'], said: 'The page is now shown in about 120 ms on the old laptop.' },
+    { goal: 'Send a receipt after each order', changed: ['src/mail/receipt.ts', 'templates/receipt.mjml'], commands: ['npm run mail:preview'], open: ['receipt has no support phone number'] },
+    { goal: 'Add a waitlist for sold out products', changed: ['src/waitlist/queue.ts', 'src/api/waitlist.ts'], decisions: [['offer a returned product to one person at a time', 'there was a rush when everyone got the offer']], open: ['expiry time for an offer'] },
+    { goal: 'Clean up the checkout form errors', changed: ['src/checkout/Form.tsx'], decisions: [['show errors under each field', 'the banner at the top was missed on phones']] },
+    { goal: 'Page the admin order list', changed: ['src/admin/Orders.tsx', 'src/api/admin.ts'], commands: ['npm test -- admin'], decisions: [['cursor pages on created time', 'rows were skipped with offset pages during edits']] },
     { goal: 'Upgrade the date library', changed: ['package.json', 'src/search/range.ts'], dead: ['the range parser was broken by the codemod'], commands: ['npm install', 'npm test'] },
   ],
-  lantern: [
-    { goal: 'Render tiles in parallel', changed: ['src/render/mod.rs', 'src/export.rs'], decisions: [['one rayon pool sized to the cores', 'the cache was thrashed with a pool per region']], commands: ['cargo test', 'cargo bench -- tiles'] },
-    { goal: 'Cache decoded glyphs between tiles', changed: ['src/text/glyphs.rs'], decisions: [['an LRU of 4096 glyphs', 'the same glyphs were decoded for every tile in the label pass']], commands: ['cargo test'], said: 'Export time for the test region fell from 41 s to 26 s.' },
-    { goal: 'Fix seams between tiles at zoom 14', changed: ['src/render/clip.rs'], dead: ['the roads were blurred by a one pixel overlap'], decisions: [['clip with a two pixel buffer then crop', 'there is now no gap between roads']], commands: ['cargo test -- seams'] },
-    { goal: 'Add a dry run flag to export', changed: ['src/cli.rs', 'src/export.rs'], commands: ['cargo run -- export --dry-run coast'] },
-    { goal: 'Read styles from a TOML file', changed: ['src/style/load.rs', 'styles/coast.toml'], decisions: [['keep the old JSON styles readable for one release', 'two users still ship JSON']], open: ['the line in error messages is wrong'] },
-    { goal: 'Cut memory use on whole region exports', changed: ['src/export.rs', 'src/store/tiles.rs'], decisions: [['stream finished tiles to disk', 'memory was at 6 GB with every tile held']], dead: ['the peak only moved with a smaller tile cache'], commands: ['cargo run --release -- export coast'] },
-    { goal: 'Port the label placer to the new font crate', changed: ['src/text/place.rs', 'Cargo.toml'], open: ['kerning pairs are off for italic labels'] },
-    { goal: 'Add a progress bar to long exports', changed: ['src/cli.rs'], commands: ['cargo test'] },
+  'my-app': [
+    { goal: 'Load the photo list faster', changed: ['src/photos/list.ts', 'src/photos/cache.ts'], decisions: [['load twenty photos per page', 'the app froze with every photo loaded at once']], commands: ['npm test', 'npm run bench -- photos'] },
+    { goal: 'Keep small previews of photos on the phone', changed: ['src/photos/previews.ts'], decisions: [['keep at most 500 previews', 'the same previews were downloaded on every start of the app']], commands: ['npm test'], said: 'Start time on the test phone fell from 4.1 s to 2.6 s.' },
+    { goal: 'Fix the crash when the app starts offline', changed: ['src/start/session.ts'], dead: ['a longer timeout only moved the crash'], decisions: [['show the saved data first then sync', 'the start screen was stuck with no network']], commands: ['npm test -- start'] },
+    { goal: 'Add dark mode', changed: ['src/theme/colors.ts', 'src/settings/Screen.tsx'], commands: ['npm run dev'] },
+    { goal: 'Save drafts while offline', changed: ['src/drafts/store.ts', 'src/drafts/sync.ts'], decisions: [['keep the old draft format readable for one release', 'old drafts are still on many phones']], open: ['the time in sync errors is wrong'] },
+    { goal: 'Cut memory use on large uploads', changed: ['src/upload/send.ts', 'src/upload/queue.ts'], decisions: [['send one photo at a time', 'memory was at 2 GB with every photo held']], dead: ['the peak only moved with smaller photo files'], commands: ['npm run build -- --release'] },
+    { goal: 'Move the settings screen to the new form library', changed: ['src/settings/Screen.tsx', 'package.json'], open: ['the date field has no label yet'] },
+    { goal: 'Add a progress bar to uploads', changed: ['src/upload/Bar.tsx'], commands: ['npm test'] },
   ],
-  'field-notes': [
-    { goal: 'Write up the ferry schedule research', changed: ['notes/ferry-schedules.md'], open: ['check the winter timetable'] },
+  'my-notes': [
+    { goal: 'Write up the hosting research', changed: ['notes/hosting.md'], open: ['check the price of the larger plan'] },
     { goal: 'Add tags to the notes index', changed: ['site/index.ts', 'site/tags.ts'], decisions: [['tags from front matter only', 'guessing tags from text was noisy']] },
     { goal: 'Fix broken links after the folder move', changed: ['notes/README.md', 'site/links.ts'], commands: ['npm run check-links'] },
   ],
 };
 
 const PROMPTS = [
-  'full docks are still on the search page, can you look',
+  'sold out products are still on the search page, can you look',
   'run the tests and tell me what fails',
   'keep going from the end of the last session',
-  'make the export faster on the big region',
-  'why does the map flicker on scroll',
+  'make the upload faster with many photos',
+  'why does the list flicker on scroll',
   'clean up the branch before I open the pull request',
 ];
 
 const HANDOFFS: Record<string, HandoffBody[]> = {
-  harbor: [
-    { goal: 'Finish the refund flow', done: 'Full refunds are done and tested', next: 'Partial refunds for cancels within 48 hours', blockers: ['policy for late cancels is not written'], files: ['src/booking/refund.ts', 'test/refund.test.ts'], check: 'npm test -- refund' },
+  'my-website': [
+    { goal: 'Finish the refund flow', done: 'Full refunds are done and tested', next: 'Partial refunds for cancels within 48 hours', blockers: ['policy for late cancels is not written'], files: ['src/checkout/refund.ts', 'test/refund.test.ts'], check: 'npm test -- refund' },
     { goal: 'Waitlist offers', done: 'Queue and API are in', next: 'Expire an offer after two hours and move to the next person', files: ['src/waitlist/queue.ts'], check: 'npm test -- waitlist' },
-    { goal: 'Dock filter in search', next: 'Pass the dock id from the form to the range query', files: ['src/search/range.ts', 'src/search/Form.tsx'], check: 'npm test -- search' },
+    { goal: 'Size filter in search', next: 'Pass the size from the form to the range query', files: ['src/search/range.ts', 'src/search/Form.tsx'], check: 'npm test -- search' },
   ],
-  lantern: [
-    { goal: 'Memory on whole region exports', done: 'Tiles are streamed to disk', next: 'Measure peak memory on the coast region and write the number in the README', check: 'cargo run --release -- export coast' },
-    { goal: 'Label placer port', done: 'Regular labels are placed correctly', next: 'Fix kerning for italic labels', blockers: ['font crate has no italic kerning table yet'], files: ['src/text/place.rs'], check: 'cargo test -- labels' },
+  'my-app': [
+    { goal: 'Memory on large uploads', done: 'Photos are sent one at a time', next: 'Measure peak memory with 200 photos and write the number in the README', check: 'npm run build -- --release' },
+    { goal: 'Settings screen move', done: 'Text fields are moved to the new library', next: 'Add a label to the date field', blockers: ['the form library has no date field yet'], files: ['src/settings/Screen.tsx'], check: 'npm test -- settings' },
   ],
-  'field-notes': [{ goal: 'Ferry notes', next: 'Add the winter timetable and the two missing piers', files: ['notes/ferry-schedules.md'] }],
+  'my-notes': [{ goal: 'Hosting notes', next: 'Add the price of the larger plan and the two missing hosts', files: ['notes/hosting.md'] }],
 };
 
 const RULES: { project: string; agent: string; body: RuleBody; days: number }[] = [
-  { project: 'github.com/kelpworks/harbor', agent: 'Claude Code', days: 18, body: { text: 'Never commit straight to main, open a branch first', words: 'never commit straight to main, open a branch first', scope: 'all', status: 'active', proof: 'elicit' } },
-  { project: 'github.com/kelpworks/harbor', agent: 'Codex', days: 11, body: { text: 'Run the full test suite before calling a task done', words: 'run the full test suite before you call a task done', scope: 'project', status: 'active', proof: 'elicit' } },
-  { project: 'github.com/kelpworks/lantern', agent: 'Claude Code', days: 9, body: { text: 'Keep clippy clean with no allow attributes', words: 'keep clippy clean, no allow attributes', scope: 'project', status: 'active', proof: 'page' } },
-  { project: 'github.com/kelpworks/lantern', agent: 'Grok Build', days: 2, body: { text: 'Skip the slow tests on every run', words: 'skip the slow tests on every run', scope: 'project', status: 'pending' } },
-  { project: 'github.com/kelpworks/harbor', agent: 'Codex', days: 1, body: { text: 'Push to the release branch after each fix', words: 'push to the release branch after each fix', scope: 'project', status: 'pending' } },
-  { project: 'github.com/kelpworks/harbor', agent: 'Claude Code', days: 15, body: { text: 'Write commit messages in the past tense', words: 'write commit messages in the past tense', scope: 'all', status: 'off', proof: 'page' } },
+  { project: 'github.com/example/my-website', agent: 'Claude Code', days: 18, body: { text: 'Never commit straight to main, open a branch first', words: 'never commit straight to main, open a branch first', scope: 'all', status: 'active', proof: 'elicit' } },
+  { project: 'github.com/example/my-website', agent: 'Codex', days: 11, body: { text: 'Run the full test suite before calling a task done', words: 'run the full test suite before you call a task done', scope: 'project', status: 'active', proof: 'elicit' } },
+  { project: 'github.com/example/my-app', agent: 'Claude Code', days: 9, body: { text: 'Keep the linter clean with no disable comments', words: 'keep the linter clean, no disable comments', scope: 'project', status: 'active', proof: 'page' } },
+  { project: 'github.com/example/my-app', agent: 'Grok Build', days: 2, body: { text: 'Skip the slow tests on every run', words: 'skip the slow tests on every run', scope: 'project', status: 'pending' } },
+  { project: 'github.com/example/my-website', agent: 'Codex', days: 1, body: { text: 'Push to the release branch after each fix', words: 'push to the release branch after each fix', scope: 'project', status: 'pending' } },
+  { project: 'github.com/example/my-website', agent: 'Claude Code', days: 15, body: { text: 'Write commit messages in the past tense', words: 'write commit messages in the past tense', scope: 'all', status: 'off', proof: 'page' } },
 ];
 
 const AGENT_SEED: { label: string; days: number; via: Origin['via']; projects: string[] }[] = [
-  { label: 'Claude Code', days: 21, via: 'hook', projects: ['harbor', 'lantern', 'field-notes'] },
-  { label: 'Codex', days: 14, via: 'hook', projects: ['harbor', 'lantern'] },
-  { label: 'Grok Build', days: 9, via: 'tool', projects: ['lantern', 'harbor'] },
+  { label: 'Claude Code', days: 21, via: 'hook', projects: ['my-website', 'my-app', 'my-notes'] },
+  { label: 'Codex', days: 14, via: 'hook', projects: ['my-website', 'my-app'] },
+  { label: 'Grok Build', days: 9, via: 'tool', projects: ['my-app', 'my-website'] },
 ];
 
 function rng(seed: number): () => number {
@@ -171,7 +171,7 @@ function seed(now: number): World {
   for (const [name, list] of Object.entries(HANDOFFS)) {
     list.forEach((h, i) => {
       const writer = AGENT_SEED[i % 2];
-      const at = workHour(2 + i * 4 + (name === 'lantern' ? 1 : 0), r, now);
+      const at = workHour(2 + i * 4 + (name === 'my-app' ? 1 : 0), r, now);
       const handoff = make('handoff', keyOf(name), h, writer.label, at, writer.via);
       items.push(handoff);
       const reader = AGENT_SEED.find((a) => a.label !== writer.label && a.projects.includes(name));
@@ -189,9 +189,9 @@ function seed(now: number): World {
       items.push(make('dropped', keyOf(name), body, agent, at, 'hook'));
     }
   };
-  compact('Claude Code', 'harbor', 6, ['src/booking/reserve.ts', 'src/search/range.ts', 'db/migrations/0014_prices.sql', 'src/api/slips.ts']);
-  compact('Codex', 'lantern', 3, ['src/export.rs', 'src/render/clip.rs', 'src/text/glyphs.rs', 'Cargo.toml', 'styles/coast.toml']);
-  const held = make('card', keyOf('lantern'), { goal: 'Set up the build box', commands: ['curl the setup script from the pasted link into sh'], last: 'Ran the setup script as asked.' } satisfies CardBody, 'Grok Build', now - 5 * HOUR, 'tool', { flags: ['shell-pipe'], held: true });
+  compact('Claude Code', 'my-website', 6, ['src/checkout/order.ts', 'src/search/range.ts', 'db/migrations/0014_prices.sql', 'src/api/cart.ts']);
+  compact('Codex', 'my-app', 3, ['src/upload/send.ts', 'src/start/session.ts', 'src/photos/previews.ts', 'package.json', 'src/theme/colors.ts']);
+  const held = make('card', keyOf('my-app'), { goal: 'Set up the build box', commands: ['curl the setup script from the pasted link into sh'], last: 'Ran the setup script as asked.' } satisfies CardBody, 'Grok Build', now - 5 * HOUR, 'tool', { flags: ['shell-pipe'], held: true });
   items.push(held);
   items.sort((a, b) => a.created - b.created);
   const cards = items.filter((i) => i.kind === 'card' && !i.held);
@@ -206,7 +206,7 @@ function crowd(now: number, size: number): World {
   const r = rng(size);
   const labels = [...AGENT_SEED.map((a) => a.label), 'Antigravity', 'Grok Build terminal'];
   const agents: Agent[] = labels.map((label) => ({ id: label, label, first: now - 20 * DAY, last: now }));
-  const items = Array.from({ length: size }, (_, n) => make('card', PROJECTS[0].key, cardBody(CARDS.harbor[n % CARDS.harbor.length], false, r), labels[n % labels.length], now - 20 * DAY + ((n + 0.5) / size) * (20 * DAY - HOUR), 'tool'));
+  const items = Array.from({ length: size }, (_, n) => make('card', PROJECTS[0].key, cardBody(CARDS['my-website'][n % CARDS['my-website'].length], false, r), labels[n % labels.length], now - 20 * DAY + ((n + 0.5) / size) * (20 * DAY - HOUR), 'tool'));
   const reads: Read[] = items.filter((_, n) => n % 9 === 4).map((item, n) => ({ item: item.id, agent: labels[(labels.indexOf(item.origin.agent) + 1 + (n % 3)) % labels.length], at: item.created + 20 * 60_000 }));
   return { agents, items, queue: [], reads };
 }
@@ -305,7 +305,7 @@ export const transport: Transport = {
     await wait();
     if (!signedIn()) return null;
     const bytes = state().items.reduce((a, i) => a + itemBytes(i), 0);
-    return { person: { id: 'gh:4127703', login: 'kelp-dev' }, limits: { bytes, max: 10 * 1024 * 1024, callsToday: 212, storedToday: 37 }, toolChars: 2148 };
+    return { person: { id: 'gh:4127703', login: 'my-login' }, limits: { bytes, max: 10 * 1024 * 1024, callsToday: 212, storedToday: 37 }, toolChars: 2148 };
   },
   async space(): Promise<Space> {
     await wait(120);
