@@ -2464,7 +2464,6 @@ var init_store = __esm({
       "CREATE INDEX IF NOT EXISTS items_rules ON items(kind) WHERE kind = 'rule'",
       `CREATE INDEX IF NOT EXISTS items_notes ON items(project, created) WHERE ${NOTE}`,
       "CREATE TABLE IF NOT EXISTS events(session TEXT, key TEXT, t TEXT, at INTEGER, text TEXT, path TEXT, ok INTEGER, flags TEXT, PRIMARY KEY(session, key)) WITHOUT ROWID",
-      "CREATE INDEX IF NOT EXISTS events_kind ON events(session, t, at)",
       "CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, agent TEXT, model TEXT, project TEXT, start INTEGER, last INTEGER, primed INTEGER, grant_id TEXT, n INTEGER) WITHOUT ROWID",
       "CREATE TABLE IF NOT EXISTS projects(key TEXT PRIMARY KEY, name TEXT, created INTEGER) WITHOUT ROWID",
       "CREATE INDEX IF NOT EXISTS projects_name ON projects(name)",
@@ -2835,7 +2834,7 @@ var init_engine = __esm({
         this.store.q("DELETE FROM events WHERE session = ?", id);
         this.store.q("DELETE FROM sessions WHERE id = ?", id);
         this.store.dropDelivered(`s-${id}`);
-        for (const k of [`auto-card:${id}`, `auto-handoff:${id}`, `auto-card-merged:${id}`, `dropped:${id}`]) this.store.dropMeta(k);
+        for (const k of [`auto-card:${id}`, `auto-handoff:${id}`, `auto-card-merged:${id}`, `dropped:${id}`, `open:${id}`]) this.store.dropMeta(k);
         this.sessionCache.delete(id);
         this.eventCache.delete(id);
         this.deliveredCache.delete(`s-${id}`);
@@ -3152,7 +3151,7 @@ var init_engine = __esm({
         const rules = this.rulesList();
         const live = this.limits.live(o.now);
         const liveOfGrant = new Set(live.filter((s) => s.grant === o.grant).map((s) => `s-${s.sid}`));
-        if (!o.rulesOnly) this.unstopped(o.project, o.reader.replace(/^s-/, ""), o.now);
+        if (!o.rulesOnly) this.unstopped(o.project, o.reader === `g-${o.grant}` ? [...liveOfGrant].map((s) => s.slice(2)) : [o.reader.slice(2)], o.now);
         const seen = this.deliveredFor(o.reader);
         let items = [];
         let others = [];
@@ -3461,6 +3460,7 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         if (!rows.length) return null;
         this.addExtra(size2);
         s.n++;
+        if (t === "prompt" || t === "edit" || t === "command") this.store.q("INSERT INTO meta(k, v) VALUES(?, '1') ON CONFLICT(k) DO NOTHING", `open:${s.id}`);
         this.eventCache.get(s.id)?.push(row);
         if (s.n > EVENTS_PER_SESSION) this.events(s, now);
         return row;
@@ -3602,15 +3602,18 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         });
         if (!old && r.merged === "same" && r.item) remember(r.item.id, true);
       }
-      unstopped(project, reader, now) {
+      unstopped(project, skip, now) {
         const rows = this.store.q(
-          `SELECT s.* FROM sessions s LEFT JOIN meta m ON m.k = 'auto-handoff:' || s.id LEFT JOIN items i ON i.id = json_extract(m.v, '$') WHERE s.id != ?${project === null ? "" : " AND s.project = ?"} AND (m.k IS NULL OR i.id IS NOT NULL) AND EXISTS (SELECT 1 FROM events e WHERE e.session = s.id AND e.t = 'prompt') AND EXISTS (SELECT 1 FROM events e WHERE e.session = s.id AND e.t IN ('prompt', 'edit', 'command') AND e.at > IFNULL(i.created, -1))`,
-          ...project === null ? [reader] : [reader, project]
+          `SELECT s.* FROM meta m JOIN sessions s ON s.id = substr(m.k, 6) WHERE m.k > 'open:' AND m.k < 'open;' AND s.id NOT IN (${skip.map(() => "?").join(", ")})${project === null ? "" : " AND s.project = ?"}`,
+          ...skip,
+          ...project === null ? [] : [project]
         );
         for (const row of rows) this.rebuild(this.sessionCache.get(row.id) ?? { ...row, n: row.n ?? 0, written: row.last, auto: {} }, now, true, true);
       }
       rebuild(s, now, handoff, open2 = false) {
         const { evs, flags } = this.events(s, now);
+        if (handoff) this.store.dropMeta(`open:${s.id}`);
+        if (open2 && !evs.some((e) => e.t === "prompt")) return;
         const card = autoCard(evs);
         if (card) this.auto(s, "card", card, flags, now);
         if (!handoff) return;
@@ -3655,7 +3658,7 @@ ${SAY.placeRead}` : SAY.placeRead, noProject: true };
         return { bytes: this.limits.bytes() + this.limits.extra(), max: this.limits.max.storeBytes, callsToday: t.calls, storedToday: t.stored };
       }
       async space() {
-        this.unstopped(null, "", this.now());
+        this.unstopped(null, [], this.now());
         const counts = new Map(this.store.q("SELECT project, COUNT(*) AS n FROM items GROUP BY project").map((r) => [r.project, r.n]));
         const projects = this.store.q("SELECT key, name FROM projects ORDER BY created").map((p) => ({ key: p.key, name: p.name, items: counts.get(p.key) ?? 0 }));
         return {
