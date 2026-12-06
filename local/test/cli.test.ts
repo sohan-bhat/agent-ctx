@@ -733,9 +733,11 @@ test('install connects the twelve later agents in both forms, a hook of Devin, D
         return [fired.status, fired.stdout, fired.stderr];
       };
       assert.deepEqual(fire(hooks('.config/devin/config.json')[0], { DEVIN_PROJECT_DIR: KILN }, { hook_event_name: 'UserPromptSubmit', session_id: 'd-1', prompt_id: 'p-1', prompt: TILES }), [0, '', '']);
-      assert.deepEqual(fire(hooks('.factory/hooks.json')[0], { FACTORY_PROJECT_DIR: KILN, DROID_PROJECT_DIR: KILN, CLAUDE_PROJECT_DIR: KILN }, { hook_event_name: 'UserPromptSubmit', session_id: 'f-1', cwd: KILN, prompt: RULE.words }), [0, '', '']);
+      const droid = fire(hooks('.factory/hooks.json')[0], { FACTORY_PROJECT_DIR: KILN, DROID_PROJECT_DIR: KILN, CLAUDE_PROJECT_DIR: KILN }, { hook_event_name: 'UserPromptSubmit', session_id: 'f-1', cwd: KILN, prompt: RULE.words });
+      assert.deepEqual([droid[0], String(droid[1]).includes(`\nHANDOFF from devin on`) && String(droid[1]).includes(`> the person wrote to that session: "${TILES}"`), droid[2]], [0, true, '']);
       assert.deepEqual(fire(bash[0], {}, { sessionId: 'p-1', timestamp: 1764489600000, cwd: KILN, prompt: TILES }), [0, '', '']);
-      assert.deepEqual(fire(hooks('.kiro/hooks/agent-ctx.json')[0], {}, { hook_event_name: 'UserPromptSubmit', cwd: KILN, session_id: 'k-1', prompt: RULE.words }), [0, '', '']);
+      const kiro = fire(hooks('.kiro/hooks/agent-ctx.json')[0], {}, { hook_event_name: 'UserPromptSubmit', cwd: KILN, session_id: 'k-1', prompt: RULE.words });
+      assert.deepEqual([kiro[0], String(kiro[1]).includes('> the person wrote to that session: "'), kiro[2]], [0, true, '']);
       assert.deepEqual(rows<{ agent: string; text: string }>(where, 'SELECT s.agent AS agent, e.text AS text FROM events e JOIN sessions s ON s.id = e.session ORDER BY s.agent'), [{ agent: 'copilot', text: TILES }, { agent: 'devin', text: TILES }, { agent: 'droid', text: RULE.words }, { agent: 'kiro', text: RULE.words }]);
     }
     const once = tree(where.HOME);

@@ -119,13 +119,17 @@ test('a session that reaches a stop after a read by another session ends with th
   assert.deepEqual(handoffs(where), closed);
 });
 
-test('two sessions with no stop in one project each get a handoff, and the next session gets the words of both', () => {
+test('two sessions with no stop and new edits in one project are both written again at one read, and the next session gets the words of both', () => {
   const where = place(TMP);
   unstopped(where);
-  assert.deepEqual(quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: FIRE }, 's-2'))), SILENT);
-  assert.deepEqual(handoffs(where), []);
+  assert.ok(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: FIRE }, 's-2')).out.includes(`> still open: ${OPEN} Unfinished request. ${ASK}`));
+  assert.deepEqual(handoffs(where).map((h) => [h.session, h.files]), [['s-s-1', '["/work/kiln/glaze.md"]']]);
+  for (const [id, file] of [['s-1', 'tiles.md'], ['s-2', 'bowls.md']]) assert.deepEqual(quiet(hook(where, 'claude-code', claude('PostToolUse', made('Write', { file_path: `${KILN}/${file}`, content: 'cone 6' }), id))), SILENT);
   const next = fresh(where, 's-3');
-  assert.deepEqual(handoffs(where).map((h) => [h.session, h.next]), [['s-s-1', `${OPEN} Unfinished request. ${ASK}`], ['s-s-2', `${OPEN} Unfinished request. ${FIRE}`]]);
+  assert.deepEqual(handoffs(where).map((h) => [h.session, h.next, h.files]), [
+    ['s-s-1', `${OPEN} Unfinished request. ${ASK}`, '["/work/kiln/glaze.md","/work/kiln/tiles.md"]'],
+    ['s-s-2', `${OPEN} Unfinished request. ${FIRE}`, '["/work/kiln/bowls.md"]'],
+  ]);
   assert.ok(/\nHANDOFF from claude-code on [^\n]*\n> the person wrote to that session: "/.test(next.out) && next.out.includes(ASK) && next.out.includes(FIRE), next.out);
 });
 
@@ -201,7 +205,8 @@ test('the first prompt in one folder lists the other projects once per session, 
   assert.match(named.out, /\n> \d{4}-\d{2}-\d{2} claude-code handoff in kiln\. The person wrote to that session "Glaze the kiln shelf with the cone 6 mix"\. Reply The shelf is glazed and the kiln is loaded\./);
   assert.match(named.out, /\n> \d{4}-\d{2}-\d{2} claude-code in kiln\. Glaze the kiln shelf with the cone 6 mix\./);
   assert.deepEqual(loom('continue the work in kiln'), SILENT);
-  assert.equal(loom('Warp the loom for the green scarf', 's-loom-2').out, first.out);
+  const again = loom('Warp the loom for the green scarf', 's-loom-2').out;
+  assert.ok(again.endsWith(first.out.slice(lines[0].length)) && again.includes(`> still open: ${OPEN} Unfinished request. continue the work in kiln\n`), again);
 });
 
 test('the hook ends with exit 0 and prints nothing for broken input, a foreign host, an unknown agent and a memory that cannot be opened', () => {
@@ -405,7 +410,7 @@ test('an Antigravity prompt is stored once however many model calls follow, and 
   assert.equal(readFileSync(join(where.AGENT_CTX_HOME, 'memory.db')).includes('a1B2c3D4e5F6'), false);
   assert.deepEqual(quiet(step(where, 'PreInvocation', turn(prompt, 0))), EMPTY);
   assert.equal(prompts(), 3);
-  assert.deepEqual(quiet(step(where, 'PreInvocation', agy({ invocationNum: 0, initialNumSteps: 1, lastUserInput: prompt }, 'v-6'))), EMPTY);
+  assert.ok(steps(step(where, 'PreInvocation', agy({ invocationNum: 0, initialNumSteps: 1, lastUserInput: prompt }, 'v-6')).out).includes(`> still open: ${OPEN} Unfinished request. ${prompt}`));
   rows(where, 'UPDATE meta SET v = ? WHERE k = ?', JSON.stringify({ at: Date.now() - 8 * 86400000, prompt }), 'said:v-6');
   assert.deepEqual(quiet(step(where, 'PreInvocation', turn(later, 6))), EMPTY);
   assert.deepEqual(said(where).map((r) => r.k), ['said:v-5']);
@@ -555,9 +560,9 @@ test('a hook of another agent started inside Devin or Droid stores nothing and p
   assert.deepEqual(quiet(hook(where, 'claude-code', asked, DEVIN)), SILENT);
   assert.deepEqual(quiet(hook(where, 'devin', devin('UserPromptSubmit', { prompt: ASK }), DEVIN)), SILENT);
   assert.deepEqual(quiet(hook(where, 'claude-code', asked, DROID)), SILENT);
-  assert.deepEqual(quiet(hook(where, 'droid', droid('UserPromptSubmit', { prompt: ASK }), DROID)), SILENT);
+  assert.match(hook(where, 'droid', droid('UserPromptSubmit', { prompt: ASK }), DROID).out, /\nHANDOFF from devin on [^\n]*\n> the person wrote to that session: "Glaze the kiln shelf with the cone 6 mix"\n/);
   assert.deepEqual(rows<{ session: string; n: number }>(where, "SELECT session, COUNT(*) AS n FROM events WHERE t = 'prompt' GROUP BY session ORDER BY session").map((row) => row.n), [1, 1]);
-  assert.deepEqual(rows<{ agent: string }>(where, "SELECT DISTINCT json_extract(origin, '$.agent') AS agent FROM items ORDER BY 1"), []);
+  assert.deepEqual(rows<{ agent: string }>(where, "SELECT DISTINCT json_extract(origin, '$.agent') AS agent FROM items ORDER BY 1"), [{ agent: 'devin' }]);
   assert.deepEqual(rows<{ agent: string }>(where, 'SELECT agent FROM sessions ORDER BY agent').map((row) => row.agent), ['devin', 'droid']);
 });
 

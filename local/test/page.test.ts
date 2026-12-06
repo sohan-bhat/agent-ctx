@@ -383,6 +383,15 @@ test('delete empties the memory and no saved text stays in the memory files', as
   await stop(p);
 });
 
+test('the page lists a card and a handoff for a session with a prompt and an edit and no stop', async () => {
+  const where = home();
+  for (const more of [{ hook_event_name: 'UserPromptSubmit', prompt: GOAL }, { hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: `${KILN}/glaze.md` } }]) assert.equal(hook(where, 'claude-code', { session_id: 's-1', cwd: KILN, ...more }).code, 0);
+  assert.equal(rows<{ n: number }>(where, 'SELECT COUNT(*) AS n FROM items')[0].n, 0);
+  const p = await start(where);
+  assert.deepEqual(json<Space>(await call(p, '/space')).items.map((i) => [i.kind, i.body.goal]).sort(), [['card', GOAL], ['handoff', GOAL]]);
+  await stop(p);
+});
+
 test('Connect shows the plain lines first and writes on the second call, and Disconnect puts every file back', async () => {
   const where = home();
   for (const folder of ['.claude', '.cursor']) mkdirSync(join(where.HOME, folder), { recursive: true });
