@@ -1128,7 +1128,7 @@ function Graph() {
   const rest = <div className="site-plot" data-site="plot" />;
   return (
     <section ref={part} className="site-column site-graph" data-site="graph">
-      <h2>Tasks finished per token</h2>
+      <h2>Tasks finished after the first agent stops mid task</h2>
       {near ? (
         <Suspense fallback={rest}>
           <Plot sources={SOURCES} />
