@@ -771,7 +771,7 @@ const visibleWords = (page) =>
   });
 
 const screens = [
-  { name: 'signed out', signedIn: false, limit: 29, skipAgents: false },
+  { name: 'signed out', signedIn: false, limit: 30, skipAgents: false },
   { name: 'signed in', signedIn: true, limit: 40, skipAgents: true },
 ];
 

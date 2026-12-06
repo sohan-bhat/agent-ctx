@@ -328,11 +328,11 @@ export function plan({ projects, agents, items, reads, aspect, span, tale = null
         trackOf.set(`${a}:${s}`, tracks.length);
         tracks.push(pathOf(bend([left, 0, startZ(a) + (mid - (total - 1) / 2) * WIRE], [-half.x, 0, dockZ(s, a)])));
       });
-      labels.push({ id: `in:${name}`, kind: 'agent', text: name === 'page' ? 'you' : name, at: [left - 0.3, 0, startZ(a)], align: narrow ? 'under' : 'end', step: narrow ? a : 0 });
+      labels.push({ id: `in:${name}`, kind: 'agent', text: name === 'page' ? 'you' : name, at: [left - 0.3, 0, startZ(a)], align: narrow ? 'under' : 'end', ...(narrow ? { step: a } : {}) });
       corners.push(new Vector3(left, 0, startZ(a) - WIRE), new Vector3(left, 0, startZ(a) + WIRE));
     }
     for (const side of [-RAIL, RAIL]) still.push({ tone: 'mid', points: [[half.x, 0, laneZ(a) + side], [right, 0, laneZ(a) + side]] });
-    labels.push({ id: `out:${name}`, kind: 'agent', text: name === 'page' ? 'you' : name, at: [right + 0.3, 0, laneZ(a)], align: narrow ? 'over' : 'start', step: narrow ? a + 1 - names.length : 0 });
+    labels.push({ id: `out:${name}`, kind: 'agent', text: name === 'page' ? 'you' : name, at: [right + 0.3, 0, laneZ(a)], align: narrow ? 'over' : 'start', ...(narrow ? { step: a + 1 - names.length } : {}) });
     corners.push(new Vector3(right, 0, laneZ(a)));
   });
 
@@ -691,7 +691,7 @@ export interface Pad {
   bottom: number;
 }
 
-function viewQuat(theta: number, phi: number): Quaternion {
+export function viewQuat(theta: number, phi: number): Quaternion {
   const eye = new Vector3(Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta));
   return new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(eye, new Vector3(), new Vector3(0, 1, 0)));
 }
@@ -730,14 +730,13 @@ export function frameTo(controls: CameraControlsImpl, camera: OrthographicCamera
   void controls.zoomTo(zoom, smooth);
 }
 
-export function homePad(width: number, room = 0, text = 0, rows = 0): Pad {
+export function homePad(width: number, room = 0, text = 0, over = 0, under = 0): Pad {
   const narrow = width < 520;
-  const side = narrow ? text / 2 + 8 : text + 44;
-  const lift = rows * STEP;
-  return narrow ? { left: Math.max(42, side), right: Math.max(38, side), top: 46 + lift, bottom: 44 + room + lift } : { left: Math.max(96, side), right: Math.max(92, side), top: 14, bottom: 18 + room };
+  const side = narrow ? text / 2 : text + 44;
+  return narrow ? { left: Math.max(42, side), right: Math.max(38, side), top: 36 + over, bottom: 38 + room + under } : { left: Math.max(96, side), right: Math.max(92, side), top: 14, bottom: 18 + room };
 }
 
-export const STEP = 18;
+export const LINE = 19;
 
 export interface Palette {
   dark: boolean;
