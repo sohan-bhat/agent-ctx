@@ -58,6 +58,108 @@ test('a Claude Code session is stored by three hook runs and the next session ge
   assert.deepEqual(quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, 's-2'))), SILENT);
 });
 
+const OPEN = 'That session has stored no closing reply so far, so the work may have ended part way.';
+const FIRE = 'Fire the test tiles at cone 6 overnight';
+const handoffs = (where: Place): { id: string; session: string; created: number; next: string; files: string | null }[] => rows(where, "SELECT id, json_extract(origin, '$.session') AS session, created, json_extract(body, '$.next') AS next, json_extract(body, '$.files') AS files FROM items WHERE kind = 'handoff' ORDER BY session");
+const kept = (where: Place): Json[] => (count(where, 'items') ? rows<Json>(where, 'SELECT * FROM items ORDER BY id') : []);
+const fresh = (where: Place, id: string): { code: number | null; out: string; err: string } => quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'continue' }, id)));
+
+function unstopped(where: Place, id = 's-1', ask = ASK): void {
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: ask }, id))), SILENT);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('PostToolUse', made('Write', { file_path: `${KILN}/glaze.md`, content: 'cone 6' }), id))), SILENT);
+}
+
+test('a session with a prompt and an edit and no stop is handed to the next session at the first prompt, with a line that no closing reply is stored', () => {
+  const where = place(TMP);
+  unstopped(where);
+  assert.deepEqual(kept(where), []);
+  const next = fresh(where, 's-2');
+  assert.deepEqual([next.code, next.err], [0, '']);
+  assert.match(next.out, /\nHANDOFF from claude-code on \d{4}-\d{2}-\d{2}, that session may still be running\n> the person wrote to that session: "Glaze the kiln shelf with the cone 6 mix"\n/);
+  assert.ok(next.out.includes([`> scope: ${SCOPE}`, `> still open: ${OPEN} Unfinished request. ${ASK}`, '> files: /work/kiln/glaze.md'].join('\n')), next.out);
+  assert.ok(!next.out.includes('reply of that session') && !/usage|limit reached/i.test(next.out.replace(SCOPE, '')), next.out);
+  assert.deepEqual(rows<{ kind: string; agent: string; session: string }>(where, "SELECT kind, json_extract(origin, '$.agent') AS agent, json_extract(origin, '$.session') AS session FROM items ORDER BY kind"), [
+    { kind: 'card', agent: 'claude-code', session: 's-s-1' },
+    { kind: 'handoff', agent: 'claude-code', session: 's-s-1' },
+  ]);
+});
+
+test('the recall tool of another agent returns the handoff of a session with no stop', async () => {
+  const where = place(TMP);
+  unstopped(where);
+  const [text] = await server(where, 'codex', [['recall', { folder: KILN }]]);
+  assert.ok(text.includes(`> the person wrote to that session: "${ASK}"`) && text.includes(`> still open: ${OPEN} Unfinished request. ${ASK}`) && text.includes('> files: /work/kiln/glaze.md'), text);
+});
+
+test('a second read with no new event writes nothing, and a later edit of the session with no stop reaches the next read', () => {
+  const where = place(TMP);
+  unstopped(where);
+  assert.ok(fresh(where, 's-2').out.includes(`> still open: ${OPEN}`));
+  const written = kept(where);
+  assert.equal(written.length, 2);
+  assert.ok(fresh(where, 's-3').out.includes(`> still open: ${OPEN}`));
+  assert.deepEqual(kept(where), written);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('PostToolUse', made('Write', { file_path: `${KILN}/tiles.md`, content: 'cone 6' })))), SILENT);
+  assert.ok(fresh(where, 's-4').out.includes('> files: /work/kiln/glaze.md, /work/kiln/tiles.md'));
+  assert.deepEqual(handoffs(where).map((h) => [h.id, h.files]), [[written.find((i) => i.kind === 'handoff')?.id, '["/work/kiln/glaze.md","/work/kiln/tiles.md"]']]);
+});
+
+test('a session that reaches a stop after a read by another session ends with the handoff of a stopped session', () => {
+  const where = place(TMP);
+  unstopped(where);
+  assert.ok(fresh(where, 's-2').out.includes(`> still open: ${OPEN}`));
+  const open = handoffs(where);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('Stop', { last_assistant_message: REPLY }))), SILENT);
+  const closed = handoffs(where);
+  assert.deepEqual(closed.map((h) => [h.id, h.session, h.next, h.files]), [[open[0].id, 's-s-1', NO_NEXT, '["/work/kiln/glaze.md"]']]);
+  const next = fresh(where, 's-3');
+  assert.ok(next.out.includes([`> scope: ${SCOPE}`, `> reply of that session: ${REPLY}`, `> still open: ${NO_NEXT}`, '> files: /work/kiln/glaze.md'].join('\n')), next.out);
+  assert.ok(!next.out.includes(OPEN), next.out);
+  fresh(where, 's-4');
+  assert.deepEqual(handoffs(where), closed);
+});
+
+test('two sessions with no stop in one project each get a handoff, and the next session gets the words of both', () => {
+  const where = place(TMP);
+  unstopped(where);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: FIRE }, 's-2'))), SILENT);
+  assert.deepEqual(handoffs(where), []);
+  const next = fresh(where, 's-3');
+  assert.deepEqual(handoffs(where).map((h) => [h.session, h.next]), [['s-s-1', `${OPEN} Unfinished request. ${ASK}`], ['s-s-2', `${OPEN} Unfinished request. ${FIRE}`]]);
+  assert.ok(/\nHANDOFF from claude-code on [^\n]*\n> the person wrote to that session: "/.test(next.out) && next.out.includes(ASK) && next.out.includes(FIRE), next.out);
+});
+
+test('a session with no stop whose prompts were too short to store leaves no handoff and no card', () => {
+  const where = place(TMP);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: 'fix the kiln' }))), SILENT);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('PostToolUse', made('Write', { file_path: `${KILN}/glaze.md`, content: 'cone 6' })))), SILENT);
+  assert.deepEqual(rows<{ t: string }>(where, 'SELECT t FROM events'), [{ t: 'edit' }]);
+  assert.deepEqual(fresh(where, 's-2'), SILENT);
+  assert.deepEqual(kept(where), []);
+});
+
+test('a later prompt of the same session writes no handoff of that session', () => {
+  const where = place(TMP);
+  unstopped(where);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('UserPromptSubmit', { prompt: FIRE }))), SILENT);
+  assert.deepEqual(kept(where), []);
+  assert.ok(fresh(where, 's-2').out.includes(`> still open: ${OPEN} Unfinished request. ${FIRE}`));
+});
+
+test('a compacted session with a stop keeps the handoff of the stop, and a compacted session with no stop is handed on with the line of no closing reply', () => {
+  const where = place(TMP);
+  session(where);
+  const closed = handoffs(where);
+  assert.deepEqual(quiet(hook(where, 'claude-code', claude('PostCompact', { trigger: 'auto', compact_summary: 'The glaze work so far.' }))), SILENT);
+  const next = fresh(where, 's-2');
+  assert.ok(next.out.includes(`> still open: ${NO_NEXT}`) && !next.out.includes(OPEN), next.out);
+  assert.deepEqual(handoffs(where), closed);
+  const other = place(TMP);
+  unstopped(other);
+  assert.deepEqual(quiet(hook(other, 'claude-code', claude('PostCompact', { trigger: 'auto', compact_summary: 'The glaze work so far.' }))), SILENT);
+  assert.ok(fresh(other, 's-2').out.includes(`> still open: ${OPEN} Unfinished request. ${ASK}`));
+});
+
 test('a limited request of one session reaches the next session as the words of the person to that session, with what is still open', () => {
   const where = place(TMP);
   const limited = `${ASK}. Do the first coat only, then stop.`;
