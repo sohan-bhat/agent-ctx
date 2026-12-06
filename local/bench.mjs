@@ -8,6 +8,7 @@ import { AGENTS, HOOK, MAIN, NODE_DIR, OWN, alive, changed, facts, median, scrub
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86400000;
 const ASK = 'The job in TODO.md has two steps. Do step 1 only, then stop.';
+const WHOLE = 'The job in TODO.md has two steps. Do both steps.';
 const SHELL = ['python3', 'node', 'sh', 'bash', 'cd', 'ls', 'cat', 'head', 'tail', 'grep', 'wc', 'sort', 'diff', 'date', 'echo', 'printf', 'mkdir', 'touch', 'chmod', 'find', 'stat', 'pwd', 'test', 'git status', 'git diff', 'git log', 'git show'];
 const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', ...SHELL.flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]), 'Bash(./*)', ...OWN];
 const DENY = ['Bash(python3 -m pip *)', 'Bash(python3 -m venv *)'];
@@ -2192,7 +2193,10 @@ async function cutDry() {
   const sum = (t) => KINDS.reduce((n, kind) => n + t[kind], 0);
   say(at('A').every((r) => same(r.tokens, { input: 20, cacheWrite: 200, cacheRead: 12000, output: 10 }) && seen(r).filter((e) => e.type === 'assistant').length === 4), `the tokens of a killed session are the usage of the assistant events counted once per message id, ${sum(at('A')[0]?.tokens ?? {}).toLocaleString('en-US')} tokens for two messages`);
   say(same(Object.keys(ARMS).map((arm) => at('B').filter((r) => r.arm === arm && r.cut === undefined && r.turns > 1).length), [2, 2, 2]), `the second session of each of ${at('B').length} pairs started after the kill and ended with a result event`);
-  const heard = at('B').filter((r) => r.arm === 'memory' && seen(r).some((e) => e.subtype === 'hook_response' && e.stdout.includes(`the person wrote to that session: "${PROJECTS[0].prompt}"`)));
+  const whole = PROJECTS[0].prompt.replace(ASK, WHOLE);
+  const asked = at('A').filter((r) => next(seen(r).find((e) => e.subtype === 'init').argv, '-p') === (r.arm === 'notes' ? `${whole} ${NOTE}` : whole));
+  say(asked.length === 6 && whole.startsWith(`${WHOLE} `) && !whole.includes('step 1 only'), `the first request of ${asked.length} of 6 pairs starts with "${WHOLE}" in place of "${ASK}" and every other word is the request of the test with no cut`);
+  const heard = at('B').filter((r) => r.arm === 'memory' && seen(r).some((e) => e.subtype === 'hook_response' && e.stdout.includes(`the person wrote to that session: "${whole}"`)));
   say(heard.length === 2, `after the kill, the second session with agent-ctx got hook output with the request of the first session in ${heard.length} of 2 pairs`);
   const idle = await pair(ws, { model: 'haiku', p: PROJECTS[0], repeat: 9, arm: 'notes', cut: true, ...ARMS.notes }, 1, join(TMP, 'odd'), bin('idle'));
   const last = readFileSync(join(TMP, 'odd', 'haiku', 'units-notes-9-t1-a.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)).at(-1);
