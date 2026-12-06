@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Agent, Project } from '@/lib/api';
 
-export function AgentMenu({ agent, seen, onDisconnect }: { agent: Agent; seen: string; onDisconnect: (a: Agent) => Promise<void> }) {
+export function AgentMenu({ agent, seen, sign, onDisconnect }: { agent: Agent; seen: string; sign: ReactNode; onDisconnect: (a: Agent) => Promise<void> }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -17,11 +17,12 @@ export function AgentMenu({ agent, seen, onDisconnect }: { agent: Agent; seen: s
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button ref={trigger} type="button" className="-mx-1 inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-sm px-1 text-left hover:bg-accent sm:min-h-7">
+          <button ref={trigger} type="button" className="-mx-1 inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-sm px-1 text-left hover:bg-accent sm:min-h-8">
+            {sign}
             <span translate="no" className="truncate">
               {agent.label}
             </span>
-            <span className="num inline-block min-w-[3ch] shrink-0 text-xs">{seen}</span>
+            <span className="num inline-block min-w-[3ch] shrink-0 text-sm">{seen}</span>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="text-sm">

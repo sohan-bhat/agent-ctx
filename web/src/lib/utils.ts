@@ -18,6 +18,7 @@ function useMedia(q: string): boolean {
 
 export const useReduced = () => useMedia('(prefers-reduced-motion: reduce)');
 export const useNarrow = () => useMedia('(max-width: 639px)');
+export const useDark = () => useMedia('(prefers-color-scheme: dark)');
 
 export function since(t: number, now = Date.now()): string {
   const s = Math.max(0, (now - t) / 1000);
