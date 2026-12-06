@@ -57,7 +57,7 @@ const CONFIG = Object.fromEntries(
   LOOKS.map((look, line) => [`line-${line}`, { color: look.color }]),
 );
 const MARGIN = { top: 30, right: 14, bottom: 0, left: 0 };
-const NEAR = 9;
+const NEAR = 8;
 const GLYPH = 7.2;
 const TALL = 14;
 const COMPACT = new Intl.NumberFormat("en-US", {
@@ -131,6 +131,8 @@ function seat(
           { left, top: end.y + 1, end: true },
           { left: end.x - wide, top: above - 11, end: true },
           { left: end.x - wide, top: below + 11, end: true },
+          { left: end.x - wide, top: above - TALL - 2, end: true },
+          { left: end.x - wide, top: below + TALL + 2, end: true },
           { left: end.x, top: above, end: false },
           { left: end.x, top: below, end: false },
         ].map((at) => ({ ...at, wide, tall, rows }));
