@@ -49,30 +49,7 @@ import stack from "./faces/stack-sans-headline.woff2";
 import tiktok from "./faces/tiktok-sans.woff2";
 import typedSans from "./faces/typed-sans.woff2";
 import typedSerif from "./faces/typed-serif.woff2";
-import antigravity from "./marks/antigravity.svg";
-import claude from "./marks/claude.svg";
-import clineOnDark from "./marks/cline-on-dark.svg";
-import clineOnLight from "./marks/cline-on-light.svg";
-import codexOnDark from "./marks/codex-on-dark.svg";
-import codexOnLight from "./marks/codex-on-light.svg";
-import cursorOnDark from "./marks/cursor-on-dark.svg";
-import cursorOnLight from "./marks/cursor-on-light.svg";
-import devinOnDark from "./marks/devin-on-dark.svg";
-import devinOnLight from "./marks/devin-on-light.svg";
-import factory from "./marks/factory.svg";
-import githubOnDark from "./marks/github-on-dark.svg";
-import githubOnLight from "./marks/github-on-light.svg";
-import gooseOnDark from "./marks/goose-on-dark.png";
-import gooseOnLight from "./marks/goose-on-light.svg";
-import junie from "./marks/junie.svg";
-import kiro from "./marks/kiro.svg";
-import meta from "./marks/meta.svg";
-import mistral from "./marks/mistral.svg";
-import opencodeOnDark from "./marks/opencode-on-dark.svg";
-import opencodeOnLight from "./marks/opencode-on-light.svg";
-import warp from "./marks/warp.svg";
-import zedOnDark from "./marks/zed-on-dark.svg";
-import zedOnLight from "./marks/zed-on-light.svg";
+import { MARKS, Mark, signOf, type Sign } from "./marks";
 import ROOM from "./room.json";
 import MEASURED from "./tested.json";
 import "./index.css";
@@ -100,20 +77,7 @@ const LOGO = [
 const OPEN = "Let your context follow you";
 const LEADS = ["from", "to"];
 const TAIL = ".";
-type Sign = {
-  files: string[];
-  size: number[];
-  box: number[];
-  scale?: number;
-  least?: number;
-  onDark?: { size: number[]; box: number[] };
-};
 type Face = { family: string; weight: number; size: number; file: string };
-const SPARK: Sign = {
-  files: [claude, claude],
-  size: [94, 94],
-  box: [0.39, 0.16, 94, 93.84],
-};
 const SERIF = { family: "Castoro", weight: 400, size: 1.042, file: castoro };
 const FLEX = {
   family: "Google Sans Flex",
@@ -121,70 +85,58 @@ const FLEX = {
   size: 0.976,
   file: flex,
 };
-const TIKTOK = { family: "TikTok Sans", weight: 410, size: 0.961, file: tiktok };
-const SANS = { family: "Typed Sans", weight: 440, size: 0.943, file: typedSans };
-const sign = (files: string[], size: number[], box: number[]) => ({
-  files,
-  size,
-  box,
-});
+const TIKTOK = {
+  family: "TikTok Sans",
+  weight: 410,
+  size: 0.961,
+  file: tiktok,
+};
+const SANS = {
+  family: "Typed Sans",
+  weight: 440,
+  size: 0.943,
+  file: typedSans,
+};
 const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
-  { name: "Claude Code", mark: SPARK, face: SERIF },
+  { name: "Claude Code", mark: MARKS["Claude Code"], face: SERIF },
   {
     name: "Grok Build",
-    mark: {
-      files: [cursorOnDark, cursorOnLight],
-      size: [466.73, 532.09],
-      box: [0, 0, 466.73, 532.09],
-    },
+    mark: MARKS["Grok Build"],
     face: TIKTOK,
   },
   {
     name: "Codex",
-    mark: {
-      files: [codexOnDark, codexOnLight],
-      size: [716, 716],
-      box: [180.19, 180.19, 535.21, 535.21],
-    },
+    mark: MARKS["Codex"],
     face: { family: "Figtree", weight: 430, size: 0.995, file: figtree },
   },
   {
     name: "Antigravity",
-    mark: {
-      files: [antigravity, antigravity],
-      size: [180, 180],
-      box: [22.5, 28.13, 156.88, 151.88],
-    },
+    mark: MARKS["Antigravity"],
     face: FLEX,
   },
   {
     name: "Muse Code",
-    mark: {
-      files: [meta, meta],
-      size: [32, 32],
-      box: [1.89, 6.03, 31.89, 25.97],
-      least: 12,
-    },
+    mark: MARKS["Muse Code"],
     face: FLEX,
   },
   {
     name: "GitHub Copilot",
-    mark: sign([githubOnDark, githubOnLight], [98, 96], [0, 0, 98, 94.94]),
+    mark: MARKS["GitHub Copilot"],
     face: SANS,
   },
   {
     name: "Devin",
-    mark: sign([devinOnDark, devinOnLight], [71, 80], [0, 0, 70.27, 80]),
+    mark: MARKS["Devin"],
     face: FLEX,
   },
   {
     name: "Kiro",
-    mark: sign([kiro, kiro], [1200, 1200], [0, 0, 1200, 1200]),
+    mark: MARKS["Kiro"],
     face: { family: "Nunito Sans", weight: 400, size: 1.021, file: nunito },
   },
   {
     name: "Junie",
-    mark: sign([junie, junie], [48, 48], [0, 0, 48, 48]),
+    mark: MARKS["Junie"],
     face: {
       family: "JetBrains Mono",
       weight: 420,
@@ -194,21 +146,17 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
   },
   {
     name: "OpenCode",
-    mark: sign([opencodeOnDark, opencodeOnLight], [240, 300], [0, 0, 240, 300]),
+    mark: MARKS["OpenCode"],
     face: { family: "Roboto Mono", weight: 400, size: 0.943, file: roboto },
   },
   {
     name: "Zed",
-    mark: sign([zedOnDark, zedOnLight], [90, 90], [0, 0, 90, 90]),
+    mark: MARKS["Zed"],
     face: { family: "Typed Serif", weight: 400, size: 0.961, file: typedSerif },
   },
   {
     name: "Cline",
-    mark: sign(
-      [clineOnDark, clineOnLight],
-      [112, 112],
-      [6.73, 6.4, 105.27, 96.03],
-    ),
+    mark: MARKS["Cline"],
     face: {
       family: "Stack Sans Headline",
       weight: 330,
@@ -218,18 +166,12 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
   },
   {
     name: "Warp",
-    mark: sign([warp, warp], [37, 35], [0, 0, 36.22, 33.91]),
+    mark: MARKS["Warp"],
     face: { family: "Azeret Mono", weight: 350, size: 0.905, file: azeret },
   },
   {
     name: "goose",
-    mark: {
-      ...sign([gooseOnDark, gooseOnLight], [45, 45], [2.7, 1.14, 43.33, 41.77]),
-      onDark: {
-        size: [3370, 3370],
-        box: [618.71, 610.48, 2772.68, 2762.81],
-      },
-    },
+    mark: MARKS["goose"],
     face: SANS,
   },
   {
@@ -239,21 +181,25 @@ const TYPED: { name: string; mark: Sign | null; face: Face }[] = [
   },
   {
     name: "Droid",
-    mark: sign([factory, factory], [508, 508], [0, 0, 508, 508]),
+    mark: MARKS["Droid"],
     face: { family: "Geist", weight: 420, size: 0.939, file: geist },
   },
   {
     name: "Mistral Vibe",
-    mark: sign([mistral, mistral], [32, 32], [0, 0, 32, 32]),
+    mark: MARKS["Mistral Vibe"],
     face: TIKTOK,
   },
-  { name: "Claude desktop", mark: SPARK, face: SERIF },
+  { name: "Claude desktop", mark: MARKS["Claude desktop"], face: SERIF },
 ];
 const NAMES = TYPED.map((agent) => agent.name);
+const WALL = TYPED.flatMap((agent, at) =>
+  agent.mark && TYPED.findIndex((other) => other.mark === agent.mark) === at
+    ? [{ name: agent.name, mark: agent.mark }]
+    : [],
+);
 const LOADED = new Map<string, HTMLImageElement>();
 const READY = new Set<string>();
-const units = (name: number) =>
-  NAMES[name].length + (TYPED[name].mark ? 1 : 0);
+const units = (name: number) => NAMES[name].length + (TYPED[name].mark ? 1 : 0);
 const START = [0, 1].map((name) => ({
   name,
   shown: units(name),
@@ -519,8 +465,7 @@ const land = () => {
 
 const page = document.documentElement;
 const arrival = performance.getEntriesByType("navigation")[0] as
-  | PerformanceNavigationTiming
-  | undefined;
+  PerformanceNavigationTiming | undefined;
 if (!calm.matches && !location.hash && arrival?.type !== "back_forward")
   page.dataset.intro = "hide";
 const isRested = () => isDrawn() && !page.dataset.intro;
@@ -537,8 +482,14 @@ drawing.addEventListener("change", () => {
   };
   const faded = (e: TransitionEvent) => {
     const part = e.target as Element;
-    const h1 = document.querySelector("h1");
-    if (e.propertyName === "opacity" && h1 && part.parentElement?.contains(h1) && !part.contains(h1)) rest();
+    const name = document.querySelector("[data-site=name]");
+    if (
+      e.propertyName === "opacity" &&
+      name &&
+      part.parentElement?.contains(name) &&
+      !part.contains(name)
+    )
+      rest();
   };
   const late = window.setTimeout(rest, 420);
   document.addEventListener("transitionend", faded);
@@ -591,7 +542,8 @@ function Logo() {
       onAnimationEnd={(e) => {
         if (
           e.animationName === "site-logo-line" &&
-          (e.target as Element).parentElement === e.currentTarget.lastElementChild
+          (e.target as Element).parentElement ===
+            e.currentTarget.lastElementChild
         )
           finish();
       }}
@@ -600,7 +552,9 @@ function Logo() {
         <g
           key={d}
           style={
-            { "--at": `${(0.28125 * (1.06 ** i - 1)).toFixed(3)}s` } as CSSProperties
+            {
+              "--at": `${(0.28125 * (1.06 ** i - 1)).toFixed(3)}s`,
+            } as CSSProperties
           }
         >
           <path d={d} data-part={i < 3 ? "mark" : "word"} />
@@ -626,38 +580,6 @@ const three = row(Math.max(ROOM.leads[0], last) + widths[0], 1);
 const rows = document.createElement("style");
 rows.textContent = `.site-typed [data-room]{min-height:clamp(1lh,(${three} - 100cqi)*9999,2lh)}@container (min-width:${two}){.site-typed [data-site='open'],.site-typed [data-room]:not([data-tail]){display:inline;white-space:nowrap}}@container (min-width:${one}){.site-typed [data-room]{display:inline;white-space:nowrap}}`;
 document.head.append(rows);
-
-function Mark({ of, dark }: { of: Sign; dark: boolean }) {
-  const { size, box } = (dark && of.onDark) || of;
-  const [left, top, right, bottom] = box;
-  const by = (units: number) =>
-    `calc(var(--tall) * ${units / (bottom - top)})`;
-  return (
-    <span
-      className="site-mark"
-      data-site="mark"
-      style={
-        {
-          "--tall": `max(calc(var(--cap) * ${of.scale ?? 1}), ${of.least ?? 0}px)`,
-          width: by(right - left),
-        } as CSSProperties
-      }
-    >
-      <img
-        src={of.files[dark ? 0 : 1]}
-        alt=""
-        decoding="sync"
-        draggable={false}
-        style={{
-          left: by(-left),
-          top: by(-top),
-          width: by(size[0]),
-          height: by(size[1]),
-        }}
-      />
-    </span>
-  );
-}
 
 function Typed() {
   const dark = useSyncExternalStore(watch, isDark);
@@ -708,7 +630,9 @@ function Typed() {
     };
     const later = () =>
       requestAnimationFrame(() => requestAnimationFrame(faces));
-    document.fonts.load(`${text.fontSize} ${text.fontFamily}`).then(later, later);
+    document.fonts
+      .load(`${text.fontSize} ${text.fontFamily}`)
+      .then(later, later);
     return () => {
       live = false;
       clearTimeout(late);
@@ -904,6 +828,8 @@ function keyed(moment: Moment) {
 }
 
 function Demo() {
+  const dark = useSyncExternalStore(watch, isDark);
+  const there = useSyncExternalStore(watchDrawn, isLanded);
   const hidden = useSyncExternalStore(watchHidden, isHidden);
   const frame = useRef<HTMLDivElement>(null);
   const last = useRef<Moment>("still");
@@ -994,6 +920,10 @@ function Demo() {
     ),
     [playing, moment],
   );
+  const sign = useMemo(
+    () => (there ? signOf(dark) : undefined),
+    [dark, there],
+  );
   const space = useMemo(
     () => (
       <Space
@@ -1011,9 +941,10 @@ function Demo() {
         onReady={onReady}
         play={play}
         under={under}
+        sign={sign}
       />
     ),
-    [wait, play, onReady, under],
+    [wait, play, onReady, under, sign],
   );
   const scroll = (e: WheelEvent) => {
     if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
@@ -1030,6 +961,26 @@ function Demo() {
     >
       {space}
     </div>
+  );
+}
+
+function Wall() {
+  const dark = useSyncExternalStore(watch, isDark);
+  const there = useSyncExternalStore(watchDrawn, isLanded);
+  return (
+    <section className="site-wall" data-site="wall">
+      <h2>One context. All agents</h2>
+      <ul role="list">
+        {WALL.map(({ name, mark }) => (
+          <li key={name} translate="no">
+            <span className="site-sign" data-site="sign" aria-hidden>
+              {there ? <Mark of={mark} dark={dark} square /> : null}
+            </span>
+            {name}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -1063,7 +1014,11 @@ function Jobs({
     <>
       {counts ? (
         <span data-site="share">
-          <span className="site-jobs" data-guess={guess || undefined} aria-hidden>
+          <span
+            className="site-jobs"
+            data-guess={guess || undefined}
+            aria-hidden
+          >
             {Array.from({ length: counts[1] }, (_, job) => (
               <span
                 key={job}
@@ -1124,15 +1079,25 @@ function Tested() {
               <tr key={row.name}>
                 <th scope="row">
                   <span className="site-slot" data-site="slot" aria-hidden>
-                    {mark && there ? <Mark of={mark} dark={dark} /> : null}
+                    {mark && there ? (
+                      <Mark of={mark} dark={dark} square />
+                    ) : null}
                   </span>
                   {row.name}
                 </th>
                 <td>
-                  <Jobs counts={row.with} tokens={row.tokens[0]} guess={row.guess} />
+                  <Jobs
+                    counts={row.with}
+                    tokens={row.tokens[0]}
+                    guess={row.guess}
+                  />
                 </td>
                 <td>
-                  <Jobs counts={row.without} tokens={row.tokens[1]} guess={row.guess} />
+                  <Jobs
+                    counts={row.without}
+                    tokens={row.tokens[1]}
+                    guess={row.guess}
+                  />
                 </td>
               </tr>
             );
@@ -1218,14 +1183,16 @@ function Site() {
       <Top />
       <main>
         <div className="site-column site-head" data-site="column">
-          <h1 translate="no">
+          <p className="site-name" data-site="name" translate="no">
             <span className="sr-only">agent-ctx</span>
             <Logo />
-          </h1>
+          </p>
+          <h1>Every new coding agent starts from zero</h1>
           <Typed />
           <p data-site="line">Universal memory shared by your coding agents.</p>
           <Action />
         </div>
+        <Wall />
         <Demo />
         <Tested />
         {SOURCES.length ? <Graph /> : null}

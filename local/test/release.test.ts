@@ -165,6 +165,21 @@ test('the registry workflow publishes the bundle of a release under the GitHub n
   assert.equal(description.length > 0 && description.length <= 100, true, description);
 });
 
+test('the README shows the video picture inside a link to the video and then the memory picture, and no other picture', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  const video = readme.indexOf('\n<a href="https://youtu.be/SrJ5jcL_8jI"><img src="docs/video.png" alt="Watch agent-ctx on YouTube"></a>\n');
+  const memory = readme.indexOf('\n<img src="docs/memory.png" alt="');
+  assert.ok(video > 0 && memory > video && memory < readme.indexOf('## Install'), `${video} ${memory}`);
+  assert.deepEqual([...readme.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]), ['docs/video.png', 'docs/memory.png']);
+  assert.deepEqual(readdirSync(join(ROOT, 'docs')).filter((name) => name.endsWith('.png')).sort(), ['memory.png', 'video.png']);
+  const size = (name: string) => [16, 20].map((at) => readFileSync(join(ROOT, 'docs', name)).readUInt32BE(at));
+  assert.deepEqual(size('video.png'), [1280, 720]);
+  assert.deepEqual(size('memory.png'), [2880, 1640]);
+  const alt = /<img src="docs\/memory\.png" alt="([^"]+)">/.exec(readme)?.[1] ?? '';
+  assert.match(alt, /Claude Code/);
+  assert.equal(/harbor|lantern|kelp|shop/i.test(readme), false);
+});
+
 test('the pages workflow publishes the install script and the README names the curl line before the npx line', () => {
   const pages = readFileSync(join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8');
   assert.match(pages, /paths:\n(\s+- \S+\n)*\s+- local\/install\.sh\n/);

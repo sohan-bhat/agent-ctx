@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DEMO_AGENTS, DEMO_END, DEMO_ITEMS, DEMO_PROJECTS, DEMO_READS, DEMO_START } from '@/demo';
 import { Link } from '@/router';
-import { useReduced } from '@/lib/utils';
+import { useDark, useReduced } from '@/lib/utils';
+import { signOf } from '@/marks';
 import { Space } from './Space';
 
 const PLAY_MS = 30_000;
@@ -12,6 +13,8 @@ const NONE = new Set<string>();
 
 export function SignedOut() {
   const reduced = useReduced();
+  const dark = useDark();
+  const sign = useMemo(() => signOf(dark), [dark]);
   const [time, setTime] = useState(reduced ? DEMO_END : DEMO_START);
   const held = useRef(false);
   const open = useRef(false);
@@ -76,6 +79,7 @@ export function SignedOut() {
           clockOnly
           segments={false}
           label="Demo of the shared space, one day of work by three agents"
+          sign={sign}
           onTime={(t) => {
             setStopped(true);
             setTime(t);

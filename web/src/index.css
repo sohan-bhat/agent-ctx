@@ -166,15 +166,51 @@
   [data-bare][data-frames='0'] [data-label='rule'] {
     opacity: 0;
   }
+  .site-mark {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    height: var(--tall);
+    margin-right: 0.28em;
+    vertical-align: calc((var(--cap) - var(--tall)) / 2);
+  }
+  .site-mark img {
+    position: absolute;
+    max-width: none;
+    pointer-events: none;
+  }
   .ctx-label {
+    --cap: 1.25em;
+    --rise: 0.7em;
     color: var(--muted-foreground);
-    font-size: 0.625rem;
-    letter-spacing: 0.01em;
-    text-transform: lowercase;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
     transition: opacity 0.4s ease-out;
     text-shadow:
       0 0 1px var(--background),
       0 0 2px var(--background),
       0 0 3px var(--background);
+  }
+  .ctx-label[data-label='agent'] {
+    color: var(--foreground);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .ctx-label .site-mark {
+    margin-right: 0.4em;
+    vertical-align: calc((var(--rise) - var(--tall)) / 2);
+  }
+  @supports (height: 1cap) {
+    .ctx-label {
+      --rise: 1cap;
+    }
+  }
+  @media (min-width: 64rem) {
+    .ctx-label {
+      font-size: 0.875rem;
+    }
+    .ctx-label[data-label='agent'] {
+      font-size: 1rem;
+    }
   }
 }

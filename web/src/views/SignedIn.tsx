@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { api, type Agent, type Item, type Live, type Me, type RuleBody, type Space as SpaceData } from '@/lib/api';
 import { GONE } from '@/lib/local';
-import { count, isPending, megabytes, since, tokens } from '@/lib/utils';
+import { count, isPending, megabytes, since, tokens, useDark } from '@/lib/utils';
+import { signOf } from '@/marks';
 import { navigate } from '@/router';
 import { AddAgent, Agents } from './AddAgent';
 import { AgentMenu, DeleteAccount, Merge } from './Dialogs';
@@ -162,6 +163,8 @@ export function SignedIn({ me: first, onSignedOut }: { me: Me; onSignedOut: () =
     setData((d) => (d ? { ...d, agents: d.agents.filter((x) => x.id !== a.id) } : d));
   };
 
+  const dark = useDark();
+  const sign = useMemo(() => signOf(dark), [dark]);
   const storage = `${megabytes(me.limits.bytes)} of ${megabytes(me.limits.max)}\u00a0MB`;
   const cost = `about ${count(tokens(me.toolChars))} tokens added to each agent`;
   const notice = failed ? (
@@ -182,24 +185,25 @@ export function SignedIn({ me: first, onSignedOut }: { me: Me; onSignedOut: () =
           <h1 translate="no" className="text-[1.125rem] font-bold leading-none tracking-[-0.01em]">
             agent-ctx
           </h1>
-          <ul className="order-last flex basis-full flex-wrap gap-x-4 gap-y-1 text-[0.8125rem] sm:order-none sm:basis-auto" aria-label="Connected agents" data-agents>
+          <ul className="order-last flex basis-full flex-wrap gap-x-5 gap-y-1 text-[0.9375rem] [--cap:1.5rem] sm:order-none sm:basis-auto" aria-label="Connected agents" data-agents>
             {agents.map((a: Agent) => (
               <li key={a.id} className="max-w-full" data-agent={a.label}>
                 {import.meta.env.MODE === 'page' ? (
-                  <span className="inline-flex min-h-11 max-w-full items-center gap-1.5 sm:min-h-7">
+                  <span className="inline-flex min-h-11 max-w-full items-center gap-1.5 sm:min-h-8">
+                    {sign(a.label)}
                     <span translate="no" className="truncate">
                       {a.label}
                     </span>
-                    <span className="num inline-block min-w-[3ch] shrink-0 text-xs">{since(a.last, now)}</span>
+                    <span className="num inline-block min-w-[3ch] shrink-0 text-sm">{since(a.last, now)}</span>
                   </span>
                 ) : (
-                  <AgentMenu agent={a} seen={since(a.last, now)} onDisconnect={disconnect} />
+                  <AgentMenu agent={a} seen={since(a.last, now)} sign={sign(a.label)} onDisconnect={disconnect} />
                 )}
               </li>
             ))}
           </ul>
           <div className="ml-auto flex items-center gap-3">
-            <span className="num hidden text-xs md:inline" data-storage>
+            <span className="num hidden text-sm md:inline" data-storage>
               {storage}
             </span>
             <Button ref={addButton} className="h-11 rounded-full px-4 text-sm sm:h-9" onClick={() => setAdding(true)}>
@@ -212,7 +216,7 @@ export function SignedIn({ me: first, onSignedOut }: { me: Me; onSignedOut: () =
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60 text-sm">
-                <DropdownMenuLabel className="num grid gap-1 text-xs text-foreground md:hidden">
+                <DropdownMenuLabel className="num grid gap-1 text-sm text-foreground md:hidden">
                   <span>{storage}</span>
                   <span>{cost}</span>
                 </DropdownMenuLabel>
@@ -251,7 +255,7 @@ export function SignedIn({ me: first, onSignedOut }: { me: Me; onSignedOut: () =
             </DropdownMenu>
           </div>
         </div>
-        <p className="num mt-1 hidden text-xs md:block" data-cost>
+        <p className="num mt-1 hidden text-sm md:block" data-cost>
           {cost}
         </p>
       </header>
@@ -268,6 +272,7 @@ export function SignedIn({ me: first, onSignedOut }: { me: Me; onSignedOut: () =
           actions={actions}
           notice={notice}
           label="Your shared space"
+          sign={sign}
           prefer={items.length ? items.reduce((a, b) => (b.created > a.created ? b : a)).project : null}
           onTime={(t) => setScrub(t >= end - (end - start) / 600 ? null : t)}
         />

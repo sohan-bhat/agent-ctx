@@ -58,9 +58,10 @@ export interface SpaceProps {
   wait?: boolean;
   onReady?: () => void;
   play?: Play | null;
+  sign?: (agent: string) => ReactNode;
 }
 
-export function Space({ projects, agents, items, reads, queue, start, end, time, clockOnly = false, actions, notice, aside, under, label, onTime, onHold, onPanel, prefer = null, segments = true, wait = false, onReady, play = null }: SpaceProps) {
+export function Space({ projects, agents, items, reads, queue, start, end, time, clockOnly = false, actions, notice, aside, under, label, onTime, onHold, onPanel, prefer = null, segments = true, wait = false, onReady, play = null, sign }: SpaceProps) {
   const narrow = useNarrow();
   const webgl = useMemo(hasWebGL, []);
   const [focus, setFocus] = useState<string | null>(null);
@@ -128,11 +129,11 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
             chose.current = true;
             setFocus(!v || v === 'all' ? null : v);
           }} className="max-w-full flex-wrap" aria-label="Projects">
-          <ToggleGroupItem value="all" className="h-11 px-3 text-[0.8125rem] sm:h-8">
+          <ToggleGroupItem value="all" className="h-11 px-3 text-sm sm:h-8">
             All
           </ToggleGroupItem>
           {projects.map((p) => (
-            <ToggleGroupItem key={p.key} value={p.key} className="h-11 px-3 text-[0.8125rem] sm:h-8">
+            <ToggleGroupItem key={p.key} value={p.key} className="h-11 px-3 text-sm sm:h-8">
               {p.name}
             </ToggleGroupItem>
           ))}
@@ -165,6 +166,7 @@ export function Space({ projects, agents, items, reads, queue, start, end, time,
                     onHold={(h) => onHold?.(h)}
                     onReady={() => onReady?.()}
                     play={play}
+                    sign={sign}
                   />
                 )}
               </Suspense>

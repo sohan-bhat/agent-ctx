@@ -2,7 +2,7 @@
 
 One memory on your computer for all your coding agents
 
-<img src="docs/status.png" alt="Claude Code with the status of agent-ctx and 13 connected agents">
+<a href="https://youtu.be/SrJ5jcL_8jI"><img src="docs/video.png" alt="Watch agent-ctx on YouTube"></a>
 
 <img src="docs/memory.png" alt="The memory page with sessions of Claude Code, Kiro, Codex and Grok Build">
 

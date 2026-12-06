@@ -228,6 +228,34 @@ async function run(b, w, h) {
     check(`${tag} the memory page keeps the time slider and the clock`, (await page.locator('[data-slot=slider]').count()) === 1 && /\d\d:\d\d$/.test(stamp), stamp);
     const names = await page.locator('[data-agent]').evaluateAll((list) => list.map((e) => e.getAttribute('data-agent')));
     check(`${tag} the agents of the memory show by product name`, names.join() === 'Claude Code,Grok Build desktop', names.join());
+    await waitFor(() => page.evaluate(() => document.querySelectorAll('[data-site=mark] img').length >= 6 && [...document.querySelectorAll('[data-site=mark] img')].every((i) => i.complete && i.naturalWidth > 0)), 8000);
+    const read = (width) =>
+      page.evaluate((width) => {
+        const px = (e) => (e ? parseFloat(getComputedStyle(e).fontSize) : 0);
+        const long = (e) => (e ? Math.max(e.getBoundingClientRect().width, e.getBoundingClientRect().height) : 0);
+        const out = (e) => e.getBoundingClientRect().left < -0.5 || e.getBoundingClientRect().right > width + 0.5;
+        const plain = (e) => getComputedStyle(e).textTransform === 'none';
+        return {
+          labels: [...document.querySelectorAll('[data-label]')].map((e) => ({ kind: e.dataset.label, text: e.innerText.trim(), size: px(e), mark: long(e.querySelector('[data-site=mark]')), plain: plain(e) })),
+          head: [...document.querySelectorAll('[data-agent]')].map((e) => ({ name: e.dataset.agent, text: e.innerText.trim(), size: px(e.querySelector('[translate=no]')), seen: px(e.querySelector('.num')), mark: long(e.querySelector('[data-site=mark]')), alt: e.querySelector('img')?.getAttribute('alt'), out: out(e) })),
+          small: [...document.querySelectorAll('[data-cost], [data-storage], [data-slot=toggle-group-item]')].filter((e) => e.checkVisibility()).map((e) => ({ text: e.innerText.trim(), size: px(e), out: out(e) })),
+          wide: Math.max(document.documentElement.scrollWidth, innerWidth) - width,
+        };
+      }, width);
+    const tall = w >= 1024 ? 14 : 13;
+    let look = await read(w);
+    const labelled = look.labels.filter((l) => l.kind === 'agent');
+    check(`${tag} every agent label of the scene is at least ${tall} px with the capitals of the product name and holds the mark of that agent at 16 px or more`, labelled.length >= 4 && labelled.every((l) => l.size >= tall && l.plain && l.mark >= 16 && /^(Claude Code|Grok Build desktop)$/.test(l.text)), labelled.map((l) => `${l.text} at ${l.size} px with a mark of ${l.mark.toFixed(1)} px`).join(', ') || 'no label');
+    check(`${tag} the frame of the pending rules is labelled Your rules and no label of the scene is under 13 px`, look.labels.filter((l) => l.kind === 'rule').map((l) => l.text).join() === 'Your rules' && look.labels.every((l) => l.size >= 13 && l.plain), look.labels.map((l) => `${l.text} at ${l.size} px`).join(', '));
+    check(`${tag} each agent in the header has the mark of that agent at 24 px before a name of 14 px or more, and the tokens line, the storage and the project choices are at least 14 px`, look.head.length === 2 && look.head.every((a) => Math.abs(a.mark - 24) <= 0.6 && a.alt === '' && a.size >= 14 && a.seen >= 14 && a.text.startsWith(a.name)) && look.small.length >= (w >= 768 ? 4 : 2) && look.small.every((e) => e.size >= 14), `${look.head.map((a) => `${a.name} with a mark of ${a.mark.toFixed(1)} px at ${a.size} px`).join(', ')}, ${look.small.map((e) => `${e.text} at ${e.size} px`).join(', ')}`);
+    if (w < 600) {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.waitForTimeout(600);
+      look = await read(320);
+      check(`${tag} at 320 px wide the header with the marks stays inside the screen`, look.wide <= 0 && look.head.length === 2 && look.head.every((a) => !a.out && Math.abs(a.mark - 24) <= 0.6) && look.small.every((e) => !e.out), `${look.wide} px of scroll, ${look.head.filter((a) => a.out).map((a) => a.name).join(', ') || 'no agent'} past the edge`);
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(600);
+    }
 
     const card = page.locator('[data-list] button', { hasText: GOALS.search }).first();
     await card.focus();

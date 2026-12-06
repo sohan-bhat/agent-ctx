@@ -1,9 +1,9 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode, type Ref, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, CameraControlsImpl, Html } from '@react-three/drei';
 import { Vector3, type Group, type OrthographicCamera } from 'three';
 import { Drawing, type Loop, type Pointing, type Shown } from './Drawing';
-import { aside, at, cornersOf, drawer, fit, frameTo, homePad, pick, reach, toward, type Box, type Frame, type Hit, type P2, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
+import { LINE, aside, at, cornersOf, drawer, fit, frameTo, homePad, pick, reach, toward, viewQuat, type Box, type Frame, type Hit, type P2, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
 
 export interface Room {
   beside: number;
@@ -50,6 +50,7 @@ export interface WorldProps {
   api: Ref<WorldApi>;
   probe: Ref<Probe | null>;
   focusKey: string | null;
+  sign?: (agent: string) => ReactNode;
   onMove: () => void;
   onHold: (holding: boolean) => void;
   onReady: () => void;
@@ -66,7 +67,7 @@ const PLACE = { start: [0, -0.5], end: [-1, -0.5], over: [-0.5, -1.5], under: [-
 const topOf = (b: Box): V3 => [b.at[0], b.at[1] + b.size[1], b.at[2]];
 const rank = (b: Box) => ORDER.indexOf(b.role) * 2 + (b.role === 'bar' && !b.key.endsWith('c') ? 1 : 0);
 
-export function World({ plan, time, loop, room, palette, portal, pointing, reduced, api, probe, focusKey, onMove, onHold, onReady, onLive, onFrame, onSlid }: WorldProps) {
+export function World({ plan, time, loop, room, palette, portal, pointing, reduced, api, probe, focusKey, sign, onMove, onHold, onReady, onLive, onFrame, onSlid }: WorldProps) {
   const controls = useRef<CameraControlsImpl | null>(null);
   const camera = useThree((s) => s.camera) as OrthographicCamera;
   const size = useThree((s) => s.size);
@@ -96,10 +97,30 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
     const eye = camera.getWorldDirection(new Vector3());
     return [b.at[0] - (Math.sign(eye.x) * b.size[0]) / 2, b.at[1] + b.size[1] / 2, b.at[2] - (Math.sign(eye.z) * b.size[2]) / 2];
   };
+  const marked = !!sign;
+  const home = useMemo(() => {
+    const names = plan.labels.filter((l) => l.kind === 'agent');
+    const text = Math.max(0, ...names.map((l) => l.text.length)) * (size.width < 1024 ? 7.4 : 8.4) + (marked ? 26 : 0);
+    const up = new Vector3(0, 1, 0).applyQuaternion(viewQuat(plan.home.theta, plan.home.phi));
+    const sides = (['in', 'out'] as const).map((side) => {
+      const row = names.filter((l) => l.step !== undefined && l.id.startsWith(`${side}:`));
+      const rows = Math.max(0, ...row.map((l) => Math.abs(l.step ?? 0)));
+      return { rows, gap: rows && row.length > 1 ? Math.abs(new Vector3(...row[1].at).sub(new Vector3(...row[0].at)).dot(up) / ((row[1].step ?? 0) - (row[0].step ?? 0))) : 0 };
+    });
+    let steps = [0, 0];
+    let pad = homePad(size.width, room, text);
+    if (sides.some((s) => s.rows))
+      for (let turn = 0; turn < 3; turn++) {
+        const zoom = fit(camera, plan.corners, plan.home.theta, plan.home.phi, pad).zoom;
+        steps = sides.map((s) => (s.rows ? Math.max(0, Math.ceil(LINE - s.gap * zoom)) : 0));
+        pad = homePad(size.width, room, text, sides[1].rows * steps[1], sides[0].rows * steps[0]);
+      }
+    return { pad, in: steps[0], out: steps[1] };
+  }, [camera, size.width, size.height, plan, room, marked]);
   const placeHome = (smooth: boolean) => {
     const c = controls.current;
     if (!c) return;
-    const pad = homePad(size.width, room);
+    const pad = home.pad;
     const all = fit(camera, plan.corners, plan.home.theta, plan.home.phi, pad).zoom;
     homeZoom.current = all;
     c.minZoom = all * 0.5;
@@ -321,8 +342,9 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
               data-label={l.kind}
               translate="no"
               className="ctx-label num absolute left-0 top-0 block whitespace-nowrap leading-none"
-              style={{ transform: SHIFT[l.align] }}
+              style={{ transform: l.step ? `translateY(${l.step * (l.id.startsWith('in:') ? home.in : home.out)}px) ${SHIFT[l.align]}` : SHIFT[l.align] }}
             >
+              {l.kind === 'agent' ? sign?.(l.text) : null}
               {l.text}
             </span>
           </Html>

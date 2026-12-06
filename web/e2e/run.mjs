@@ -156,7 +156,7 @@ async function signedIn(b, url, w, h) {
     await projects.getByRole('radio', { name: 'All', exact: true }).click();
     const all = await fill(page);
     check(`${tag} All fills the canvas`, all.ok, all.text);
-    await projects.getByRole('radio', { name: 'harbor', exact: true }).click();
+    await projects.getByRole('radio', { name: 'my-website', exact: true }).click();
     const one = await fill(page);
     check(`${tag} one project fills the canvas`, one.ok, one.text);
     const alone = await shownPlates(page);
@@ -289,13 +289,13 @@ async function signedIn(b, url, w, h) {
     await page.getByRole('button', { name: 'Menu' }).click();
     await page.getByRole('menuitem', { name: 'Merge projects' }).click();
     await page.locator('[data-merge=merge-from]').click();
-    await page.getByRole('option', { name: 'field-notes' }).click();
+    await page.getByRole('option', { name: 'my-notes' }).click();
     await page.locator('[data-merge=merge-into]').click();
-    await page.getByRole('option', { name: 'harbor' }).click();
+    await page.getByRole('option', { name: 'my-website' }).click();
     await page.getByRole('button', { name: 'Merge', exact: true }).click();
     const closedMerge = await waitFor(() => page.evaluate(() => !document.querySelector('[role=dialog]')), 4000);
     const names = () => page.evaluate(() => [...document.querySelectorAll('[aria-label=Projects] [role=radio]')].map((e) => e.textContent));
-    const merged = closedMerge && (await waitFor(async () => !(await names()).includes('field-notes'), 4000));
+    const merged = closedMerge && (await waitFor(async () => !(await names()).includes('my-notes'), 4000));
     const left = (await names()).length;
     check(`${tag} Merge projects folds one project into another`, merged && left === 3, `${left} choices left with All`);
 
@@ -516,7 +516,7 @@ async function theme(b, url, w, h) {
     const radios = page.locator('[aria-label=Projects]');
     const mine = w < 600 ? ((await radios.locator('[role=radio][aria-checked=true]').textContent()) ?? '').trim() : '';
     if (mine) {
-      await radios.getByRole('radio', { name: 'harbor', exact: true }).click();
+      await radios.getByRole('radio', { name: 'my-website', exact: true }).click();
       await page.waitForTimeout(900);
     }
     const kept = await page.evaluate(() => {
@@ -605,7 +605,7 @@ async function rulesAndAgents(b, url, w, h) {
     const id = await first.getAttribute('data-pending');
     const shown = (await first.locator('[data-line]').textContent())?.trim();
     const who = (await first.locator('.num').textContent())?.trim() ?? '';
-    check(`${tag} a pending rule shows the delivered line and who proposed the rule`, shown === '"push to the release branch after each fix"' && /^Codex .+, harbor$/.test(who), `${shown} | ${who}`);
+    check(`${tag} a pending rule shows the delivered line and who proposed the rule`, shown === '"push to the release branch after each fix"' && /^Codex .+, my-website$/.test(who), `${shown} | ${who}`);
     await page.evaluate(([i]) => window.__mockEdit(i, 'push to main after each fix'), [id]);
     const kept0 = await page.locator('[data-rule]').count();
     await first.getByRole('button', { name: 'Accept' }).click();
@@ -625,7 +625,7 @@ async function rulesAndAgents(b, url, w, h) {
     await second.getByRole('button', { name: 'Accept' }).click();
     await waitFor(async () => (await page.locator(`[data-rule="${id2}"]`).count()) === 1, 3000);
     const narrow = await whereOf(id2);
-    check(`${tag} a pending rule is kept for all projects unless Only this project is chosen`, choices.join() === 'All projects true,Only this project false' && wide === 'all projects' && narrow === 'lantern', `${choices.join()} | ${wide} | ${narrow}`);
+    check(`${tag} a pending rule is kept for all projects unless Only this project is chosen`, choices.join() === 'All projects true,Only this project false' && wide === 'all projects' && narrow === 'my-app', `${choices.join()} | ${wide} | ${narrow}`);
     check(`${tag} the hosted app has no switch for the automatic mode and no map view`, (await page.locator('[data-rule]').count()) > 2 && !(await page.locator('[data-auto]').count()) && !(await page.locator('[aria-label=Views]').count()));
     await page.keyboard.press('Escape');
     await waitFor(() => page.evaluate(() => !document.querySelector('[role=dialog]')), 3000);
@@ -771,7 +771,7 @@ const visibleWords = (page) =>
   });
 
 const screens = [
-  { name: 'signed out', signedIn: false, limit: 29, skipAgents: false },
+  { name: 'signed out', signedIn: false, limit: 30, skipAgents: false },
   { name: 'signed in', signedIn: true, limit: 40, skipAgents: true },
 ];
 
