@@ -2067,6 +2067,29 @@ describe('real home', () => {
     assert.deepEqual(fs.readdirSync(tmp), ['home']);
     assert.deepEqual(fs.readdirSync(home), []);
   });
+
+  test('the cut proof passes with stub programs and a temp home, with every first session killed right after the first file change and no process left', (t) => {
+    const tmp = fs.realpathSync(fs.mkdtempSync(join(os.tmpdir(), 'agent-ctx-cut-')));
+    t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const home = join(tmp, 'home');
+    fs.mkdirSync(home);
+    const dry = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'bench.mjs'), 'source', 'cut', 'dry'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, TMPDIR: tmp }, timeout: 600000 });
+    const said = dry.stdout.trimEnd().split('\n');
+    assert.deepEqual([dry.status, dry.stderr, said.filter((line) => !line.startsWith('PASS '))], [0, '', [said.at(-1)]], dry.stdout);
+    assert.equal(said.at(-1), 'Every part of the dry run passed. A real run starts with node local/bench.mjs source cut FILE, where FILE is the JSON file for the rows.');
+    for (const want of [
+      'PASS each of 6 first sessions was killed right after the first good result of a Write call, with no result event, no stop hook and no CLAUDE.md',
+      'PASS no process of a killed session is left, neither the program nor the child of the program',
+      'PASS the tokens of a killed session are the usage of the assistant events counted once per message id, 12,230 tokens for two messages',
+      'PASS with the stub, step 2 is done as asked in 2 of 2 pairs with agent-ctx, in 0 of 2 with CLAUDE.md and in 0 of 2 after rereading the code',
+      'PASS a first session that ends with no file change is kept with cut false and the tokens of the result event, and a failed result or a call of another tool is no file change',
+      'PASS the table of the cut test has no dollars and counts 2 of 2 cut first sessions in each setup',
+      'PASS the home folder of the stubs has 0 files after every run',
+      'PASS nothing appeared in the real home folder',
+    ].filter((line) => process.platform === 'darwin' || !line.startsWith('PASS with the stub'))) assert.equal(said.includes(want), true, `${want}\n${dry.stdout}`);
+    assert.deepEqual(fs.readdirSync(tmp), ['home']);
+    assert.deepEqual(fs.readdirSync(home), []);
+  });
 });
 
 describe('guard', () => {
