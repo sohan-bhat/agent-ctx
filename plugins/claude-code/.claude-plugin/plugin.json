@@ -1,6 +1,6 @@
 {
   "name": "agent-ctx",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "One memory on this computer, shared by Claude Code and your other agents",
   "author": {
     "name": "agent-ctx"

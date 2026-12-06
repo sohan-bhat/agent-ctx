@@ -43004,7 +43004,7 @@ ${rest.text}` } : rest;
   const start = (known3) => {
     if (known3) opened = true;
     told2 = known3;
-    serveStdio(() => createServer(reach, "0.4.7", known3, desk()));
+    serveStdio(() => createServer(reach, "0.4.8", known3, desk()));
   };
   if (!cwd || HOOKED.has(who2.agent)) return start("");
   call((e) => e.recall(who2, { folder: cwd }, false, true)).then(
@@ -47186,7 +47186,7 @@ async function install(yes) {
     say3(`${list3(copy.missing)} ${copy.missing.length === 1 ? "is" : "are"} missing beside the program, so nothing was changed.`);
     return 1;
   }
-  const changes2 = [...found.flatMap((agent) => plan(agent, p, "0.4.7")), ...slashed(found, p, true)];
+  const changes2 = [...found.flatMap((agent) => plan(agent, p, "0.4.8")), ...slashed(found, p, true)];
   const edits = changes2.filter(real4);
   const notes = changes2.filter((change) => !real4(change)).map((change) => change.what);
   say3(`${lead(named(found))} ${found.length === 1 ? "was" : "were"} found on this computer.`);
@@ -47251,7 +47251,7 @@ function size2(bytes2) {
 function status2() {
   const p = paths();
   const path = file();
-  const lines2 = [`agent-ctx ${"0.4.7"}`];
+  const lines2 = [`agent-ctx ${"0.4.8"}`];
   if (!fs4.existsSync(path)) lines2.push(`No memory file exists yet at ${path}.`);
   else {
     try {
@@ -47278,7 +47278,7 @@ function status2() {
   const off = found.filter((agent) => !on.includes(agent));
   lines2.push(on.length ? `${lead(named(on))} ${on.length === 1 ? "is" : "are"} connected.` : "No agent is connected.");
   if (off.length) lines2.push(`${lead(named(off))} ${off.length === 1 ? "was found and is" : "were found and are"} not connected until an agent follows ${SETUP} again.`);
-  const was = older(p, "0.4.7");
+  const was = older(p, "0.4.8");
   if (was) lines2.push(`The plugin agent-ctx in Claude Code is at the older version ${was} until an agent follows ${SETUP} again.`);
   say3(...lines2);
   return 0;
@@ -47354,7 +47354,7 @@ async function rules(args2) {
 }
 function usage() {
   return [
-    `agent-ctx ${"0.4.7"} is one memory on this computer, shared by every agent you use.`,
+    `agent-ctx ${"0.4.8"} is one memory on this computer, shared by every agent you use.`,
     `The memory is kept in one file at ${file()} and nothing stays open in the background.`,
     "agent-ctx install      connect every agent found on this computer",
     "agent-ctx status       the memory file and the connected agents",
@@ -47372,7 +47372,7 @@ async function run3(args2) {
     return 0;
   }
   if (has2("--version")) {
-    say3("0.4.7");
+    say3("0.4.8");
     return 0;
   }
   if (command2 === void 0 || command2 === "install") return install(has2("--yes"));
