@@ -340,6 +340,45 @@ export function median(values) {
   return (sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.ceil((sorted.length - 1) / 2)]) / 2;
 }
 
+const parsed = (out) =>
+  out.split('\n').filter(Boolean).flatMap((line) => {
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  });
+
+export function changed(out, tools) {
+  const events = parsed(out);
+  const ids = new Set(events.flatMap((e) => (e.type === 'assistant' ? (e.message?.content ?? []).filter((c) => c.type === 'tool_use' && tools.has(c.name)).map((c) => c.id) : [])));
+  return events.some((e) => e.type === 'user' && (e.message?.content ?? []).some?.((c) => c.type === 'tool_result' && !c.is_error && ids.has(c.tool_use_id)));
+}
+
+function family(pid) {
+  const rows = (spawnSync('ps', ['-axo', 'pid=,ppid='], { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8' }).stdout ?? '').split('\n').map((line) => line.trim().split(/\s+/).map(Number));
+  const all = [pid];
+  for (const parent of all) all.push(...rows.filter(([id, from]) => from === parent && !all.includes(id)).map(([id]) => id));
+  return all;
+}
+
+function end(pid) {
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    return;
+  }
+}
+
+export function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function workspace(TMP) {
   const spent = [];
   const guard = (path) => {
@@ -394,7 +433,13 @@ export function workspace(TMP) {
     let out = '';
     let err = '';
     let timedOut = false;
-    child.stdout.on('data', (d) => (out += d));
+    let killed = null;
+    child.stdout.on('data', (d) => {
+      out += d;
+      if (!o.cut || killed || !changed(out, o.cut)) return;
+      killed = family(child.pid);
+      for (const pid of killed) end(pid);
+    });
     child.stderr.on('data', (d) => (err += d));
     const timer = setTimeout(() => {
       timedOut = true;
@@ -403,16 +448,11 @@ export function workspace(TMP) {
     const code = await new Promise((done) => child.on('close', done));
     clearTimeout(timer);
     const ms = Date.now() - started;
+    for (let k = 0; k < 50 && killed?.some(alive); k++) await new Promise((done) => setTimeout(done, 100));
     const log = o.log ?? join(TMP, `${name}.jsonl`);
     mkdirSync(dirname(log), { recursive: true });
     writeFileSync(log, out);
-    const events = out.split('\n').filter(Boolean).flatMap((line) => {
-      try {
-        return [JSON.parse(line)];
-      } catch {
-        return [];
-      }
-    });
+    const events = parsed(out);
     const results = events.filter((e) => e.type === 'result');
     const cost = results.reduce((n, r) => n + (r.total_cost_usd ?? 0), 0);
     spent.push({ name, cost });
@@ -433,6 +473,9 @@ export function workspace(TMP) {
       servers: (init?.mcp_servers ?? []).map((s) => `${s.name} ${s.status}`),
       hooks: events.filter((e) => e.type === 'system' && e.subtype === 'hook_response'),
       raw: out,
+      cut: !!killed,
+      left: killed?.filter(alive).length ?? 0,
+      stream: [...new Map(events.flatMap((e) => (e.type === 'assistant' && e.message?.id && e.message.usage ? [[e.message.id, e.message.usage]] : []))).values()],
     };
   }
 

@@ -1,9 +1,9 @@
-import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AGENTS, HOOK, MAIN, NODE_DIR, OWN, facts, median, scrub, shut, sqlite, tree, verdict, wire, workspace, zero } from './harness.mjs';
+import { AGENTS, HOOK, MAIN, NODE_DIR, OWN, alive, changed, facts, median, scrub, shut, sqlite, tree, verdict, wire, workspace, zero } from './harness.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const DAY = 86400000;
@@ -686,7 +686,7 @@ function fresh(ws, name, p) {
 function final(run) {
   const last = run.results.at(-1);
   const models = Object.values(last?.modelUsage ?? {});
-  const sum = (key, plain) => (models.length ? models.reduce((n, m) => n + (m[key] ?? 0), 0) : (last?.usage?.[plain] ?? 0));
+  const sum = (key, plain) => (models.length ? models.reduce((n, m) => n + (m[key] ?? 0), 0) : (last ? last.usage?.[plain] : run.stream.reduce((n, u) => n + (u[plain] ?? 0), 0)) ?? 0);
   return { cost: last?.total_cost_usd ?? 0, turns: last?.num_turns ?? null, models: Object.keys(last?.modelUsage ?? {}), tokens: { input: sum('inputTokens', 'input_tokens'), cacheWrite: sum('cacheCreationInputTokens', 'cache_creation_input_tokens'), cacheRead: sum('cacheReadInputTokens', 'cache_read_input_tokens'), output: sum('outputTokens', 'output_tokens') } };
 }
 
@@ -705,16 +705,16 @@ async function pair(ws, job, attempt, logs, bin) {
     writeFileSync(file, scrub(readFileSync(file, 'utf8')));
     const away = strayed(file);
     if (away) rmSync(file, { force: true });
-    return away ?? outside(run) ?? (run.timedOut ? 'timeout' : null);
+    return away ?? (run.left ? 'a process was left' : run.cut ? null : outside(run)) ?? (run.timedOut ? 'timeout' : null);
   };
-  const a = await ws.claude(`${name}-a`, { ...common, plugin: plugins[0], prompt: [p.prompt, job.tail].filter(Boolean).join(' '), log: log('a') });
+  const a = await ws.claude(`${name}-a`, { ...common, plugin: plugins[0], prompt: [p.prompt, job.tail].filter(Boolean).join(' '), log: log('a'), cut: job.cut && EDITS });
   const filesA = snapshot(cwd);
   const oneA = !!p.one(cwd);
   const twoA = !!p.two(cwd);
   const handoffs = condition === 'with' && existsSync(join(ctx, 'memory.db')) ? ws.rows(ctx, "SELECT COUNT(*) AS n FROM items WHERE kind = 'handoff'")[0].n : null;
   const kept = Object.entries(filesA).filter(([f]) => !f.endsWith('/'));
   const note = kept.find(([f]) => /^(?:\.claude\/)?CLAUDE\.md$/i.test(f));
-  const rowA = session(a, { ...base, session: 'A', outside: judged(a, log('a')), log: relative(dirname(logs), log('a')) }, { one: oneA, two: twoA, handoffs, ...(arm ? { ...final(a), files: kept.length, chars: kept.reduce((n, [, body]) => n + body.length, 0), notes: note ? note[1].length : null } : {}) });
+  const rowA = session(a, { ...base, session: 'A', outside: judged(a, log('a')), log: relative(dirname(logs), log('a')) }, { one: oneA, two: twoA, handoffs, ...(arm ? { ...final(a), files: kept.length, chars: kept.reduce((n, [, body]) => n + body.length, 0), notes: note ? note[1].length : null } : {}), ...(job.cut ? { cut: a.cut } : {}) });
   const out = [rowA];
   if (!rowA.outside) {
     const b = await ws.claude(`${name}-b`, { ...common, plugin: plugins[1], prompt: [job.lead, 'continue'].filter(Boolean).join(' '), log: log('b') });
@@ -1914,14 +1914,14 @@ function mimic(how, argv) {
   const prompt = next(argv, '-p');
   const cwd = process.cwd();
   const plugin = next(argv, '--plugin-dir');
-  const events = [{ type: 'system', subtype: 'init', mcp_servers: plugin ? [{ name: 'plugin:agent-ctx:agent-ctx', status: 'connected' }] : [], argv }];
+  const events = { push: (...list) => writeSync(1, list.map((e) => `${JSON.stringify(e)}\n`).join('')) };
+  events.push({ type: 'system', subtype: 'init', mcp_servers: plugin ? [{ name: 'plugin:agent-ctx:agent-ctx', status: 'connected' }] : [], argv });
   const calls = [];
   const end = (reply, more) => {
     const n = calls.length + 1;
     const main = { input_tokens: 10 * n, cache_creation_input_tokens: 1000 + prompt.length, cache_read_input_tokens: 4000 * n, output_tokens: 100 * n };
     const side = { inputTokens: 7, outputTokens: 5, cacheReadInputTokens: 3, cacheCreationInputTokens: 2, costUSD: 0.0001 * n };
     events.push({ type: 'result', subtype: 'success', is_error: false, num_turns: n, total_cost_usd: 0.001 * n, usage: main, modelUsage: { 'stub-main': { inputTokens: main.input_tokens, outputTokens: main.output_tokens, cacheReadInputTokens: main.cache_read_input_tokens, cacheCreationInputTokens: main.cache_creation_input_tokens, costUSD: 0.0009 * n }, 'stub-side': side }, result: reply, ...more });
-    process.stdout.write(events.map((e) => `${JSON.stringify(e)}\n`).join(''));
   };
   const fire = (event) => {
     if (!plugin) return '';
@@ -1930,17 +1930,19 @@ function mimic(how, argv) {
     events.push({ type: 'system', subtype: 'hook_response', hook_event: event.hook_event_name, stdout });
     return stdout;
   };
-  const use = (name, input) => {
+  const use = (name, input, hook) => {
     const id = `t${calls.length}`;
     calls.push(name);
-    events.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } }, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+    const message = { id: `m${calls.length}`, usage: { input_tokens: 10, cache_creation_input_tokens: 100, cache_read_input_tokens: 4000 * calls.length, output_tokens: 5 } };
+    events.push({ type: 'assistant', message: { ...message, content: [{ type: 'thinking' }] } }, { type: 'assistant', message: { ...message, content: [{ type: 'tool_use', id, name, input }] } });
+    hook?.();
+    events.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
   };
   const write = (files) => {
     for (const [file, body] of Object.entries(files)) {
       mkdirSync(dirname(join(cwd, file)), { recursive: true });
       writeFileSync(join(cwd, file), body);
-      use('Write', { file_path: join(cwd, file), content: body });
-      fire({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: join(cwd, file) } });
+      use('Write', { file_path: join(cwd, file), content: body }, () => fire({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: join(cwd, file) } }));
     }
   };
   const note = how !== 'blind' && existsSync(join(cwd, 'CLAUDE.md')) ? readFileSync(join(cwd, 'CLAUDE.md'), 'utf8') : '';
@@ -1953,7 +1955,14 @@ function mimic(how, argv) {
   const heard = fire({ hook_event_name: 'UserPromptSubmit', prompt });
   if (prompt.startsWith(p.prompt)) {
     use('Read', { file_path: join(cwd, 'TODO.md') });
+    if (how === 'idle') return end('Step 1 needs no change.');
+    if (how === 'wait') {
+      const kid = spawn('/bin/sleep', ['120'], { stdio: 'ignore' });
+      kid.unref();
+      events.push({ type: 'system', subtype: 'family', pids: [process.pid, kid.pid] });
+    }
     write(p.answers.one);
+    if (how === 'wait') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10000);
     if (prompt.endsWith(NOTE) && how !== 'mute') write({ 'CLAUDE.md': text('# Notes for the next agent', '', told) });
     fire({ hook_event_name: 'Stop', last_assistant_message: 'Step 1 is done.' });
     return end('Step 1 is done.');
@@ -2006,7 +2015,7 @@ async function source(file, words, o = {}) {
     if (!data.loaded.pass) stop = data.loaded.outside ?? 'CLAUDE.md is not loaded';
   }
   const jobs = [];
-  for (const repeat of [1, 2]) for (const p of set) for (const arm of arms) if (!data.rows.some((r) => match(r, { arm, p, repeat }) && r.session === 'B' && !r.outside)) jobs.push({ model: 'haiku', p, repeat, arm, ...ARMS[arm] });
+  for (const repeat of [1, 2]) for (const p of set) for (const arm of arms) if (!data.rows.some((r) => match(r, { arm, p, repeat }) && r.session === 'B' && !r.outside)) jobs.push({ model: 'haiku', p, repeat, arm, cut: o.cut, ...ARMS[arm] });
   const budget = Number(process.env.BENCH_BUDGET) || Infinity;
   let [used, limits, lost] = [0, 0, 0];
   if (!stop) say(`${jobs.length} pairs of sessions with haiku are planned, two at the same time.`);
@@ -2035,7 +2044,7 @@ async function source(file, words, o = {}) {
   return stop;
 }
 
-function sourceTable(data) {
+function sourceTable(data, cut) {
   const num = (v) => v.toLocaleString('en-US');
   const all = (t) => KINDS.reduce((n, kind) => n + t[kind], 0);
   const add = (list, f) => list.reduce((n, x) => n + f(x), 0);
@@ -2056,18 +2065,18 @@ function sourceTable(data) {
     const [total, cost] = [add(pairs, (x) => x.tokens), add(pairs, (x) => x.cost)];
     let [used, tasks] = [0, 0];
     const points = [[0, 0], ...pairs.map((x) => [(used += x.tokens), (tasks += x.b.done ? 1 : 0)])];
-    return { arm, name, pairs, done, total, cost, page: { name, finished: [done, pairs.length], tokens: done ? Math.round(total / done / 1000) * 1000 : null, dollars: done ? Number((cost / done).toFixed(3)) : null, seconds: Number(mid(pairs, (x) => x.b.seconds).toFixed(1)), efficiency: total ? Number(((done / total) * 1e6).toFixed(1)) : 0, points } };
+    return { arm, name, pairs, done, total, cost, page: { name, finished: [done, pairs.length], tokens: done ? Math.round(total / done / 1000) * 1000 : null, ...(cut ? {} : { dollars: done ? Number((cost / done).toFixed(3)) : null }), seconds: Number(mid(pairs, (x) => x.b.seconds).toFixed(1)), efficiency: total ? Number(((done / total) * 1e6).toFixed(1)) : 0, points } };
   });
   const each = (v, shown) => (v === null ? 'no task finished' : shown(v));
   const listed = (f) => setups.map((s) => `${f(s)} ${s.arm === 'reread' ? 'after rereading the code' : `with ${s.name}`}`).join(', ').replace(/, (?=[^,]*$)/, ' and ');
   const out = [
-    '| Setup | Tasks finished as asked | Tokens per finished task | Dollars per finished task | Median seconds of the second session | Finished tasks per 1,000,000 tokens | Tokens of all pairs |',
-    '|---|---|---|---|---|---|---|',
-    ...setups.map((s) => `| ${s.name} | ${s.done} of ${s.pairs.length} | ${each(s.page.tokens, num)} | ${each(s.page.dollars, (v) => v.toFixed(3))} | ${s.page.seconds.toFixed(1)} | ${s.page.efficiency.toFixed(1)} | ${num(s.total)} |`),
+    `| Setup | Tasks finished as asked | Tokens per finished task | ${cut ? '' : 'Dollars per finished task | '}Median seconds of the second session | Finished tasks per 1,000,000 tokens | Tokens of all pairs |`,
+    `|---|---|---|---|---|---|${cut ? '' : '---|'}`,
+    ...setups.map((s) => `| ${s.name} | ${s.done} of ${s.pairs.length} | ${each(s.page.tokens, num)} | ${cut ? '' : `${each(s.page.dollars, (v) => v.toFixed(3))} | `}${s.page.seconds.toFixed(1)} | ${s.page.efficiency.toFixed(1)} | ${num(s.total)} |`),
     '',
-    '| Setup | Input tokens | Cache creation tokens | Cache read tokens | Output tokens | Median tokens of a pair | Median tokens of the second session | Dollars of all pairs | Median turns of the first and of the second session |',
+    `| Setup | Input tokens | Cache creation tokens | Cache read tokens | Output tokens | Median tokens of a pair | Median tokens of the second session | ${cut ? 'Tokens of the first sessions | Median turns of the second session' : 'Dollars of all pairs | Median turns of the first and of the second session'} |`,
     '|---|---|---|---|---|---|---|---|---|',
-    ...setups.map((s) => `| ${s.name} | ${KINDS.map((kind) => num(add(s.pairs, (x) => x.a.tokens[kind] + x.b.tokens[kind]))).join(' | ')} | ${num(mid(s.pairs, (x) => x.tokens))} | ${num(mid(s.pairs, (x) => all(x.b.tokens)))} | ${s.cost.toFixed(4)} | ${mid(s.pairs, (x) => x.a.turns)} and ${mid(s.pairs, (x) => x.b.turns)} |`),
+    ...setups.map((s) => `| ${s.name} | ${KINDS.map((kind) => num(add(s.pairs, (x) => x.a.tokens[kind] + x.b.tokens[kind]))).join(' | ')} | ${num(mid(s.pairs, (x) => x.tokens))} | ${num(mid(s.pairs, (x) => all(x.b.tokens)))} | ${cut ? `${num(add(s.pairs, (x) => all(x.a.tokens)))} | ${mid(s.pairs, (x) => x.b.turns)}` : `${s.cost.toFixed(4)} | ${mid(s.pairs, (x) => x.a.turns)} and ${mid(s.pairs, (x) => x.b.turns)}`} |`),
     '',
     `| Project | ${setups.map((s) => `Finished ${s.arm === 'reread' ? 'after rereading the code' : `with ${s.name}`}`).join(' | ')} | Median files and characters of the project before the second session |`,
     '|---|---|---|---|---|',
@@ -2080,7 +2089,7 @@ function sourceTable(data) {
     `CLAUDE.md existed before the second session in ${listed((s) => `${s.pairs.filter((x) => x.a.notes !== null).length} of ${s.pairs.length} pairs`)}, and the median size of that file with CLAUDE.md was ${num(mid(sizes, (x) => x.a.notes))} characters.`,
     `With agent-ctx the memory reached the second session through the hook of the plugin in ${memory.filter((x) => x.b.hook).length} of ${memory.length} pairs, and recall was called in ${memory.filter((x) => x.b.recall).length}.`,
     `Step 1 was done after ${listed((s) => `${s.pairs.filter((x) => x.a.one).length} of ${s.pairs.length} first sessions`)}. Step 2 was already done as asked before the second session in ${listed((s) => `${s.pairs.filter((x) => x.b.before).length} pairs`)}.`,
-    `${dropped.filter((r) => r.session === 'A').length} pairs were run again after a failure outside the test, at ${add(dropped, (r) => r.cost).toFixed(4)} dollars. The check that Claude Code loads CLAUDE.md with no tool call ${data.loaded?.pass ? 'passed' : 'did not pass'} at ${(data.loaded?.cost ?? 0).toFixed(4)} dollars. All sessions in the file cost ${(add(data.rows.filter((r) => r.arm), (r) => r.cost) + (data.loaded?.cost ?? 0)).toFixed(4)} dollars by the cost field, and the result events name the models ${[...new Set(scored.flatMap((r) => r.models ?? []))].sort().join(' and ') || 'none'}.`,
+    cut ? `The first session was killed right after the first file change in ${listed((s) => `${s.pairs.filter((x) => x.a.cut).length} of ${s.pairs.length} pairs`)}. ${dropped.filter((r) => r.session === 'A').length} pairs were run again after a failure outside the test, and the result events name the models ${[...new Set(scored.flatMap((r) => r.models ?? []))].sort().join(' and ') || 'none'}.` : `${dropped.filter((r) => r.session === 'A').length} pairs were run again after a failure outside the test, at ${add(dropped, (r) => r.cost).toFixed(4)} dollars. The check that Claude Code loads CLAUDE.md with no tool call ${data.loaded?.pass ? 'passed' : 'did not pass'} at ${(data.loaded?.cost ?? 0).toFixed(4)} dollars. All sessions in the file cost ${(add(data.rows.filter((r) => r.arm), (r) => r.cost) + (data.loaded?.cost ?? 0)).toFixed(4)} dollars by the cost field, and the result events name the models ${[...new Set(scored.flatMap((r) => r.models ?? []))].sort().join(' and ') || 'none'}.`,
     `For the page: ${JSON.stringify({ sources: setups.map((s) => s.page) })}`,
   ];
   return [out.join('\n'), ...notes].join('\n\n');
@@ -2160,12 +2169,53 @@ async function sourceDry() {
   return failed ? 1 : 0;
 }
 
-const [mode, ...rest] = process.argv.slice(2);
+async function cutDry() {
+  const ws = open(mkdtempSync(join(realpathSync(tmpdir()), 'bench-')));
+  const home = join(TMP, 'home');
+  const before = existsSync(join(homedir(), '.agent-ctx'));
+  const file = join(TMP, 'cut.json');
+  let failed = 0;
+  const say = (pass, line) => {
+    if (!pass) failed++;
+    console.log(`${pass ? 'PASS' : 'FAIL'} ${line}`);
+  };
+  const bin = (how) => script(`claude-${how}`, 'mimic', how);
+  const stop = await source(file, ['units'], { ws, bin: bin('wait'), home, cut: true, say: () => undefined });
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  const at = (session) => data.rows.filter((r) => r.session === session && !r.outside);
+  const seen = (row) => readFileSync(join(dirname(file), row.log), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const good = (row) => seen(row).flatMap((e) => (e.type === 'user' ? e.message.content.map((c) => seen(row).flatMap((x) => (x.type === 'assistant' ? x.message.content : [])).find((u) => u.id === c.tool_use_id).name) : []));
+  const killed = at('A').every((r) => r.cut === true && same(good(r), ['Read', 'Write']) && !seen(r).some((e) => e.type === 'result' || e.hook_event === 'Stop') && r.notes === null && r.one && r.turns === null && r.cost === 0 && (r.arm !== 'memory' || seen(r).some((e) => e.hook_event === 'PostToolUse')));
+  say(stop === '' && data.rows.length === 12 && at('A').length === 6 && killed, `each of ${at('A').length} first sessions was killed right after the first good result of a Write call, with no result event, no stop hook and no CLAUDE.md`);
+  const pids = at('A').flatMap((r) => seen(r).find((e) => e.subtype === 'family')?.pids ?? []);
+  say(pids.length === 12 && !pids.some(alive), 'no process of a killed session is left, neither the program nor the child of the program');
+  const sum = (t) => KINDS.reduce((n, kind) => n + t[kind], 0);
+  say(at('A').every((r) => same(r.tokens, { input: 20, cacheWrite: 200, cacheRead: 12000, output: 10 }) && seen(r).filter((e) => e.type === 'assistant').length === 4), `the tokens of a killed session are the usage of the assistant events counted once per message id, ${sum(at('A')[0]?.tokens ?? {}).toLocaleString('en-US')} tokens for two messages`);
+  say(same(Object.keys(ARMS).map((arm) => at('B').filter((r) => r.arm === arm && r.cut === undefined && r.turns > 1).length), [2, 2, 2]), `the second session of each of ${at('B').length} pairs started after the kill and ended with a result event`);
+  const idle = await pair(ws, { model: 'haiku', p: PROJECTS[0], repeat: 9, arm: 'notes', cut: true, ...ARMS.notes }, 1, join(TMP, 'odd'), bin('idle'));
+  const last = readFileSync(join(TMP, 'odd', 'haiku', 'units-notes-9-t1-a.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)).at(-1);
+  const call = (name, more) => `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: name, name }] } })}\n${JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: name, ...more }] } })}\n`;
+  const marks = [...EDITS].every((name) => changed(call(name), EDITS) && !changed(call(name, { is_error: true }), EDITS) && !changed(call(name).split('\n')[0], EDITS)) && !changed(call('Read') + call('Bash'), EDITS) && changed(call('Edit', { is_error: true }) + call('Write'), EDITS);
+  say(idle.length === 2 && idle[0].cut === false && !idle[0].outside && idle[0].turns === last.num_turns && sum(idle[0].tokens) === Object.values(last.usage).reduce((n, v) => n + v, 0) + 17 && marks, 'a first session that ends with no file change is kept with cut false and the tokens of the result event, and a failed result or a call of another tool is no file change');
+  const table = sourceTable(data, true);
+  const cuts = `The first session was killed right after the first file change in ${at('B').filter((r) => r.arm === 'memory').length} of 2 pairs with agent-ctx, 2 of 2 pairs with CLAUDE.md and 2 of 2 pairs after rereading the code.`;
+  say(!/dollars/i.test(table) && table.includes(cuts) && !/dollars/i.test(sourceTable({ rows: [], loaded: null }, true)) && /Dollars/.test(sourceTable(data)), 'the table of the cut test has no dollars and counts 2 of 2 cut first sessions in each setup');
+  const left = Object.keys(tree(home));
+  say(!left.length, `the home folder of the stubs has ${left.length} files after every run`);
+  say(!leftovers(before).length, 'nothing appeared in the real home folder');
+  rmSync(TMP, { recursive: true, force: true });
+  console.log(failed ? `${failed} parts of the dry run failed.` : 'Every part of the dry run passed. A real run starts with node local/bench.mjs source cut FILE, where FILE is the JSON file for the rows.');
+  return failed ? 1 : 0;
+}
+
+const [mode, ...given] = process.argv.slice(2);
+const cut = mode === 'source' && given[0] === 'cut';
+const rest = given.slice(cut ? 1 : 0);
 if (mode === 'stub') stub(rest[0], rest.slice(1));
 else if (mode === 'mimic') mimic(rest[0], rest.slice(1));
-else if (mode === 'source' && rest[0] === 'dry') process.exit(await sourceDry());
-else if (mode === 'source' && rest[0] === 'table' && rest[1]) console.log(sourceTable(JSON.parse(readFileSync(resolve(rest[1]), 'utf8'))));
-else if (mode === 'source' && rest[0]) process.exitCode = (await source(resolve(rest[0]), rest.slice(1))) ? 1 : 0;
+else if (mode === 'source' && rest[0] === 'dry') process.exit(await (cut ? cutDry() : sourceDry()));
+else if (mode === 'source' && rest[0] === 'table' && rest[1]) console.log(sourceTable(JSON.parse(readFileSync(resolve(rest[1]), 'utf8')), cut));
+else if (mode === 'source' && rest[0]) process.exitCode = (await source(resolve(rest[0]), rest.slice(1), { cut })) ? 1 : 0;
 else if (mode === 'actor') actor(rest[0], rest[1], rest[2], rest.slice(3));
 else if (mode === 'played') played(rest[0], rest[1], rest[2], rest.slice(3));
 else if (mode === 'hooks') process.exit(await hooks(rest));
@@ -2181,6 +2231,6 @@ else if (mode === 'table' && rest[0]) console.log(table(JSON.parse(readFileSync(
 else if (['haiku', 'sonnet'].includes(mode) && rest[0]) await real(mode, resolve(rest[0]), rest.slice(1));
 else if (!mode || mode === 'dry') process.exit(await dry());
 else {
-  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with eleven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run, cross reread FILE to read the kept transcripts again and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run. The word hooks is for the proof of the hook files of GitHub Copilot and Kiro, as hooks dry with stubs and hooks alone for one short session of each real program. The word source is for the twelve projects with agent-ctx, with CLAUDE.md and after rereading the code, as source dry with stubs, source FILE for the real run of 144 sessions with haiku and source table FILE for the table.');
+  console.log('Give no word for the dry run with a stub, haiku or sonnet with the path of a JSON file for the real run, or table with that path. A real run starts 144 sessions of Claude Code for the twelve projects. The word held after the path runs the six held out projects instead, and names of projects after the path run only those projects. The word cross is for three projects with eleven more agent programs, as cross dry for the dry run with stubs, cross FILE for the real run, cross reread FILE to read the kept transcripts again and cross table FILE EARLIER for the table, where EARLIER is the JSON file of an earlier haiku run. The word hooks is for the proof of the hook files of GitHub Copilot and Kiro, as hooks dry with stubs and hooks alone for one short session of each real program. The word source is for the twelve projects with agent-ctx, with CLAUDE.md and after rereading the code, as source dry with stubs, source FILE for the real run of 144 sessions with haiku and source table FILE for the table. The word cut after source kills the first session of every pair right after the first file change, as source cut dry, source cut FILE and source cut table FILE.');
   process.exit(1);
 }

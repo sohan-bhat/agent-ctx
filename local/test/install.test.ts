@@ -2081,12 +2081,12 @@ describe('real home', () => {
       'PASS each of 6 first sessions was killed right after the first good result of a Write call, with no result event, no stop hook and no CLAUDE.md',
       'PASS no process of a killed session is left, neither the program nor the child of the program',
       'PASS the tokens of a killed session are the usage of the assistant events counted once per message id, 12,230 tokens for two messages',
-      'PASS with the stub, step 2 is done as asked in 2 of 2 pairs with agent-ctx, in 0 of 2 with CLAUDE.md and in 0 of 2 after rereading the code',
+      'PASS the second session of each of 6 pairs started after the kill and ended with a result event',
       'PASS a first session that ends with no file change is kept with cut false and the tokens of the result event, and a failed result or a call of another tool is no file change',
       'PASS the table of the cut test has no dollars and counts 2 of 2 cut first sessions in each setup',
       'PASS the home folder of the stubs has 0 files after every run',
       'PASS nothing appeared in the real home folder',
-    ].filter((line) => process.platform === 'darwin' || !line.startsWith('PASS with the stub'))) assert.equal(said.includes(want), true, `${want}\n${dry.stdout}`);
+    ]) assert.equal(said.includes(want), true, `${want}\n${dry.stdout}`);
     assert.deepEqual(fs.readdirSync(tmp), ['home']);
     assert.deepEqual(fs.readdirSync(home), []);
   });
