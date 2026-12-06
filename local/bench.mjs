@@ -2198,8 +2198,7 @@ async function cutDry() {
   const marks = [...EDITS].every((name) => changed(call(name), EDITS) && !changed(call(name, { is_error: true }), EDITS) && !changed(call(name).split('\n')[0], EDITS)) && !changed(call('Read') + call('Bash'), EDITS) && changed(call('Edit', { is_error: true }) + call('Write'), EDITS);
   say(idle.length === 2 && idle[0].cut === false && !idle[0].outside && idle[0].turns === last.num_turns && sum(idle[0].tokens) === Object.values(last.usage).reduce((n, v) => n + v, 0) + 17 && marks, 'a first session that ends with no file change is kept with cut false and the tokens of the result event, and a failed result or a call of another tool is no file change');
   const table = sourceTable(data, true);
-  const cuts = `The first session was killed right after the first file change in ${at('B').filter((r) => r.arm === 'memory').length} of 2 pairs with agent-ctx, 2 of 2 pairs with CLAUDE.md and 2 of 2 pairs after rereading the code.`;
-  say(!/dollars/i.test(table) && table.includes(cuts) && !/dollars/i.test(sourceTable({ rows: [], loaded: null }, true)) && /Dollars/.test(sourceTable(data)), 'the table of the cut test has no dollars and counts 2 of 2 cut first sessions in each setup');
+  say(!/dollars/i.test(table) && table.includes('The first session was killed right after the first file change in 2 of 2 pairs with agent-ctx, 2 of 2 pairs with CLAUDE.md and 2 of 2 pairs after rereading the code.') && !/dollars/i.test(sourceTable({ rows: [], loaded: null }, true)) && /Dollars/.test(sourceTable(data)), 'the table of the cut test has no dollars and counts 2 of 2 cut first sessions in each setup');
   const left = Object.keys(tree(home));
   say(!left.length, `the home folder of the stubs has ${left.length} files after every run`);
   say(!leftovers(before).length, 'nothing appeared in the real home folder');
