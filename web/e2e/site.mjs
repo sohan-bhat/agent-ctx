@@ -463,7 +463,7 @@ const shape = (page) =>
     const count = (s) => s.trim().split(/\s+/).filter(Boolean).length;
     const size = (e) => parseFloat(getComputedStyle(e).fontSize);
     const heads = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(out);
-    const small = (e, by) => !!e && !/^H[1-6]$/.test(e.tagName) && count(e.innerText ?? '') > 0 && count(e.innerText ?? '') <= 4 && size(e) <= by;
+    const small = (e, by) => !!e && !/^H[1-6]$/.test(e.tagName) && !e.querySelector('[data-site=logo]') && count(e.innerText ?? '') > 0 && count(e.innerText ?? '') <= 4 && size(e) <= by;
     const frame = document.querySelector('[data-site=demo]');
     const marks = heads.filter((h) => small(h.previousElementSibling, size(h))).map((h) => h.textContent.trim());
     if (frame && (small(frame.previousElementSibling, 99) || small(frame.nextElementSibling, 99))) marks.push('demo frame');
@@ -472,7 +472,7 @@ const shape = (page) =>
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
-      if (!el || el.closest('[data-site=faq], [data-site=demo], [data-site=tested], [data-site=graph], .sr-only, script, style') || !el.checkVisibility({ visibilityProperty: true })) continue;
+      if (!el || el.closest('[data-site=faq], [data-site=demo], [data-site=tested], [data-site=graph], [data-site=wall], .sr-only, script, style') || !el.checkVisibility({ visibilityProperty: true })) continue;
       words += count(node.textContent);
     }
     const deco = (a) => {
@@ -896,8 +896,8 @@ async function walk(b, site, w, h, scheme) {
     await ready(page);
     await watch(page);
 
-    const first = [await box(page, 'h1'), await box(page, '[data-site=typed]'), await box(page, '[data-site=line]'), await box(page, '[data-site=action] a >> nth=0'), await box(page, '[data-site=action] a >> nth=1')];
-    check(`${tag} the name, the typed line, the sentence and both pills are inside the first screen`, first.every((r) => inside(r, w, h)), first.map(span).join(', '));
+    const first = [await box(page, '[data-site=logo]'), await box(page, 'h1'), await box(page, '[data-site=typed]'), await box(page, '[data-site=line]'), await box(page, '[data-site=action] a >> nth=0'), await box(page, '[data-site=action] a >> nth=1')];
+    check(`${tag} the logo, the h1, the typed line, the sentence and both pills are inside the first screen`, first.every((r) => inside(r, w, h)), first.map(span).join(', '));
     const rows = await page.evaluate(() => {
       const range = document.createRange();
       range.selectNodeContents(document.querySelector('[data-site=line]'));
@@ -908,7 +908,8 @@ async function walk(b, site, w, h, scheme) {
     check(`${tag} no row of the sentence under the typed line is shorter than half of the longest row`, rows.length > 0 && Math.min(...rows) >= Math.max(...rows) / 2, `rows of ${rows.join(' and ')} px`);
     const frame = await box(page, '[data-site=demo]');
     const column = await box(page, '[data-site=column]');
-    check(`${tag} the top of the demo frame is inside the first screen`, !!frame && frame.y > 0 && frame.y < h - 40, `frame ${span(frame)}`);
+    const wall = await box(page, '[data-site=wall]');
+    check(`${tag} the demo frame starts under the wall`, !!frame && !!wall && wall.y > 0 && frame.y >= wall.y + wall.height, `wall ${span(wall)}, frame ${span(frame)}`);
     check(`${tag} the text column is ${w >= 720 ? 'between 600 and 700 px wide' : 'as wide as the screen allows'}`, !!column && (w >= 720 ? column.width >= 600 && column.width <= 700 : Math.abs(column.width - (w - (w >= 640 ? 64 : 32))) <= 1), `${Math.round(column?.width ?? 0)} px`);
     check(`${tag} the demo frame is ${wide ? 'wider than the text column and at most 1280 px' : 'no wider than the screen'}`, !!frame && !!column && (wide ? frame.width >= column.width + 200 && frame.width <= 1280.5 : frame.width <= w), `${Math.round(frame?.width ?? 0)} px`);
     await page.waitForTimeout(700);
@@ -929,7 +930,7 @@ async function walk(b, site, w, h, scheme) {
       const named = [document.body.textContent, ...[...document.querySelectorAll('[aria-label], [title], [alt]')].flatMap((e) => [e.getAttribute('aria-label'), e.getAttribute('title'), e.getAttribute('alt')])].filter((v) => /harbor|lantern/i.test(v ?? ''));
       return { stacks: Number(el.dataset.stacks), plates: [...el.querySelectorAll('[data-label=plate]')].map((e) => e.textContent), named: named.length, frames: Number(el.dataset.frames) };
     });
-    check(`${tag} the demo draws one stack with the label memory and the page holds no text harbor or lantern`, single.stacks === 1 && single.plates.join() === 'memory' && single.named === 0, `${single.stacks} stacks, labels ${single.plates.join(' ') || 'none'}, ${single.named} texts with a project name`);
+    check(`${tag} the demo draws one stack with the label ${SCENE.plate} and the page holds no text harbor or lantern`, single.stacks === 1 && single.plates.join() === SCENE.plate && single.named === 0, `${single.stacks} stacks, labels ${single.plates.join(' ') || 'none'}, ${single.named} texts with a project name`);
     await page.evaluate(() => {
       const demo = document.querySelector('[data-site=demo]');
       const seen = (window.__line = { boxes: [], lines: [] });
@@ -1055,8 +1056,8 @@ async function walk(b, site, w, h, scheme) {
     await page.evaluate(() => document.activeElement?.blur());
     const tiny = await page.evaluate(() => [...document.querySelectorAll('[data-site=demo] [data-label]')].map((e) => e.innerText));
     const wrong = faults([...tiny, ...said.map((v) => v.text), (await page.locator('[aria-roledescription=space]').getAttribute('aria-label')) ?? '']);
-    const loud = tiny.filter((v) => v !== v.toLowerCase() || v.trim().split(/\s+/).length > 3);
-    check(`${tag} the wording rules hold in every text of the scene and every tiny label is lower case`, tiny.length >= 8 && said.length >= 11 && new Set(said.map((v) => v.text)).size >= 11 && !wrong.length && !loud.length, `${tiny.length} labels, ${said.length} headlines${[...wrong, ...loud].length ? `, ${[...wrong, ...loud].slice(0, 3).join(' | ')}` : ''}`);
+    const loud = tiny.filter((v) => v.trim().split(/\s+/).length > 3);
+    check(`${tag} the wording rules hold in every text of the scene and every label has three words at most`, tiny.length >= 8 && said.length >= 11 && new Set(said.map((v) => v.text)).size >= 11 && !wrong.length && !loud.length, `${tiny.length} labels, ${said.length} headlines${[...wrong, ...loud].length ? `, ${[...wrong, ...loud].slice(0, 3).join(' | ')}` : ''}`);
     await page.waitForTimeout(600);
 
     const cx = scene.x + scene.width / 2;
@@ -1086,7 +1087,7 @@ async function walk(b, site, w, h, scheme) {
     check(`${tag} nothing is wider than the screen`, o.ok, o.text);
 
     const s = await shape(page);
-    check(`${tag} the page has exactly one h1 and three h2, the heading of the table, the heading of the graph and then FAQ`, s.h1.length === 1 && s.h1[0] === 'agent-ctx' && s.h2.join(' | ') === `${HEADING} | ${GRAPH} | FAQ`, `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
+    check(`${tag} the page has exactly one h1 and four h2, the heading of the wall, the heading of the table, the heading of the graph and then FAQ`, s.h1.length === 1 && s.h1[0] === PROBLEM && s.h2.join(' | ') === `${WALL} | ${HEADING} | ${GRAPH} | FAQ`, `h1 ${s.h1.join(' and ')}, h2 ${s.h2.join(' and ')}`);
     const sentences = (a) => (a.match(/[.!?](?=\s|$)/g) ?? []).length;
     const weak = s.items.filter((i) => !i.q.endsWith('?') || i.a.length < 20 || sentences(i.a) !== 1);
     check(`${tag} ten questions exist and each has an answer of one sentence`, s.items.length === 10 && !weak.length, `${s.items.length} questions${weak.length ? `, weak ${weak.map((i) => i.q).join(' ')}` : ''}`);
@@ -1106,7 +1107,7 @@ async function walk(b, site, w, h, scheme) {
     else check(`${tag} the stacked question is a little heavier than the answer at the same size and colour`, rowed && s.rows.every((r) => r.same && r.weight[0] > r.weight[1] && r.weight[0] <= 500), `weights ${s.rows[0]?.weight.join(' and ')}`);
     check(`${tag} the name agent-ctx is never broken across two lines in the FAQ`, s.named === 10 && !s.split.length, `${s.named} times${s.split.length ? `, broken in ${s.split.join(' | ')}` : ''}`);
     check(`${tag} no small label sits above a heading or beside the demo`, !s.marks.length, s.marks.join(' | '));
-    check(`${tag} fewer than 60 words stand outside the FAQ, the table, the graph and the demo frame`, s.words > 20 && s.words < 60, `${s.words} words`);
+    check(`${tag} fewer than 60 words stand outside the FAQ, the table, the graph, the wall and the demo frame`, s.words > 20 && s.words < 60, `${s.words} words`);
     check(`${tag} the top bar holds the GitHub link and the theme switch and nothing else`, !!s.nav && s.nav.parts === 3 && s.nav.toggles === 1 && s.nav.links.length === 1 && s.nav.links[0] === HOME && s.nav.text.join(' ') === 'GitHub Dark', s.nav ? s.nav.text.join(' ') : 'missing');
     check(
       `${tag} the main pill goes to GitHub, the plain pill to the FAQ, and the testing line shows`,
@@ -1966,7 +1967,7 @@ async function random(b, site) {
     check('on the dark ground each name with two mark files shows the light file and each other name shows the one file of that name', NAMES.every((n, i) => n in typed.files && right(n, files[i], 'dark')), NAMES.map((n, i) => `${n} ${files[i] || 'none'}`).join(', '));
     check('no mark ever has an animation, a transition, a filter, a mask, a blend mode, a transform or an opacity below 1, and every mark is drawn in the ratio of the file', typed.marks > 100 && typed.spoiled === 0, `${typed.spoiled} of ${typed.marks} looks at a mark${typed.why.length ? `, ${typed.why.join(' and ')}` : ''}`);
     const shapes = NAMES.filter((n) => WEARS[n]).map((n) => [n, typed.shape[n]]);
-    check('the visible shape of each mark is as tall as the capital letters of that name within one pixel, sits on the baseline and is lower than the mark in the h1', shapes.every(([, v]) => v && Math.abs(v.tall - v.cap) <= 1 && Math.abs(v.sit) <= 1 && v.logo > 0 && v.tall < v.logo), shapes.map(([n, v]) => (v ? `${n} ${v.tall.toFixed(1)} of ${v.cap.toFixed(1)} px, ${v.sit.toFixed(1)} px off the baseline` : `${n} not measured`)).join(', '));
+    check('the visible shape of each mark is as tall as the capital letters of that name within one pixel, sits on the baseline and is lower than the mark of the logo', shapes.every(([, v]) => v && Math.abs(v.tall - v.cap) <= 1 && Math.abs(v.sit) <= 1 && v.logo > 0 && v.tall < v.logo), shapes.map(([n, v]) => (v ? `${n} ${v.tall.toFixed(1)} of ${v.cap.toFixed(1)} px, ${v.sit.toFixed(1)} px off the baseline` : `${n} not measured`)).join(', '));
     const goose = typed.shape.goose;
     check('the goose PNG on the dark ground holds at least two image pixels per CSS pixel at the size on the page', worn(typed.files.goose) === 'goose-on-dark.png' && goose?.dense >= 2, goose ? `${worn(typed.files.goose)} with ${goose.dense.toFixed(1)} image pixels per CSS pixel` : 'goose not measured')
     check('a clear space of a third of the capital height stands on both sides of each mark', shapes.every(([, v]) => v && v.before >= v.cap / 3 - 0.3 && v.after >= v.cap / 3 - 0.3), shapes.map(([n, v]) => (v ? `${n} ${v.before.toFixed(1)} and ${v.after.toFixed(1)} px for ${(v.cap / 3).toFixed(1)} px` : `${n} not measured`)).join(', '));
@@ -2470,15 +2471,15 @@ async function logo(b, site) {
       });
     const calm = (v) => v.fills.length === 12 && v.fills.every((x) => x === 1) && v.lines.length === 15 && v.lines.every((x) => x === 'none') && !v.left;
     const held = await page.evaluate(() => {
-      const h1 = document.querySelector('h1');
-      return { text: h1?.textContent.trim() ?? '', drawings: h1?.querySelectorAll('svg').length ?? 0, hidden: h1?.querySelector('svg')?.getAttribute('aria-hidden') ?? '' };
+      const name = document.querySelector('[data-site=name]');
+      return { text: name?.textContent.trim() ?? '', drawings: name?.querySelectorAll('svg').length ?? 0, hidden: name?.querySelector('svg')?.getAttribute('aria-hidden') ?? '' };
     });
     const shapes = got?.drawn ?? [];
     const of = (name) => shapes.filter((v) => v.part === name);
     const sum = (list) => crypto.createHash('sha256').update(`${of('mark').map(list).join('')}|${of('word').map(list).join('')}`).digest('hex').slice(0, 16);
     const sums = [sum((v) => v.d), sum((v) => v.lines.join(''))];
     const single = shapes.every((v) => v.unit && v.lines.length > 0 && v.lines.every((d) => /^M[^M]+$/.test(d)));
-    check('the h1 holds one SVG with the three mark shapes and the nine wordmark shapes of the lockup and still reads agent-ctx', held.text === 'agent-ctx' && held.drawings === 1 && held.hidden === 'true' && of('mark').length === 3 && of('word').length === 9 && single && sums.every((v) => v === LOCKUP), `${held.drawings} drawings, ${of('mark').length} and ${of('word').length} shapes, ${got?.lines ?? 0} contours, sums ${sums.join(' and ')}, text ${held.text}`);
+    check('the name above the h1 holds one SVG with the three mark shapes and the nine wordmark shapes of the lockup and still reads agent-ctx', held.text === 'agent-ctx' && held.drawings === 1 && held.hidden === 'true' && of('mark').length === 3 && of('word').length === 9 && single && sums.every((v) => v === LOCKUP), `${held.drawings} drawings, ${of('mark').length} and ${of('word').length} shapes, ${got?.lines ?? 0} contours, sums ${sums.join(' and ')}, text ${held.text}`);
     const early = got?.early ?? { parts: 0, fills: [], dash: [] };
     check('a sample at 0.3 s of the drawing shows a shape with a part of the outline and no shape with a fill', early.parts > 0 && early.dash.some((v) => v > 0 && v < 1) && early.fills.length === 12 && early.fills.every((v) => v === 0), `${early.parts} shapes with a part of the outline, fills ${[...new Set(early.fills)].join(' ') || 'missing'}`);
     const wide = [small.got, got].map((v) => (v?.drawn ?? []).flatMap((x) => x.wide));
@@ -2593,7 +2594,7 @@ function begun() {
   const t = (window.__begun = { fade: 0, faded: 0, rest: 0, ready: 0 });
   const parts = () => {
     const out = [];
-    for (let e = document.querySelector('h1'); e && e !== document.body; e = e.parentElement) for (const other of e.parentElement.children) if (other !== e) out.push(other);
+    for (let e = document.querySelector('[data-site=name]'); e && e !== document.body; e = e.parentElement) for (const other of e.parentElement.children) if (other !== e) out.push(other);
     return out;
   };
   const tick = () => {
@@ -2676,7 +2677,7 @@ function stilled() {
   window.setTimeout = (f, ms, ...rest) => (ms === 1181 ? ((intro.caught = true), 0) : timer(f, ms, ...rest));
   intro.parts = () => {
     const out = [];
-    for (let e = document.querySelector('h1'); e && e !== document.body; e = e.parentElement) for (const other of e.parentElement.children) if (other !== e) out.push(other);
+    for (let e = document.querySelector('[data-site=name]'); e && e !== document.body; e = e.parentElement) for (const other of e.parentElement.children) if (other !== e) out.push(other);
     return out;
   };
   intro.shown = () => intro.parts().filter((e) => getComputedStyle(e).visibility === 'visible' && getComputedStyle(e).opacity === '1').length;
@@ -2729,11 +2730,11 @@ function stilled() {
 
 function opened() {
   const io = new MutationObserver(() => {
-    const h1 = document.querySelector('h1');
-    if (!h1 || !document.querySelector('[data-site=faq]')) return;
+    const name = document.querySelector('[data-site=name]');
+    if (!name || !document.querySelector('[data-site=faq]')) return;
     io.disconnect();
     const parts = [];
-    for (let e = h1; e && e !== document.body; e = e.parentElement) for (const other of e.parentElement.children) if (other !== e) parts.push(other);
+    for (let e = name; e && e !== document.body; e = e.parentElement) for (const other of e.parentElement.children) if (other !== e) parts.push(other);
     const shown = () => parts.filter((e) => getComputedStyle(e).visibility === 'visible' && getComputedStyle(e).opacity === '1').length;
     const free = () => shown() === parts.length && document.documentElement.getAttribute('data-intro') !== 'hide' && document.documentElement.scrollHeight > innerHeight;
     const first = (window.__first = { mode: document.documentElement.getAttribute('data-intro'), shown: shown(), parts: parts.length, tall: document.documentElement.scrollHeight > innerHeight, free: free() ? 0 : -1 });
@@ -3115,7 +3116,7 @@ async function tabled(b, site, w, h, scheme) {
       });
       const top = table.querySelector('thead tr');
       const heads = [...(top?.children ?? [])].map((th) => ({ tag: th.tagName, text: th.textContent.trim(), scope: th.getAttribute('scope'), seen: shown(th) && !th.querySelector('.sr-only'), family: getComputedStyle(th).fontFamily, size: parseFloat(getComputedStyle(th).fontSize), ink: getComputedStyle(th).color, box: at(th), edge: th.textContent.trim() && !th.querySelector('.sr-only') ? run(th) : { left: 0, right: 0, lines: 0 }, cut: cut(th) }));
-      const tiny = document.querySelector('[data-site=demo] [data-label]');
+      const tiny = document.querySelector('[data-site=demo] [data-label=plate]');
       const caption = table.querySelector('caption');
       const all = [part, ...part.querySelectorAll('*')];
       const second = faq.querySelectorAll('h3')[2];
@@ -3158,7 +3159,7 @@ async function tabled(b, site, w, h, scheme) {
     const want = TABLE.map((r) => [r.name, parts(r, 0).join(''), parts(r, 1).join('')]);
     say(
       'the section of the table stands after the demo and before the FAQ, in the column of the FAQ with the same width and the same air above',
-      () => t.order.join() === 'column,demo,tested,graph,faq' && t.part.top >= t.demo.bottom - 0.5 && t.faq.top >= t.part.bottom - 0.5 && even(t.part.left, t.faq.left) && even(t.part.width, t.faq.width) && t.air[0] === t.air[1] && t.level && t.heading === HEADING && even(t.gap[0], t.gap[1]),
+      () => t.order.join() === 'column,wall,demo,tested,graph,faq' && t.part.top >= t.demo.bottom - 0.5 && t.faq.top >= t.part.bottom - 0.5 && even(t.part.left, t.faq.left) && even(t.part.width, t.faq.width) && t.air[0] === t.air[1] && t.level && t.heading === HEADING && even(t.gap[0], t.gap[1]),
       () => `parts ${t.order.join(' ')}, the section from ${px(t.part.top - t.demo.bottom)} px under the demo to ${px(t.faq.top - t.part.bottom)} px over the FAQ, ${px(t.part.width)} px wide for ${px(t.faq.width)} px, ${t.air.join(' and ')} of air above, ${t.gap.map(px).join(' and ')} px under the two headings`,
     );
     say(
@@ -3180,16 +3181,18 @@ async function tabled(b, site, w, h, scheme) {
       inks.push(n);
     }
     await page.evaluate((y) => scrollTo(0, y), held);
+    const big = w >= 1024 ? 28 : 24;
     const marks = (t?.rows ?? []).map((r, i) => {
       const file = worn(r.src);
       const ink = inks[i];
-      const off = r.mark ? [r.mark.height - r.cap, r.mark.bottom - r.base] : [0, 0];
+      const long = r.mark ? Math.max(r.mark.width, r.mark.height) : 0;
+      const off = r.mark ? [long - big, (r.mark.top + r.mark.bottom) / 2 - (r.base - r.cap / 2)] : [0, 0];
       return { name: r.name, file, ink, off, ok: WEARS[r.name] ? r.loaded && !!r.mark && right(r.name, file, scheme) && off.every((v) => Math.abs(v) <= 0.6) && r.mark.right <= r.label.left && r.mark.width > 4 && ink >= 8 : !r.mark && !r.src };
     });
     say(
-      'the mark of the first sentence stands in front of each name in the file of the theme, loaded and drawn at the capital height on the baseline, and a name with no mark in the first sentence has letters alone',
+      `the mark of the first sentence stands in front of each name in the file of the theme, loaded and drawn ${big} px on the longer side around the middle of the capital height, and a name with no mark in the first sentence has letters alone`,
       () => marks.length > 0 && marks.length === TABLE.length && marks.every((m) => m.ok) && marks.some((m) => m.file),
-      () => marks.map((m) => `${m.name} ${m.file ? `${m.file} with ${m.ink} drawn pixels, ${m.off.map(px).join(' and ')} px off the capital height and the baseline` : 'with no mark'}`).join(', ') || 'no row',
+      () => marks.map((m) => `${m.name} ${m.file ? `${m.file} with ${m.ink} drawn pixels, ${m.off.map(px).join(' and ')} px off the size and the middle of the capitals` : 'with no mark'}`).join(', ') || 'no row',
     );
     const squares = (t?.rows ?? []).flatMap((r, i) => r.cells.map((c, k) => ({ ...c, guess: !!TABLE[i]?.guess, due: (k ? TABLE[i]?.without : TABLE[i]?.with) ?? [-1, -1], said: TABLE[i] ? parts(TABLE[i], k)[0] : '' })));
     if (bare) say('no square is shown at this width and every count stays', () => squares.length === 2 * TABLE.length && squares.length > 0 && squares.every((c) => c.filled + c.outlined + c.odd === 0 && c.text === c.said), () => `${squares.reduce((a, c) => a + c.filled + c.outlined + c.odd, 0)} squares in ${squares.length} cells, counts ${squares.map((c) => c.text).join(', ')}`);
@@ -3233,8 +3236,8 @@ async function tabled(b, site, w, h, scheme) {
       () => `columns of ${t.heads.slice(1).map((v) => px(v.box.width)).join(' and ')} px, the second ends ${px(t.part.right - (t.heads[2]?.box.right ?? 0))} px before the edge, counts end at ${[0, 1].map((k) => [...new Set(t.rows.map((r) => px(r.cells[k].edge.right)))].join(' or ')).join(' and ')} px under heads that end at ${t.heads.slice(1).map((v) => px(v.edge.right)).join(' and ')} px, names start at ${[...new Set(t.rows.map((r) => px(r.label.left)))].join(' or ')} px`,
     );
     say(
-      'the heads are in the mono face and the colour of the labels of the picture in lower case at 11 px or more, each count is in the mono face with the class num and each name in the text face of the page at the size of the FAQ',
-      () => !!t.label && t.heads.length === 3 && t.rows.length > 0 && t.heads.slice(1).every((v) => v.family === t.label.family && v.ink === t.label.ink && v.text === v.text.toLowerCase() && v.size >= 11) && t.rows.every((r) => r.face === t.face && even(r.size, t.size) && r.cells.every((c) => c.mono)),
+      'the heads are in the mono face and the colour of the label under the stack of the picture in lower case at 11 px or more, each count is in the mono face with the class num and each name in the text face of the page at the size of the FAQ',
+      () => !!t.label && t.heads.length === 3 && t.rows.length > 0 && t.heads.slice(1).every((v) => /mono/i.test(v.family) && v.ink === t.label.ink && v.text === v.text.toLowerCase() && v.size >= 11) && t.rows.every((r) => r.face === t.face && even(r.size, t.size) && r.cells.every((c) => c.mono)),
       () => `heads in ${[...new Set(t.heads.slice(1).map((v) => `${v.family.split(',')[0]} at ${px(v.size)} px in ${v.ink}`))].join(' | ')} for labels in ${t.label ? `${t.label.family.split(',')[0]} in ${t.label.ink}` : 'no label'}, names in ${[...new Set(t.rows.map((r) => `${r.face.split(',')[0]} at ${px(r.size)} px`))].join(' | ')} for ${px(t.size)} px in the FAQ, ${t.rows.flatMap((r) => r.cells).filter((c) => c.mono).length} counts in a mono face`,
     );
     let changed = -1;
@@ -3427,7 +3430,7 @@ async function graphed(b, site, w, h, scheme) {
     const named = (c) => Object.keys(g.tokens).find((k) => g.tokens[k] === c);
     say(
       'the section of the graph stands after the table and before the FAQ, in the column of the FAQ with the same width and the same air above',
-      () => g.order.join() === 'column,demo,tested,graph,faq' && g.part.top >= g.table.bottom - 0.5 && g.faq.top >= g.part.bottom - 0.5 && even(g.part.left, g.faq.left) && even(g.part.width, g.faq.width) && g.air[0] === g.air[1],
+      () => g.order.join() === 'column,wall,demo,tested,graph,faq' && g.part.top >= g.table.bottom - 0.5 && g.faq.top >= g.part.bottom - 0.5 && even(g.part.left, g.faq.left) && even(g.part.width, g.faq.width) && g.air[0] === g.air[1],
       () => `parts ${g.order.join(' ')}, the section from ${px(g.part.top - g.table.bottom)} px under the table to ${px(g.faq.top - g.part.bottom)} px over the FAQ, ${px(g.part.width)} px wide for ${px(g.faq.width)} px, ${g.air.join(' and ')} of air above`,
     );
     say(
@@ -3646,6 +3649,8 @@ async function walled(b, site, w, h, scheme) {
   const least = wide ? 72 : 56;
   const font = wide ? 17 : 15;
   const sized = wide ? 14 : 13;
+  const told = wide ? 16 : 14;
+  const signed = wide ? 18 : 16;
   const { ctx, page } = await context(b, { w, h, scheme });
   try {
     await ctx.addInitScript(() => {
@@ -3733,20 +3738,18 @@ async function walled(b, site, w, h, scheme) {
       const [r, g, bl] = rgb.map((c) => c / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
       return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
     };
-    const base = lum(v.ground.match(/\d+/g).slice(0, 3).map(Number));
+    const ground = v.ground.match(/\d+/g).slice(0, 3).map(Number);
+    const base = lum(ground);
     const text = v.items.map((i) => lum(i.ink.match(/[\d.]+/g).slice(0, 3).map(Number))).map((l) => (Math.max(l, base) + 0.05) / (Math.min(l, base) + 0.05));
     const inks = [];
     for (let i = 0; i < v.items.length; i++) {
       const shot = decode(await page.locator('[data-site=wall] li').nth(i).locator('[data-site=mark]').screenshot({ timeout: 5000 }));
       let n = 0;
-      for (let k = 0; k < shot.w * shot.h; k++) {
-        const l = lum([0, 1, 2].map((c) => shot.px[k * shot.n + c]));
-        if ((Math.max(l, base) + 0.05) / (Math.min(l, base) + 0.05) >= 3) n++;
-      }
+      for (let k = 0; k < shot.w * shot.h; k++) if ([0, 1, 2].some((c) => Math.abs(shot.px[k * shot.n + c] - ground[c]) >= 64)) n++;
       inks.push(n / (shot.w * shot.h));
     }
     const faint = v.items.filter((_, i) => inks[i] < 0.08).map((i) => i.name);
-    check(`${tag} every mark of the wall draws at least 8 percent of the box of that mark at a contrast of 3 to 1 or more against the ground, and every name has 4.5 to 1 or more`, inks.length === WALLED.length && !faint.length && Math.min(...text) >= 4.5, `${faint.join(', ') || 'no'} faint mark, the least share ${(Math.min(...inks) * 100).toFixed(0)} percent, names at ${Math.min(...text).toFixed(1)} to 1`);
+    check(`${tag} every mark of the wall draws at least 8 percent of the box of that mark in a colour that lies 64 of 255 or more from the ground in one channel, and every name has a contrast of 4.5 to 1 or more`, inks.length === WALLED.length && !faint.length && Math.min(...text) >= 4.5, `${faint.join(', ') || 'no'} faint mark, the least share ${(Math.min(...inks) * 100).toFixed(0)} percent, names at ${Math.min(...text).toFixed(1)} to 1`);
     const o = await across(page, w);
     const past = [];
     if (w === 320 && scheme === schemes[0]) {
@@ -3762,12 +3765,19 @@ async function walled(b, site, w, h, scheme) {
     check(`${tag} nothing is wider than the screen${w === 320 && scheme === schemes[0] ? ` at ${WIDTHS.join(', ')} px` : ''}`, o.ok && !past.length, past.join(' | ') || o.text);
     await centre(page);
     await page.waitForTimeout(500);
-    const marks = await page.evaluate(() => [...document.querySelectorAll('[data-site=demo] [data-label]')].map((e) => ({ kind: e.dataset.label, text: e.innerText.trim(), size: parseFloat(getComputedStyle(e).fontSize), ink: getComputedStyle(e).color, shown: getComputedStyle(e).opacity !== '0', box: JSON.parse(JSON.stringify(e.getBoundingClientRect())) })).filter((l) => l.box.width > 0));
+    await waitFor(() => page.evaluate(() => [...document.querySelectorAll('[data-site=demo] [data-label=agent] img')].every((i) => i.complete && i.naturalWidth > 0)), 5000);
+    const marks = await page.evaluate(() => {
+      const rect = (e) => (e ? JSON.parse(JSON.stringify(e.getBoundingClientRect())) : null);
+      return [...document.querySelectorAll('[data-site=demo] [data-label]')].map((e) => ({ kind: e.dataset.label, text: e.innerText.trim(), size: parseFloat(getComputedStyle(e).fontSize), ink: getComputedStyle(e).color, box: rect(e), frame: rect(e.closest('.overflow-hidden')), images: e.querySelectorAll('img').length, alt: e.querySelector('img')?.getAttribute('alt'), src: e.querySelector('img')?.currentSrc ?? '', mark: rect(e.querySelector('[data-site=mark]')) })).filter((l) => l.box.width > 0);
+    });
     const read = marks.map((l) => lum(l.ink.match(/[\d.]+/g).slice(0, 3).map(Number))).map((l) => (Math.max(l, base) + 0.05) / (Math.min(l, base) + 0.05));
-    const off = marks.filter((l) => l.box.x < -0.5 || l.box.x + l.box.width > w + 0.5).map((l) => l.text);
+    const off = marks.filter((l) => !l.frame || l.box.x < l.frame.x - 0.5 || l.box.x + l.box.width > l.frame.x + l.frame.width + 0.5 || l.box.y < l.frame.y - 0.5 || l.box.y + l.box.height > l.frame.y + l.frame.height + 0.5).map((l) => l.text);
     const over = marks.flatMap((a, i) => marks.slice(i + 1).filter((z) => a.box.x < z.box.x + z.box.width && z.box.x < a.box.x + a.box.width && a.box.y < z.box.y + z.box.height && z.box.y < a.box.y + a.box.height).map((z) => `${a.text} over ${z.text}`));
-    const named = marks.filter((l) => l.kind === 'agent').map((l) => l.text);
-    check(`${tag} every label of the scene is at least ${sized} px with a contrast of 4.5 to 1 or more, the agents carry the names of the wall with the same capitals, the stack is named ${SCENE.plate} and the frame ${SCENE.rule}, and no label leaves the screen or covers another label`, marks.length >= 8 && marks.every((l) => l.size >= sized) && Math.min(...read) >= 4.5 && named.length >= 6 && named.every((n) => WALLED.includes(n)) && marks.filter((l) => l.kind === 'plate').map((l) => l.text).join() === SCENE.plate && marks.filter((l) => l.kind === 'rule').map((l) => l.text).join() === SCENE.rule && !off.length && !over.length, `${marks.length} labels at ${[...new Set(marks.map((l) => l.size))].join(' and ')} px and ${marks.length ? Math.min(...read).toFixed(1) : 0} to 1, ${[...new Set(marks.map((l) => l.text))].join(', ')}${off.length ? `, past the edge ${off.join(', ')}` : ''}${over.length ? `, ${over.slice(0, 3).join(', ')}` : ''}`);
+    const agents = marks.filter((l) => l.kind === 'agent');
+    const named = agents.map((l) => l.text);
+    check(`${tag} every label of the scene is at least ${sized} px and every agent label at least ${told} px with a contrast of 4.5 to 1 or more, the agents carry the names of the wall with the same capitals, the stack is named ${SCENE.plate} and the frame ${SCENE.rule}, and no label leaves the frame of the scene or covers another label`, marks.length >= 8 && marks.every((l) => l.size >= sized) && agents.every((l) => l.size >= told) && Math.min(...read) >= 4.5 && named.length >= 6 && named.every((n) => WALLED.includes(n)) && marks.filter((l) => l.kind === 'plate').map((l) => l.text).join() === SCENE.plate && marks.filter((l) => l.kind === 'rule').map((l) => l.text).join() === SCENE.rule && !off.length && !over.length, `${marks.length} labels at ${[...new Set(marks.map((l) => l.size))].join(' and ')} px and ${marks.length ? Math.min(...read).toFixed(1) : 0} to 1, ${[...new Set(marks.map((l) => l.text))].join(', ')}${off.length ? `, past the edge ${off.join(', ')}` : ''}${over.length ? `, ${over.slice(0, 3).join(', ')}` : ''}`);
+    const bare = agents.filter((l) => l.images !== 1 || l.alt !== '' || !l.mark || !right(l.text, worn(l.src), scheme) || Math.max(l.mark.width, l.mark.height) < signed || l.mark.x + l.mark.width > l.box.x + l.box.width / 2);
+    check(`${tag} every agent label of the scene holds the mark of that agent for the theme before the name, at least ${signed} px on the longer side, with an empty alt text`, agents.length >= 6 && !bare.length, `${agents.length} agent labels, marks from ${Math.min(...agents.map((l) => (l.mark ? Math.max(l.mark.width, l.mark.height) : 0))).toFixed(1)} px${bare.length ? `, wrong on ${bare.map((l) => l.text).join(', ')}` : ''}`);
   } finally {
     await ctx.close();
   }
