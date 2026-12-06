@@ -296,7 +296,7 @@ export class Engine {
     this.store.q('DELETE FROM events WHERE session = ?', id);
     this.store.q('DELETE FROM sessions WHERE id = ?', id);
     this.store.dropDelivered(`s-${id}`);
-    for (const k of [`auto-card:${id}`, `auto-handoff:${id}`, `auto-card-merged:${id}`, `dropped:${id}`]) this.store.dropMeta(k);
+    for (const k of [`auto-card:${id}`, `auto-handoff:${id}`, `auto-card-merged:${id}`, `dropped:${id}`, `open:${id}`]) this.store.dropMeta(k);
     this.sessionCache.delete(id);
     this.eventCache.delete(id);
     this.deliveredCache.delete(`s-${id}`);
@@ -635,7 +635,7 @@ export class Engine {
     const rules = this.rulesList();
     const live = this.limits.live(o.now);
     const liveOfGrant = new Set(live.filter((s) => s.grant === o.grant).map((s) => `s-${s.sid}`));
-    if (!o.rulesOnly) this.unstopped(o.project, o.reader.replace(/^s-/, ''), o.now);
+    if (!o.rulesOnly) this.unstopped(o.project, o.reader === `g-${o.grant}` ? [...liveOfGrant].map((s) => s.slice(2)) : [o.reader.slice(2)], o.now);
     const seen = this.deliveredFor(o.reader);
     let items: Item[] = [];
     let others: Item[] = [];
@@ -961,6 +961,7 @@ export class Engine {
     if (!rows.length) return null;
     this.addExtra(size);
     s.n++;
+    if (t === 'prompt' || t === 'edit' || t === 'command') this.store.q("INSERT INTO meta(k, v) VALUES(?, '1') ON CONFLICT(k) DO NOTHING", `open:${s.id}`);
     this.eventCache.get(s.id)?.push(row);
     if (s.n > EVENTS_PER_SESSION) this.events(s, now);
     return row;
@@ -1107,16 +1108,19 @@ export class Engine {
     if (!old && r.merged === 'same' && r.item) remember(r.item.id, true);
   }
 
-  private unstopped(project: string | null, reader: string, now: number): void {
+  private unstopped(project: string | null, skip: string[], now: number): void {
     const rows = this.store.q<SessionRow>(
-      `SELECT s.* FROM sessions s LEFT JOIN meta m ON m.k = 'auto-handoff:' || s.id LEFT JOIN items i ON i.id = json_extract(m.v, '$') WHERE s.id != ?${project === null ? '' : ' AND s.project = ?'} AND (m.k IS NULL OR i.id IS NOT NULL) AND EXISTS (SELECT 1 FROM events e WHERE e.session = s.id AND e.t = 'prompt') AND EXISTS (SELECT 1 FROM events e WHERE e.session = s.id AND e.t IN ('prompt', 'edit', 'command') AND e.at > IFNULL(i.created, -1))`,
-      ...(project === null ? [reader] : [reader, project]),
+      `SELECT s.* FROM meta m JOIN sessions s ON s.id = substr(m.k, 6) WHERE m.k > 'open:' AND m.k < 'open;' AND s.id NOT IN (${skip.map(() => '?').join(', ')})${project === null ? '' : ' AND s.project = ?'}`,
+      ...skip,
+      ...(project === null ? [] : [project]),
     );
     for (const row of rows) this.rebuild(this.sessionCache.get(row.id) ?? { ...row, n: row.n ?? 0, written: row.last, auto: {} }, now, true, true);
   }
 
   private rebuild(s: Live, now: number, handoff: boolean, open = false): void {
     const { evs, flags } = this.events(s, now);
+    if (handoff) this.store.dropMeta(`open:${s.id}`);
+    if (open && !evs.some((e) => e.t === 'prompt')) return;
     const card = autoCard(evs);
     if (card) this.auto(s, 'card', card, flags, now);
     if (!handoff) return;
@@ -1165,7 +1169,7 @@ export class Engine {
   }
 
   async space(): Promise<Space> {
-    this.unstopped(null, '', this.now());
+    this.unstopped(null, [], this.now());
     const counts = new Map(this.store.q<{ project: string; n: number }>('SELECT project, COUNT(*) AS n FROM items GROUP BY project').map((r) => [r.project, r.n]));
     const projects = this.store.q<{ key: string; name: string }>('SELECT key, name FROM projects ORDER BY created').map((p) => ({ key: p.key, name: p.name, items: counts.get(p.key) ?? 0 }));
     return {
