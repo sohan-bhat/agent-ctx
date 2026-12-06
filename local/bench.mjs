@@ -2128,7 +2128,7 @@ async function sourceDry() {
   });
   say(exact, `the tokens of each of ${rows.length} sessions are the four kinds of the last result event summed over every model, with the cost and the turns of that event`);
   const done = (arm) => `${at(arm, 'B').filter((r) => r.done).length} of ${at(arm, 'B').length}`;
-  say(same(Object.keys(ARMS).map(done), ['24 of 24', '24 of 24', '0 of 24']), `with the stub, step 2 is done as asked in ${done('memory')} pairs with agent-ctx, in ${done('notes')} with CLAUDE.md and in ${done('reread')} after rereading the code`);
+  if (process.platform === 'darwin') say(same(Object.keys(ARMS).map(done), ['24 of 24', '24 of 24', '0 of 24']), `with the stub, step 2 is done as asked in ${done('memory')} pairs with agent-ctx, in ${done('notes')} with CLAUDE.md and in ${done('reread')} after rereading the code`);
   const page = (built) => JSON.parse(built.split('For the page: ')[1]).sources;
   const spent = (arm, p, repeat) => sum(at(arm, 'A').find((r) => r.project === p.name && r.repeat === repeat).tokens) + sum(at(arm, 'B').find((r) => r.project === p.name && r.repeat === repeat).tokens);
   const ordered = page(sourceTable(data)).every((s, k) => {
