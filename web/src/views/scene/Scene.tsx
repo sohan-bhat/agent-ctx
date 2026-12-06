@@ -24,6 +24,7 @@ export interface SceneProps {
   onHold: (holding: boolean) => void;
   onReady: () => void;
   play?: Play | null;
+  sign?: (agent: string) => ReactNode;
 }
 
 export interface Play {
@@ -46,7 +47,7 @@ const ratio = (w: number, h: number) => Math.round(Math.max(1, Math.min(2, windo
 const COUNTS = ['sheets', 'blue', 'slabs', 'frames', 'held', 'pins', 'rides', 'flying', 'sweep', 'lit', 'out'] as const;
 const CARD = 22;
 
-export default function Scene({ projects, agents, items, reads, time, span, focusKey, selected, panel, inline, label, onSelect, onShow, onPlate, onHold, onReady, play = null }: SceneProps) {
+export default function Scene({ projects, agents, items, reads, time, span, focusKey, selected, panel, inline, label, onSelect, onShow, onPlate, onHold, onReady, play = null, sign }: SceneProps) {
   const palette = usePalette();
   const reduced = useReduced();
   const overlay = useRef<HTMLDivElement>(null);
@@ -319,6 +320,7 @@ export default function Scene({ projects, agents, items, reads, time, span, focu
           api={api}
           probe={probe}
           focusKey={focusKey}
+          sign={sign}
           onLive={(id, x, y) => {
             setLive(id);
             if (id && !hover) moveCard(x, y);

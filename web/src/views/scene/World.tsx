@@ -1,9 +1,9 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, CameraControlsImpl, Html } from '@react-three/drei';
 import { Vector3, type Group, type OrthographicCamera } from 'three';
 import { Drawing, type Loop, type Pointing, type Shown } from './Drawing';
-import { aside, at, cornersOf, drawer, fit, frameTo, homePad, pick, reach, toward, type Box, type Frame, type Hit, type P2, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
+import { STEP, aside, at, cornersOf, drawer, fit, frameTo, homePad, pick, reach, toward, type Box, type Frame, type Hit, type P2, type Palette, type Plan, type Role, type Tone, type V3 } from './layout';
 
 export interface Room {
   beside: number;
@@ -50,6 +50,7 @@ export interface WorldProps {
   api: Ref<WorldApi>;
   probe: Ref<Probe | null>;
   focusKey: string | null;
+  sign?: (agent: string) => ReactNode;
   onMove: () => void;
   onHold: (holding: boolean) => void;
   onReady: () => void;
@@ -66,7 +67,7 @@ const PLACE = { start: [0, -0.5], end: [-1, -0.5], over: [-0.5, -1.5], under: [-
 const topOf = (b: Box): V3 => [b.at[0], b.at[1] + b.size[1], b.at[2]];
 const rank = (b: Box) => ORDER.indexOf(b.role) * 2 + (b.role === 'bar' && !b.key.endsWith('c') ? 1 : 0);
 
-export function World({ plan, time, loop, room, palette, portal, pointing, reduced, api, probe, focusKey, onMove, onHold, onReady, onLive, onFrame, onSlid }: WorldProps) {
+export function World({ plan, time, loop, room, palette, portal, pointing, reduced, api, probe, focusKey, sign, onMove, onHold, onReady, onLive, onFrame, onSlid }: WorldProps) {
   const controls = useRef<CameraControlsImpl | null>(null);
   const camera = useThree((s) => s.camera) as OrthographicCamera;
   const size = useThree((s) => s.size);
@@ -99,7 +100,8 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
   const placeHome = (smooth: boolean) => {
     const c = controls.current;
     if (!c) return;
-    const pad = homePad(size.width, room);
+    const names = plan.labels.filter((l) => l.kind === 'agent');
+    const pad = homePad(size.width, room, Math.max(0, ...names.map((l) => l.text.length)) * (size.width < 1024 ? 7.4 : 8.4) + (sign ? 26 : 0), Math.max(0, ...names.map((l) => Math.abs(l.step ?? 0))));
     const all = fit(camera, plan.corners, plan.home.theta, plan.home.phi, pad).zoom;
     homeZoom.current = all;
     c.minZoom = all * 0.5;
@@ -321,8 +323,9 @@ export function World({ plan, time, loop, room, palette, portal, pointing, reduc
               data-label={l.kind}
               translate="no"
               className="ctx-label num absolute left-0 top-0 block whitespace-nowrap leading-none"
-              style={{ transform: SHIFT[l.align] }}
+              style={{ transform: l.step ? `translateY(${l.step * STEP}px) ${SHIFT[l.align]}` : SHIFT[l.align] }}
             >
+              {l.kind === 'agent' ? sign?.(l.text) : null}
               {l.text}
             </span>
           </Html>

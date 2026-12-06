@@ -42,6 +42,7 @@ export interface Label {
   text: string;
   at: V3;
   align: 'start' | 'end' | 'over' | 'under';
+  step?: number;
 }
 
 export interface Frame {
@@ -327,11 +328,11 @@ export function plan({ projects, agents, items, reads, aspect, span, tale = null
         trackOf.set(`${a}:${s}`, tracks.length);
         tracks.push(pathOf(bend([left, 0, startZ(a) + (mid - (total - 1) / 2) * WIRE], [-half.x, 0, dockZ(s, a)])));
       });
-      labels.push({ id: `in:${name}`, kind: 'agent', text: name === 'page' ? 'you' : name, at: [left - 0.3, 0, startZ(a)], align: narrow ? 'under' : 'end' });
+      labels.push({ id: `in:${name}`, kind: 'agent', text: name === 'page' ? 'you' : name, at: [left - 0.3, 0, startZ(a)], align: narrow ? 'under' : 'end', step: narrow ? a : 0 });
       corners.push(new Vector3(left, 0, startZ(a) - WIRE), new Vector3(left, 0, startZ(a) + WIRE));
     }
     for (const side of [-RAIL, RAIL]) still.push({ tone: 'mid', points: [[half.x, 0, laneZ(a) + side], [right, 0, laneZ(a) + side]] });
-    labels.push({ id: `out:${name}`, kind: 'agent', text: name === 'page' ? 'you' : name, at: [right + 0.3, 0, laneZ(a)], align: narrow ? 'over' : 'start' });
+    labels.push({ id: `out:${name}`, kind: 'agent', text: name === 'page' ? 'you' : name, at: [right + 0.3, 0, laneZ(a)], align: narrow ? 'over' : 'start', step: narrow ? a + 1 - names.length : 0 });
     corners.push(new Vector3(right, 0, laneZ(a)));
   });
 
@@ -405,7 +406,7 @@ export function plan({ projects, agents, items, reads, aspect, span, tale = null
     else labels.push({ id: `p:${s.key}`, kind: 'plate', text: s.name, at: [s.x - SHEET[0] / 2 + 0.1, front ? 0 : PLATE, s.z + SHEET[2] / 2 + (front ? RIM + 0.5 : 0.55)], align: 'start' });
   });
   const deep = ((names.length - 1) / 2) * LANE + GATE.wide;
-  labels.push({ id: 'rule', kind: 'rule', text: 'rule', at: [gateX + 0.15, 0, lean + deep + 0.5], align: 'start' });
+  labels.push({ id: 'rule', kind: 'rule', text: gates.length > 1 ? 'Your rules' : 'Your rule', at: [gateX + 0.15, 0, lean + deep + 0.5], align: 'start' });
   for (const x of [-half.x, half.x]) for (const z of [-half.z, half.z]) corners.push(new Vector3(x, 0, z));
   for (const s of stacks) for (const dx of [-1, 1]) for (const dz of [-1, 1]) corners.push(new Vector3(s.x + (dx * SHEET[0]) / 2, Math.max(...high) + HOVER + 0.9, s.z + (dz * SHEET[2]) / 2));
   for (const z of [-deep, deep]) corners.push(new Vector3(gateX, GATE.high, lean + z));
@@ -729,10 +730,14 @@ export function frameTo(controls: CameraControlsImpl, camera: OrthographicCamera
   void controls.zoomTo(zoom, smooth);
 }
 
-export function homePad(width: number, room = 0): Pad {
+export function homePad(width: number, room = 0, text = 0, rows = 0): Pad {
   const narrow = width < 520;
-  return narrow ? { left: 42, right: 38, top: 24, bottom: 26 + room } : { left: 96, right: 92, top: 14, bottom: 18 + room };
+  const side = narrow ? text / 2 + 8 : text + 44;
+  const lift = rows * STEP;
+  return narrow ? { left: Math.max(42, side), right: Math.max(38, side), top: 46 + lift, bottom: 44 + room + lift } : { left: Math.max(96, side), right: Math.max(92, side), top: 14, bottom: 18 + room };
 }
+
+export const STEP = 13;
 
 export interface Palette {
   dark: boolean;
