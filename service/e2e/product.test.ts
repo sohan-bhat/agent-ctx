@@ -435,14 +435,14 @@ test('the eight documents have no neuter pronoun, dashes, semicolons or parenthe
   }
 });
 
-test('the three setups in web/src/tested.json hold the numbers of the source table in docs/measured.md', () => {
-  interface Setup { name: string; finished: [number, number]; tokens: number | null; dollars: number | null; seconds: number; efficiency: number; points: [number, number][] }
+test('the three setups in web/src/tested.json hold the numbers of the table of the test with a killed first session in docs/measured.md, with no dollars', () => {
+  interface Setup { name: string; finished: [number, number]; tokens: number | null; seconds: number; efficiency: number; points: [number, number][] }
   const sources = (JSON.parse(readFileSync(join(ROOT, 'web', 'src', 'tested.json'), 'utf8')) as { sources: Setup[] }).sources;
   const doc = readFileSync(join(ROOT, 'docs', 'measured.md'), 'utf8');
   const n = (v: number): string => v.toLocaleString('en-US');
   assert.deepEqual(sources.map((s) => s.name), ['agent-ctx', 'CLAUDE.md', 'Rereading the code']);
   for (const s of sources) {
-    assert.deepEqual(Object.keys(s).sort(), ['dollars', 'efficiency', 'finished', 'name', 'points', 'seconds', 'tokens'], s.name);
+    assert.deepEqual(Object.keys(s).sort(), ['efficiency', 'finished', 'name', 'points', 'seconds', 'tokens'], s.name);
     const [done, of] = s.finished;
     const [total, count] = s.points.at(-1) ?? [0, 0];
     assert.deepEqual([of, s.points.length, s.points[0], count], [24, 25, [0, 0], done], s.name);
@@ -452,10 +452,9 @@ test('the three setups in web/src/tested.json hold the numbers of the source tab
       assert.ok(Number.isInteger(tokens) && tokens > before && [0, 1].includes(tasks - earlier), `${s.name} point ${k}`);
     }
     assert.equal(s.tokens, done ? Math.round(total / done / 1000) * 1000 : null, s.name);
-    assert.equal(s.dollars === null, done === 0, s.name);
     assert.ok(Math.abs(s.efficiency - (done / total) * 1e6) <= 0.05 + 1e-9 && s.seconds > 0, s.name);
     const each = (v: number | null, shown: (v: number) => string): string => (v === null ? 'no task finished' : shown(v));
-    const row = `| ${s.name} | ${done} of ${of} | ${each(s.tokens, n)} | ${each(s.dollars, (v) => v.toFixed(3))} | ${s.seconds.toFixed(1)} | ${s.efficiency.toFixed(1)} | ${n(total)} |`;
+    const row = `| ${s.name} | ${done} of ${of} | ${each(s.tokens, n)} | ${s.seconds.toFixed(1)} | ${s.efficiency.toFixed(1)} | ${n(total)} |`;
     assert.ok(doc.includes(`${row}\n`), row);
   }
 });
