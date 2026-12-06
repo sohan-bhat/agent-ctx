@@ -85,6 +85,12 @@
   text-wrap: balance;
 }
 
+@media (min-width: 75rem) {
+  .site h1 {
+    white-space: nowrap;
+  }
+}
+
 .site-logo {
   display: block;
   box-sizing: content-box;

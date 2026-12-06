@@ -74,7 +74,7 @@ const LOGO = [
   "M1063.49 130Q1052.57 130 1046.55 124.46Q1040.54 118.91 1040.54 107.55L1040.54 52.08L1023.47 52.08L1023.47 30L1040.84 30L1040.84 0L1068.5 0L1068.5 30L1091.35 30L1091.35 52.08L1068.8 52.08L1068.8 107.87L1093.74 107.87L1093.74 130L1063.49 130Z",
   "M1099.8 130L1138.8 78.81L1101.8 30L1133.42 30L1154.93 58.87L1176.72 30L1208 30L1171.15 78.81L1210 130L1178.42 130L1154.85 98.38L1131.14 130L1099.8 130Z",
 ];
-const OPEN = "Let your context follow you";
+const OPEN = "Universal memory shared";
 const LEADS = ["from", "to"];
 const TAIL = ".";
 type Face = { family: string; weight: number; size: number; file: string };
@@ -969,7 +969,7 @@ function Wall() {
   const there = useSyncExternalStore(watchDrawn, isLanded);
   return (
     <section className="site-wall" data-site="wall">
-      <h2>One context. All agents</h2>
+      <h2>One context. Every agent</h2>
       <ul role="list">
         {WALL.map(({ name, mark }) => (
           <li key={name} translate="no">
@@ -1189,7 +1189,6 @@ function Site() {
           </p>
           <h1>Every new coding agent starts from zero</h1>
           <Typed />
-          <p data-site="line">Universal memory shared by your coding agents.</p>
           <Action />
         </div>
         <Wall />
