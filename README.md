@@ -4,7 +4,7 @@
 
 One memory on your computer for all your coding agents
 
-[Watch the full video](https://youtu.be/hxlom5Wj15U)
+[Watch the full video][video]
 
 <img src="docs/memory.png" alt="The memory page with sessions of Claude Code, Kiro, Codex and Grok Build">
 
@@ -46,6 +46,7 @@ The server is listed as `io.github.sohan-bhat/agent-ctx` in the official MCP Reg
 
 Test results are in [docs/measured.md][measured] and security problems go in private to the Security tab of this repository.
 
+[video]: https://youtu.be/hxlom5Wj15U
 [setup]: docs/setup.md
 [measured]: docs/measured.md
 [mcp]: service/src/mcp.ts
