@@ -1,8 +1,10 @@
 # agent-ctx
 
+<a href="https://youtu.be/hxlom5Wj15U"><img src="docs/demo.gif" alt="Claude Code hits a usage limit, then Kiro reads the saved handoff and finishes the tests"></a>
+
 One memory on your computer for all your coding agents
 
-<a href="https://youtu.be/hxlom5Wj15U"><img src="docs/video.png" alt="Watch agent-ctx on YouTube"></a>
+[Watch the full video](https://youtu.be/hxlom5Wj15U)
 
 <img src="docs/memory.png" alt="The memory page with sessions of Claude Code, Kiro, Codex and Grok Build">
 

@@ -165,12 +165,12 @@ test('the registry workflow publishes the bundle of a release under the GitHub n
   assert.equal(description.length > 0 && description.length <= 100, true, description);
 });
 
-test('the README shows the video picture inside a link to the video and then the memory picture, and no other picture', () => {
+test('the README shows the demo GIF inside a link to the video under the name and then the memory picture, and no other picture', () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
-  const video = readme.indexOf('\n<a href="https://youtu.be/hxlom5Wj15U"><img src="docs/video.png" alt="Watch agent-ctx on YouTube"></a>\n');
+  const video = readme.indexOf('# agent-ctx\n\n<a href="https://youtu.be/hxlom5Wj15U"><img src="docs/demo.gif" alt="');
   const memory = readme.indexOf('\n<img src="docs/memory.png" alt="');
-  assert.ok(video > 0 && memory > video && memory < readme.indexOf('## Install'), `${video} ${memory}`);
-  assert.deepEqual([...readme.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]), ['docs/video.png', 'docs/memory.png']);
+  assert.ok(video === 0 && memory > video && memory < readme.indexOf('## Install'), `${video} ${memory}`);
+  assert.deepEqual([...readme.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]), ['docs/demo.gif', 'docs/memory.png']);
   assert.deepEqual(readdirSync(join(ROOT, 'docs')).filter((name) => name.endsWith('.png')).sort(), ['memory.png', 'video.png']);
   const size = (name: string) => [16, 20].map((at) => readFileSync(join(ROOT, 'docs', name)).readUInt32BE(at));
   assert.deepEqual(size('video.png'), [1280, 720]);
