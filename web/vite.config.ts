@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { FAQ, PROBLEM } from './src/words.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -41,6 +42,26 @@ const early = (base: string): Plugin => ({
   },
 });
 
+const ROOT = '<div id="root">';
+
+const plain = (text: string) =>
+  text
+    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+    .replace(/`/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;');
+
+const silent = (): Plugin => ({
+  name: 'silent',
+  apply: 'build',
+  transformIndexHtml(html) {
+    if (!html.includes(ROOT)) throw new Error(`site.html has no ${ROOT}, so the words of the page have no place. Add the element again.`);
+    const line = /<meta name="description" content="([^"]+)"/.exec(html)?.[1] ?? '';
+    const faq = FAQ.map(([question, answer]) => `<h3>${plain(question)}</h3><p>${plain(answer)}</p>`).join('');
+    return html.replace(ROOT, () => `${ROOT}<main class="site-column site-words"><h1>${plain(PROBLEM)}</h1><p>${line}</p><h2>FAQ</h2>${faq}</main>`);
+  },
+});
+
 export default defineConfig(({ mode }) => {
   const site = mode === 'site';
   const entry = Object.hasOwn(ENTRY, mode) ? ENTRY[mode] : null;
@@ -49,7 +70,7 @@ export default defineConfig(({ mode }) => {
     root: here,
     base,
     publicDir: site ? false : 'public',
-    plugins: [react(), tailwindcss(), ...(site ? [early(base)] : []), ...(entry ? [entryIndex(entry)] : [])],
+    plugins: [react(), tailwindcss(), ...(site ? [early(base), silent()] : []), ...(entry ? [entryIndex(entry)] : [])],
     resolve: { alias: { '@core': path.join(here, '..', 'core', 'src'), '@': path.join(here, 'src') } },
     build: {
       outDir: entry ? entry.out : path.join(here, '..', 'service', 'public'),
