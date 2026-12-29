@@ -3847,6 +3847,27 @@ async function walled(b, site, w, h, scheme) {
   }
 }
 
+async function silent(b, site) {
+  const off = await b.newContext({ javaScriptEnabled: false });
+  const early = await b.newContext();
+  const on = await b.newContext();
+  try {
+    const [plain, waiting, page] = await Promise.all([off.newPage(), early.newPage(), on.newPage()]);
+    await waiting.route('**/*.js', (route) => route.abort());
+    await Promise.all([plain, waiting, page].map((p) => p.goto(site.url)));
+    await page.waitForSelector('[data-site=faq]');
+    const told = (text) => text.replace(/\s+/g, ' ').trim();
+    const shown = (await page.locator('[data-site=faq] :is(h3, p), .site h1').allInnerTexts()).map(told);
+    const words = (await plain.locator('#root :is(h1, h3, p)').allInnerTexts()).map(told);
+    const missing = shown.filter((v) => !words.includes(v));
+    check('the h1 and the ten questions and answers of the FAQ are shown word for word by a browser with no scripts', shown.length === 21 && !missing.length && (await plain.locator('#root h1').isVisible()), missing.slice(0, 2).join(' | ') || `${shown.length} texts`);
+    const seen = await waiting.locator('#root :is(h1, h3, p)').filter({ visible: true }).count();
+    check('the words for a browser with no scripts stay hidden while the scripts load and are gone after the start', seen === 0 && (await page.locator('.site-words').count()) === 0, `${seen} texts shown early`);
+  } finally {
+    await Promise.all([off, early, on].map((c) => c.close()));
+  }
+}
+
 async function shoot(b, site, w, h, scheme, name = '') {
   const { ctx, page, touch } = await context(b, { w, h, scheme, dpr: 2, reduced: true });
   try {
@@ -3975,6 +3996,7 @@ try {
   await run('first pair walk', () => pair(b, plain));
   await run('logo walk', () => logo(b, plain));
   await run('start walk', () => begin(b, plain));
+  await run('silent walk', () => silent(b, plain));
   await run('lost event walk', () => lost(b, plain));
   await run('intro walk', () => intro(b, plain, later));
 
