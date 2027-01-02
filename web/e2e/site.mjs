@@ -11,6 +11,7 @@ import { browser, context, countDraws, drag, draws, engine, labels, overflow, pr
 const BASE = '/agent-ctx/';
 const REPO = /REPO = '([^']+)'/.exec(fs.readFileSync(path.join(web, 'src', 'agents.ts'), 'utf8'))[1];
 const GUIDE = 'https://sohanbhat.me/agent-ctx/setup.md';
+const AUTHOR = 'https://sohanbhat.me/';
 const LINE = `Follow ${GUIDE}`;
 const HOME = `https://github.com/${REPO}`;
 const DIST = path.join(web, 'dist-site');
@@ -3891,10 +3892,10 @@ function built(dir) {
   const all = files(dir);
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   const css = all.filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
-  const refs = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((v) => v !== `https://sohanbhat.me${BASE}`).concat([...css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => m[1]));
+  const refs = [...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((v) => ![`https://sohanbhat.me${BASE}`, AUTHOR].includes(v)).concat([...css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => m[1]));
   const off = refs.filter((r) => !r.startsWith(BASE));
-  const far = [...`${html}\n${css}`.matchAll(/(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"')]*/gi)].map((m) => m[0]).filter((v) => v !== `https://sohanbhat.me${BASE}`);
-  check(`every asset address in the built page starts with ${BASE} and the one outside address is the page itself`, refs.length >= 4 && !off.length && !far.length, `${refs.length} addresses${off.length || far.length ? `, off ${[...off, ...far].slice(0, 3).join(' ')}` : ''}`);
+  const far = [...`${html}\n${css}`.matchAll(/(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"')]*/gi)].map((m) => m[0]).filter((v) => ![`https://sohanbhat.me${BASE}`, AUTHOR].includes(v));
+  check(`every asset address in the built page starts with ${BASE} and the only outside addresses are the page itself and the author's site`, refs.length >= 4 && !off.length && !far.length, `${refs.length} addresses${off.length || far.length ? `, off ${[...off, ...far].slice(0, 3).join(' ')}` : ''}`);
   const holds = all.filter((f) => /\.(?:html|js|css)$/.test(f) && /install\.sh|setup\.md|Set up agent-ctx/.test(fs.readFileSync(f, 'utf8')));
   const kept = fs.existsSync(path.join(web, 'src', 'marks')) ? fs.readdirSync(path.join(web, 'src', 'marks')).sort() : [];
   const sums = new Set(all.map((f) => sum(fs.readFileSync(f))));

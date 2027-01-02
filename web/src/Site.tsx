@@ -1183,6 +1183,9 @@ function Site() {
         <a href={HOME} rel="noreferrer" translate="no" className="num">
           github.com/{REPO}
         </a>
+        <a href="https://sohanbhat.me/" translate="no">
+          Sohan Bhat
+        </a>
         <p>
           No cookie is set by this page and nothing is loaded from another host.
         </p>

@@ -58,7 +58,7 @@ const silent = (): Plugin => ({
     if (!html.includes(ROOT)) throw new Error(`site.html has no ${ROOT}, so the words of the page have no place. Add the element again.`);
     const line = /<meta name="description" content="([^"]+)"/.exec(html)?.[1] ?? '';
     const faq = FAQ.map(([question, answer]) => `<h3>${plain(question)}</h3><p>${plain(answer)}</p>`).join('');
-    return html.replace(ROOT, () => `${ROOT}<main class="site-column site-words"><h1>${plain(PROBLEM)}</h1><p>${line}</p><h2>FAQ</h2>${faq}</main>`);
+    return html.replace(ROOT, () => `${ROOT}<main class="site-column site-words"><h1>${plain(PROBLEM)}</h1><p>${line}</p><h2>FAQ</h2>${faq}<p><a href="https://sohanbhat.me/">Sohan Bhat</a></p></main>`);
   },
 });
 
